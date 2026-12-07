@@ -17,17 +17,18 @@ fi
 
 menu() {
     echo "========================================"
-    echo "PostgreSQL client (psql)"
-    echo "Host: ${POSTGRES_HOST}:${PG_PORT}"
-    echo "User: $POSTGRES_USER"
+    echo "数据库客户端"
+    echo "地址: ${POSTGRES_HOST}:${PG_PORT}"
+    echo "业务用户: $POSTGRES_USER    库: ${POSTGRES_DB:-$POSTGRES_DB_EDGE}"
     echo "========================================"
-    echo "  1. Connect EDGE  ($POSTGRES_DB_EDGE)"
-    echo "  2. Connect CLOUD ($POSTGRES_DB_CLOUD)"
-    echo "  3. Connect as superuser ($POSTGRES_SUPERUSER, postgres DB)"
-    echo "  4. Show migration status (tenant)"
-    echo "  0. Exit"
+    echo "请输入左边的数字后回车。不要输入库名、用户名或密码。"
+    echo "  1  用 $POSTGRES_USER 连接业务库 ${POSTGRES_DB:-$POSTGRES_DB_EDGE}"
+    echo "  2  同上（本项目只有这一个库）"
+    echo "  3  用超级用户 $POSTGRES_SUPERUSER 连接管理库 postgres"
+    echo "  4  查看 ERP 迁移版本"
+    echo "  0  退出"
     echo "========================================"
-    read -r -p "Select [0-4]: " choice
+    read -r -p "请输入 0、1、2、3 或 4: " choice
     case "$choice" in
         1)
             export PGPASSWORD="$POSTGRES_PASSWORD"
@@ -43,7 +44,7 @@ menu() {
             ;;
         4)
             if [[ -f "$DB_MIGRATE_SCRIPT" ]]; then
-                bash "$DB_MIGRATE_SCRIPT" status tenant
+                bash "$DB_MIGRATE_SCRIPT" status
             else
                 echo "Missing $DB_MIGRATE_SCRIPT"
             fi
@@ -52,7 +53,7 @@ menu() {
             exit 0
             ;;
         *)
-            echo "invalid choice"
+            echo "输入无效。只能是 0、1、2、3 或 4。"
             ;;
     esac
 }

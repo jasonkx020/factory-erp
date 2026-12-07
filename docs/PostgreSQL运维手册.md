@@ -177,6 +177,45 @@ export ERP_DATABASE_DSN='postgres://erp:强密码@127.0.0.1:5432/erp_factory?ssl
 psql "$ERP_DATABASE_DSN" -c 'SELECT version();'
 ```
 
+### 3.6 MES 执行库（同一实例上的 schema `mes`）
+
+ERP 与 MES 共用数据库 `erp_factory`，不另建库。账务表留在 `public`。过站、过磅、板码、计件汇总和 `int_outbox` 放在 schema `mes`。`erp` 当前账号没有 `CREATE DATABASE` 权限，因此不能拆成独立的 `erp_mes`。
+
+`deploy/postgresql/config.ini` 里 `db_edge` 与 `db_cloud` 都填 `erp_factory`。MES 不是第二个库名。
+
+建 schema 并拷入已有执行数据（不删除 `public` 里的原表）：
+
+```powershell
+$env:ERP_DATABASE_DSN = "postgres://erp:强密码@127.0.0.1:5432/erp_factory?sslmode=disable"
+go run ./cmd/erp-db split-mes --dsn $env:ERP_DATABASE_DSN --source-dsn $env:ERP_DATABASE_DSN
+```
+
+账号能建库时，把 `--dsn` 换成新库地址；`split-mes` 会先尝试 `CREATE DATABASE`，权限不足时自动退回当前库的 schema `mes`。
+
+MES 进程 DSN 必须带 `search_path=mes,public`，这样执行表走 `mes`，结存等仍在 `public` 的表还能读到。`integration.erp_dsn` 不要加这个 `search_path`，入账连接必须看见 `public`。
+
+```yaml
+database:
+  dsn: "postgres://erp:强密码@DB主机:5432/erp_factory?sslmode=disable&search_path=mes,public"
+  init_schema: false
+runtime:
+  role: mes
+integration:
+  peer_base: "http://127.0.0.1:18080/api/v1"
+  erp_dsn: "postgres://erp:强密码@DB主机:5432/erp_factory?sslmode=disable"
+```
+
+自检：
+
+```sql
+SHOW search_path;  -- 应为 mes, public
+SELECT COUNT(*) FROM pd_process;          -- mes 里的工序
+SELECT COUNT(*) FROM public.inv_balance;  -- 结存仍在 public
+SELECT to_regclass('mes.int_outbox');     -- 启动 mes-api 后应存在
+```
+
+不要 `DROP SCHEMA public`，也不要删 `public` 里已有的执行表副本。结构真源：`migrations/mes/schema.sql`。同步、死信和对账见 [MES-ERP同步运维.md](MES-ERP同步运维.md)。
+
 ---
 
 ## 4. 初始化结构（新装）
@@ -294,7 +333,7 @@ export ERP_DATABASE_INIT_SCHEMA=false
 export ERP_JWT_SECRET='至少16位随机串'
 ```
 
-先完成第 4.2 节初始化，再启动 `erp-api`。
+先完成第 4.2 节初始化，再启动 `erp-api`。MES 另用 `configs/mes.dev.yaml`（生产复制后改密码与地址）：`runtime.role: mes`，DSN 带 `search_path=mes,public`，并先完成第 3.6 节。先启动 ERP，再启动 `mes-api`。
 
 ---
 
@@ -462,6 +501,8 @@ SELECT pg_size_pretty(pg_database_size('erp_factory'));
 - [ ] 应用配置 `init_schema: false`，DSN 正确  
 - [ ] 首次备份已完成并可恢复演练  
 - [ ] `/api/v1/live`、`/api/v1/ready` 正常  
+- [ ] 已升级到 `v1.0.27`（集成入账表含 `id`）  
+- [ ] MES 进程库能建 `int_outbox`（见 [MES-ERP同步运维.md](MES-ERP同步运维.md)）  
 
 ---
 
@@ -477,5 +518,6 @@ SELECT pg_size_pretty(pg_database_size('erp_factory'));
 | `configs/erp.prod.example.yaml` | 生产模板 |
 | `docker-compose.yml` | 本地 Postgres 服务 |
 | `scripts/maint.sh` | Ubuntu 运维入口 |
+| `docs/MES-ERP同步运维.md` | MES 与 ERP 投递、死信、对账 |
 
 修订记录：与仓库「全面转向 PostgreSQL」基线对齐；后续增量以 `erp-db` 与 `upgrades/` 为准。

@@ -16,6 +16,7 @@
 | [加工厂ERP系统框架设计文档.md](加工厂ERP系统框架设计文档.md) | 功能边界（13 域） |
 | [migrations/erp/upgrades/README.md](migrations/erp/upgrades/README.md) | DB 增量升级约定 |
 | [docs/PostgreSQL运维手册.md](docs/PostgreSQL运维手册.md) | **运维：安装、初始化、备份升级** |
+| [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md) | **运维：MES 与 ERP 同步、死信、对账** |
 
 ## 环境要求
 

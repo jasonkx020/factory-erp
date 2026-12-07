@@ -10,15 +10,30 @@ import (
 )
 
 type Config struct {
-	Server   ServerConfig   `yaml:"server"`
-	Database DatabaseConfig `yaml:"database"`
-	JWT      JWTConfig      `yaml:"jwt"`
-	CORS     CORSConfig     `yaml:"cors"`
-	Trace    TraceConfig    `yaml:"trace"`
-	Mqtt     MqttConfig     `yaml:"mqtt"`
-	Seed     SeedConfig     `yaml:"seed"`
-	OAuth    OAuthConfig    `yaml:"oauth"`
-	OCR      OCRConfig      `yaml:"ocr"`
+	Server      ServerConfig      `yaml:"server"`
+	Database    DatabaseConfig    `yaml:"database"`
+	JWT         JWTConfig         `yaml:"jwt"`
+	CORS        CORSConfig        `yaml:"cors"`
+	Trace       TraceConfig       `yaml:"trace"`
+	Mqtt        MqttConfig        `yaml:"mqtt"`
+	Seed        SeedConfig        `yaml:"seed"`
+	OAuth       OAuthConfig       `yaml:"oauth"`
+	OCR         OCRConfig         `yaml:"ocr"`
+	Runtime     RuntimeConfig     `yaml:"runtime"`
+	Integration IntegrationConfig `yaml:"integration"`
+}
+
+// RuntimeConfig selects which process this binary is.
+// role: combined (default) | erp | mes
+type RuntimeConfig struct {
+	Role string `yaml:"role"`
+}
+
+// IntegrationConfig is the peer base used when ERP and MES run apart.
+type IntegrationConfig struct {
+	PeerBase     string `yaml:"peer_base"`
+	ServiceToken string `yaml:"service_token"`
+	ErpDSN       string `yaml:"erp_dsn"`
 }
 
 // OAuthConfig 第三方登录（默认关闭；启用后按 provider 交换 code）。
@@ -123,6 +138,12 @@ func Load(path string) (*Config, error) {
 	}
 	if c.JWT.Secret == "" {
 		c.JWT.Secret = "dev-only-change-me"
+	}
+	if c.Runtime.Role == "" {
+		c.Runtime.Role = "combined"
+	}
+	if c.Integration.ServiceToken == "" {
+		c.Integration.ServiceToken = "dev-integration-token"
 	}
 	if c.Mqtt.Broker == "" {
 		c.Mqtt.Broker = "nanomq"
@@ -246,5 +267,17 @@ func applyEnv(c *Config) {
 	}
 	if v := os.Getenv("ERP_OCR_PROVIDER"); v != "" {
 		c.OCR.Provider = v
+	}
+	if v := os.Getenv("ERP_RUNTIME_ROLE"); v != "" {
+		c.Runtime.Role = v
+	}
+	if v := os.Getenv("ERP_INTEGRATION_PEER"); v != "" {
+		c.Integration.PeerBase = v
+	}
+	if v := os.Getenv("ERP_INTEGRATION_TOKEN"); v != "" {
+		c.Integration.ServiceToken = v
+	}
+	if v := os.Getenv("ERP_INTEGRATION_ERP_DSN"); v != "" {
+		c.Integration.ErpDSN = v
 	}
 }

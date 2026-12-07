@@ -17,13 +17,18 @@ import (
 )
 
 type Services struct {
-	DB              *sql.DB
-	Driver          string
-	Store           *store.Store
-	TraceHMACSecret string
-	Notify          *notify.Service
-	OCREnabled      bool
-	OCRProvider     string
+	DB               *sql.DB
+	ErpDB            *sql.DB
+	MesDB            *sql.DB
+	Driver           string
+	Store            *store.Store
+	TraceHMACSecret  string
+	Notify           *notify.Service
+	OCREnabled       bool
+	OCRProvider      string
+	Role             string
+	IntegrationToken string
+	Remote           *IntegrationClient
 }
 
 func New(db *sql.DB, driver string, st *store.Store) *Services {
@@ -33,6 +38,8 @@ func New(db *sql.DB, driver string, st *store.Store) *Services {
 // Handle returns true if the request was fully handled.
 func (s *Services) Handle(c *gin.Context, method, openapiPath, resourceKey, action string) bool {
 	switch {
+	case strings.HasPrefix(openapiPath, "/api/v1/integration/"):
+		return s.handleIntegration(c, method, openapiPath)
 	case strings.HasPrefix(openapiPath, "/api/v1/notify/") || strings.HasPrefix(openapiPath, "/api/v1/workflow/"):
 		if strings.Contains(openapiPath, "/workflow/ticket") {
 			return s.handleTicketDomain(c, method, openapiPath, action)

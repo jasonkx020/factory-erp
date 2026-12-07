@@ -27,6 +27,11 @@ export default defineConfig(({ command }) => ({
     host: true,
     proxy: {
       '/api': { target: 'http://127.0.0.1:18080', changeOrigin: true },
+      '/mes-api': {
+        target: 'http://127.0.0.1:18081',
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/mes-api/, '/api'),
+      },
       '/files': { target: 'http://127.0.0.1:18080', changeOrigin: true },
     },
   },

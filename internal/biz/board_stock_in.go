@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"erp/internal/integration"
 )
 
 // stockInNewBoardFrom creates a child board code marked with the completed process/step,
@@ -33,7 +35,12 @@ func (s *Services) stockInNewBoardFrom(old *boardState, warehouseID, processID, 
 		return "", 0, fmt.Errorf("TRACE_CODE_REQUIRED")
 	}
 	newCode = fmt.Sprintf("BX%d", time.Now().UnixNano()%1e12)
-	res, err := s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, parent_box_id,
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return "", 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, parent_box_id,
 		current_process_id, current_step_id, task_id, work_order_id, farmer_id, trace_code, origin, receive_date, source_type, status)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open')`,
 		newCode, productID, warehouseID, time.Now().Format("20060102"), qty, qty, old.ID,
@@ -44,9 +51,27 @@ func (s *Services) stockInNewBoardFrom(old *boardState, warehouseID, processID, 
 	}
 	newID, _ = res.LastInsertId()
 	if newID <= 0 {
-		_ = s.DB.QueryRow(`SELECT id FROM inv_box_code WHERE code=?`, newCode).Scan(&newID)
+		_ = tx.QueryRow(`SELECT id FROM inv_box_code WHERE code=?`, newCode).Scan(&newID)
 	}
-	if err := s.autoStockProduceInBox(newCode, newID, warehouseID, productID, qty); err != nil {
+	key := fmt.Sprintf("produce-in:%d", newID)
+	if err := s.enqueueIntegration(tx, "stock_move", key, integration.StockMove{
+		IdempotencyKey: key,
+		DocNo:          fmt.Sprintf("PIN-%d", newID),
+		DocType:        "produce_in",
+		BizDate:        time.Now().Format("2006-01-02"),
+		WarehouseID:    warehouseID,
+		ProductID:      productID,
+		Qty:            qty,
+		Direction:      "in",
+		BoxCodeID:      newID,
+		Remark:         "auto:" + newCode,
+	}); err != nil {
+		return newCode, newID, err
+	}
+	if err := tx.Commit(); err != nil {
+		return newCode, newID, err
+	}
+	if err := s.flushOutboxKey(key); err != nil {
 		return newCode, newID, err
 	}
 	return newCode, newID, nil
@@ -59,31 +84,18 @@ func (s *Services) autoStockProduceInBox(boxCode string, boxID, warehouseID, pro
 	if productID <= 0 {
 		productID = 1
 	}
-	docNo := fmt.Sprintf("ST%d", time.Now().UnixNano()%1e12)
-	bizDate := time.Now().Format("2006-01-02")
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-		docNo, "produce_in", bizDate, warehouseID, "auto:"+boxCode)
-	if err != nil {
-		return err
-	}
-	tid, _ := res.LastInsertId()
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction) VALUES(?,?,?,?,?,'in')`,
-		tid, 1, productID, qty, qty)
-	if boxID > 0 {
-		var bid int64
-		var onHand float64
-		err = s.DB.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND COALESCE(box_code_id,0)=? LIMIT 1`,
-			warehouseID, productID, boxID).Scan(&bid, &onHand)
-		if err != nil {
-			_, err = s.DB.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, box_code_id, qty) VALUES(?,0,?,'',?,?)`,
-				warehouseID, productID, boxID, qty)
-			if err != nil {
-				return s.adjustBalance(warehouseID, productID, qty)
-			}
-			return nil
-		}
-		_, err = s.DB.Exec(`UPDATE inv_balance SET qty=? WHERE id=?`, onHand+qty, bid)
-		return err
-	}
-	return s.adjustBalance(warehouseID, productID, qty)
+	docNo := fmt.Sprintf("PIN-%d", boxID)
+	_, err := s.PostStockMove(integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("produce-in:%d", boxID),
+		DocNo:          docNo,
+		DocType:        "produce_in",
+		BizDate:        time.Now().Format("2006-01-02"),
+		WarehouseID:    warehouseID,
+		ProductID:      productID,
+		Qty:            qty,
+		Direction:      "in",
+		BoxCodeID:      boxID,
+		Remark:         "auto:" + boxCode,
+	})
+	return err
 }

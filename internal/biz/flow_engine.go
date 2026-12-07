@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 )
 
@@ -239,32 +240,49 @@ func (s *Services) spawnCheckpointWO(taskID int64, step *routingStep) (int64, in
 }
 
 func (s *Services) autoStock(boxCode string, warehouseID, processID int64, qty float64, txnType string) error {
-	var productID, wh int64
-	_ = s.DB.QueryRow(`SELECT product_id, COALESCE(warehouse_id,1) FROM inv_box_code WHERE code=?`, boxCode).Scan(&productID, &wh)
+	var productID, wh, boxID int64
+	_ = s.DB.QueryRow(`SELECT id, product_id, COALESCE(warehouse_id,1) FROM inv_box_code WHERE code=?`, boxCode).Scan(&boxID, &productID, &wh)
 	if warehouseID > 0 {
 		wh = warehouseID
 	}
 	if productID == 0 {
 		productID = 1
 	}
-	docNo := fmt.Sprintf("ST%d", time.Now().UnixNano())
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,date('now'),'posted',?,?)`,
-		docNo, txnType, wh, "auto:"+boxCode)
-	if err != nil {
-		return err
+	if boxID <= 0 {
+		return fmt.Errorf("BOX_NOT_FOUND")
 	}
-	tid, _ := res.LastInsertId()
 	dir := "out"
 	if txnType == "purchase_in" || txnType == "produce_in" {
 		dir = "in"
 	}
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction) VALUES(?,?,?,?,?,?)`,
-		tid, 1, productID, qty, qty, dir)
-	sign := -1.0
-	if dir == "in" {
-		sign = 1
+	key := fmt.Sprintf("flow-stock:%d:%s", boxID, txnType)
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
 	}
-	return s.adjustBalance(wh, productID, sign*qty)
+	defer func() { _ = tx.Rollback() }()
+	// Touch the board row so consume/in stays tied to a still-valid box in the same tx as outbox.
+	var st string
+	if err := tx.QueryRow(`SELECT COALESCE(status,'') FROM inv_box_code WHERE id=? FOR UPDATE`, boxID).Scan(&st); err != nil {
+		return err
+	}
+	if err := s.enqueueIntegration(tx, "stock_move", key, integration.StockMove{
+		IdempotencyKey: key,
+		DocNo:          fmt.Sprintf("FLOW-%d-%s", boxID, txnType),
+		DocType:        txnType,
+		WarehouseID:    wh,
+		ProductID:      productID,
+		Qty:            qty,
+		Direction:      dir,
+		BoxCodeID:      boxID,
+		Remark:         "auto:" + boxCode,
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.flushOutboxKey(key)
 }
 
 func (s *Services) autoStockInNewBox(oldCode string, warehouseID, processID int64, qty float64, taskID, woID, stepID int64) (string, error) {

@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 	"erp/internal/notify"
 )
@@ -103,21 +104,40 @@ func (s *Services) applyReportWorkConfirm(c *gin.Context, id int64, body map[str
 		"bag_qty": asFloatOr0(body["bag_qty"]), "scrap_type": strOr(body["scrap_type"]),
 	})
 	bagQty := asFloatOr0(body["bag_qty"])
-	_, err := s.DB.Exec(`UPDATE pd_report_work SET input_weight=?, output_weight=?, qty=?, weight=?, qty_net=?, loss=?, utilization=?,
-		process_qc_result=?, confirmed_by=?, confirmed_at=NOW(), confirmed_snapshot_json=?, status='posted', bag_qty=? WHERE id=?`,
-		inW, outW, outW, outW, outW, loss, util, qc, uid, snap, bagQty, id)
+	tx, err := s.DB.Begin()
 	if err != nil {
 		return nil, "DB_ERROR:" + err.Error()
 	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`UPDATE pd_report_work SET input_weight=?, output_weight=?, qty=?, weight=?, qty_net=?, loss=?, utilization=?,
+		process_qc_result=?, confirmed_by=?, confirmed_at=NOW(), confirmed_snapshot_json=?, status='posted', bag_qty=? WHERE id=?`,
+		inW, outW, outW, outW, outW, loss, util, qc, uid, snap, bagQty, id); err != nil {
+		return nil, "DB_ERROR:" + err.Error()
+	}
+	lossKey := ""
 	if loss > 0 {
 		pid, _ := asInt64(m["process_id"])
 		scrapType := strOrDef(body["scrap_type"], "process_loss")
-		_, _ = s.DB.Exec(`INSERT INTO pd_scrap_record(doc_no, process_id, product_id, qty, weight, disposition, status, scrap_type)
+		_, _ = tx.Exec(`INSERT INTO pd_scrap_record(doc_no, process_id, product_id, qty, weight, disposition, status, scrap_type)
 			VALUES(?,?,1,?,?, 'process_loss','recorded',?)`,
 			fmt.Sprintf("SCR-%d-%d", id, time.Now().UnixNano()%1e6), pid, loss, loss, scrapType)
 		box := strOr(m["scan_code"])
 		if box != "" {
-			_ = s.writeProcessLossTxn(box, loss)
+			move, ok := s.processLossMove(id, box, loss)
+			if ok {
+				lossKey = move.IdempotencyKey
+				if err := s.enqueueIntegration(tx, "stock_move", lossKey, move); err != nil {
+					return nil, "STOCK_OUT_FAILED:" + err.Error()
+				}
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, "DB_ERROR:" + err.Error()
+	}
+	if lossKey != "" {
+		if err := s.flushOutboxKey(lossKey); err != nil {
+			return nil, "STOCK_OUT_FAILED:" + err.Error()
 		}
 	}
 
@@ -196,22 +216,34 @@ func (s *Services) voidReportWorkDraft(c *gin.Context) bool {
 	return true
 }
 
-func (s *Services) writeProcessLossTxn(boxCode string, loss float64) error {
+func (s *Services) processLossMove(reportID int64, boxCode string, loss float64) (integration.StockMove, bool) {
+	if loss <= 0 || strings.TrimSpace(boxCode) == "" {
+		return integration.StockMove{}, false
+	}
 	var productID, wh int64
 	_ = s.DB.QueryRow(`SELECT product_id, COALESCE(warehouse_id,1) FROM inv_box_code WHERE code=?`, boxCode).Scan(&productID, &wh)
 	if productID == 0 {
 		productID = 1
 	}
-	docNo := fmt.Sprintf("LOSS%d", time.Now().UnixNano()%1e12)
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,date('now'),'posted',?,?)`,
-		docNo, "process_loss", wh, "loss:"+boxCode)
-	if err != nil {
-		return err
+	return integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("process-loss:%d", reportID),
+		DocNo:          fmt.Sprintf("PLOSS-%d", reportID),
+		DocType:        "process_loss",
+		WarehouseID:    wh,
+		ProductID:      productID,
+		Qty:            loss,
+		Direction:      "out",
+		Remark:         "loss:" + boxCode,
+	}, true
+}
+
+func (s *Services) writeProcessLossTxn(reportID int64, boxCode string, loss float64) error {
+	m, ok := s.processLossMove(reportID, boxCode, loss)
+	if !ok {
+		return nil
 	}
-	tid, _ := res.LastInsertId()
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction) VALUES(?,?,?,?,?,'out')`,
-		tid, 1, productID, loss, loss)
-	return s.adjustBalance(wh, productID, -loss)
+	_, err := s.PostStockMove(m)
+	return err
 }
 
 // payLaborSummary 劳动结算支付：须转账单号 + 回单证据。

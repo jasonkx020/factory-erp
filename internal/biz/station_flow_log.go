@@ -1,6 +1,7 @@
 package biz
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -97,8 +98,12 @@ type stationFlowEvent struct {
 }
 
 func (s *Services) appendStationFlowLog(ev stationFlowEvent) {
+	_, _ = s.insertStationFlowLog(ev)
+}
+
+func (s *Services) insertStationFlowLog(ev stationFlowEvent) (int64, error) {
 	if ev.EventType == "" {
-		return
+		return 0, nil
 	}
 	bizDate := strings.TrimSpace(ev.BizDate)
 	if bizDate == "" {
@@ -139,7 +144,57 @@ func (s *Services) appendStationFlowLog(ev stationFlowEvent) {
 	if payMode == "" {
 		payMode = "none"
 	}
-	_, _ = s.DB.Exec(`INSERT INTO pd_station_flow_log(
+	return s.insertStationFlowLogOn(s.DB, ev, bizDate, payMode, string(bb), string(aa), string(pp))
+}
+
+func (s *Services) insertStationFlowLogTx(tx *sql.Tx, ev stationFlowEvent) (int64, error) {
+	if ev.EventType == "" {
+		return 0, nil
+	}
+	bizDate := strings.TrimSpace(ev.BizDate)
+	if bizDate == "" {
+		bizDate = time.Now().Format("2006-01-02")
+	}
+	bb, _ := json.Marshal(ev.Before)
+	aa, _ := json.Marshal(ev.After)
+	pp, _ := json.Marshal(ev.Payload)
+	if string(bb) == "null" {
+		bb = []byte("{}")
+	}
+	if string(aa) == "null" {
+		aa = []byte("{}")
+	}
+	if string(pp) == "null" {
+		pp = []byte("{}")
+	}
+	if ev.ProcessName == "" && ev.ProcessID > 0 {
+		_ = tx.QueryRow(`SELECT COALESCE(name,'') FROM pd_process WHERE id=?`, ev.ProcessID).Scan(&ev.ProcessName)
+	}
+	if ev.PayMode == "" && ev.ProcessID > 0 {
+		ev.PayMode = s.processPayMode(ev.ProcessID)
+	}
+	if ev.EmpType == "" && ev.WorkerID > 0 {
+		ev.EmpType = s.workerEmpType(ev.WorkerID)
+	}
+	if (ev.WorkerName == "" || ev.Badge == "") && ev.WorkerID > 0 {
+		var n, b string
+		_ = tx.QueryRow(`SELECT COALESCE(name,''), COALESCE(badge_code,'') FROM hr_employee WHERE id=?`, ev.WorkerID).Scan(&n, &b)
+		if ev.WorkerName == "" {
+			ev.WorkerName = n
+		}
+		if ev.Badge == "" {
+			ev.Badge = b
+		}
+	}
+	payMode := strings.TrimSpace(ev.PayMode)
+	if payMode == "" {
+		payMode = "none"
+	}
+	return s.insertStationFlowLogOn(tx, ev, bizDate, payMode, string(bb), string(aa), string(pp))
+}
+
+func (s *Services) insertStationFlowLogOn(db rowExec, ev stationFlowEvent, bizDate, payMode, beforeJSON, afterJSON, payloadJSON string) (int64, error) {
+	res, err := db.Exec(`INSERT INTO pd_station_flow_log(
 		event_type, biz_date, board_id, board_code, trace_code, process_id, step_id, process_name,
 		worker_id, worker_name, badge_code, actor_user_id, operator_employee_id,
 		kg, pay_mode, emp_type, rate, amount, ref_type, ref_id, before_json, after_json, remark, payload_json)
@@ -147,7 +202,12 @@ func (s *Services) appendStationFlowLog(ev stationFlowEvent) {
 		ev.EventType, bizDate, ev.BoardID, ev.BoardCode, ev.TraceCode, ev.ProcessID, ev.StepID, ev.ProcessName,
 		ev.WorkerID, ev.WorkerName, ev.Badge, ev.ActorUserID, ev.OperatorEmployeeID,
 		ev.Kg, payMode, ev.EmpType, ev.Rate, ev.Amount, ev.RefType, ev.RefID,
-		string(bb), string(aa), ev.Remark, string(pp))
+		beforeJSON, afterJSON, ev.Remark, payloadJSON)
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	return id, nil
 }
 
 func (s *Services) handleStationFlowLogs(c *gin.Context) bool {

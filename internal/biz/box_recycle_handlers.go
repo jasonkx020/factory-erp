@@ -2,13 +2,13 @@ package biz
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 )
 
@@ -84,74 +84,89 @@ func (s *Services) recycleBoxCode(c *gin.Context) bool {
 		"id": id, "code": code, "status": status, "weight": weight, "qty": qty,
 		"trace_code": trace, "product_id": productID, "process_id": processID,
 	}
-
-	if remain > kgEps && productID > 0 {
-		if err := s.writeBoxRecycleClearTxn(id, code, whID, productID, remain, reason); err != nil {
-			api.FailJSON(c, "STOCK_ADJUST_ERROR:"+err.Error())
-			return true
-		}
-	}
-	_, _ = s.DB.Exec(`UPDATE inv_balance SET qty=0 WHERE COALESCE(box_code_id,0)=?`, id)
-
-	_, err = s.DB.Exec(`UPDATE inv_box_code SET
-		weight=0, qty=0, status='open',
-		trace_code='', current_process_id=NULL, current_step_id=NULL,
-		task_id=NULL, work_order_id=NULL, parent_box_id=NULL,
-		updated_at=NOW()
-		WHERE id=?`, id)
-	if err != nil {
-		api.FailJSON(c, "DB_ERROR:"+err.Error())
-		return true
-	}
-
 	after := gin.H{
 		"id": id, "code": code, "status": "open", "weight": 0.0, "qty": 0.0,
 		"trace_code": "", "cleared_kg": remain, "recycle_reason": reason, "recycled_by": uid,
 	}
-	s.writeAuditCtx(c, "box_code", id, "recycle", reason, before, after)
-	s.appendStationFlowLog(stationFlowEvent{
+
+	tx, err := s.DB.Begin()
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`UPDATE inv_box_code SET
+		weight=0, qty=0, status='open',
+		trace_code='', current_process_id=NULL, current_step_id=NULL,
+		task_id=NULL, work_order_id=NULL, parent_box_id=NULL,
+		updated_at=NOW()
+		WHERE id=?`, id); err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	logID, err := s.insertStationFlowLogTx(tx, stationFlowEvent{
 		EventType: "board_recycle", BoardID: id, BoardCode: code, TraceCode: trace,
 		ProcessID: processID, ActorUserID: uid, Kg: remain,
 		RefType: "inv_box_code", RefID: id,
 		Payload: gin.H{"reason": reason, "confirm_clear": confirmClear},
 		After:   after,
 	})
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	key := ""
+	if remain > kgEps && productID > 0 {
+		move := s.boxRecycleMove(id, logID, code, whID, productID, remain, reason)
+		key = move.IdempotencyKey
+		if err := s.enqueueIntegration(tx, "stock_move", key, move); err != nil {
+			api.FailJSON(c, "STOCK_ADJUST_ERROR:"+err.Error())
+			return true
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	s.writeAuditCtx(c, "box_code", id, "recycle", reason, before, after)
+	if key != "" {
+		if err := s.flushOutboxKey(key); err != nil {
+			api.FailJSON(c, "STOCK_ADJUST_ERROR:"+err.Error())
+			return true
+		}
+	}
 	api.OK(c, after)
 	return true
 }
 
-func (s *Services) writeBoxRecycleClearTxn(boxID int64, boxCode string, warehouseID, productID int64, qty float64, reason string) error {
-	if qty <= kgEps || productID <= 0 {
-		return nil
-	}
+func (s *Services) boxRecycleMove(boxID, logID int64, boxCode string, warehouseID, productID int64, qty float64, reason string) integration.StockMove {
 	if warehouseID <= 0 {
 		warehouseID = 1
 	}
-	bizDate := time.Now().Format("2006-01-02")
-	docNo := fmt.Sprintf("BXRCY%d", time.Now().UnixNano()%1e12)
-	remark := fmt.Sprintf("recycle clear %s: %s", boxCode, reason)
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-		docNo, "box_recycle_clear", bizDate, warehouseID, remark)
-	if err != nil {
-		return err
+	keyID := logID
+	if keyID <= 0 {
+		keyID = boxID
 	}
-	tid, _ := res.LastInsertId()
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction, batch_no) VALUES(?,?,?,?,?,'out',?)`,
-		tid, 1, productID, qty, qty, boxCode)
-	var bid int64
-	var onHand float64
-	err = s.DB.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND COALESCE(box_code_id,0)=? LIMIT 1`,
-		warehouseID, productID, boxID).Scan(&bid, &onHand)
-	if err == nil {
-		newQty := onHand - qty
-		if newQty < 0 {
-			newQty = 0
-		}
-		_, err = s.DB.Exec(`UPDATE inv_balance SET qty=? WHERE id=?`, newQty, bid)
-		return err
+	return integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("box-recycle:%d", keyID),
+		DocNo:          fmt.Sprintf("BXRCY-%d", keyID),
+		DocType:        "box_recycle_clear",
+		BizDate:        time.Now().Format("2006-01-02"),
+		WarehouseID:    warehouseID,
+		ProductID:      productID,
+		Qty:            qty,
+		Direction:      "out",
+		BatchNo:        boxCode,
+		BoxCodeID:      boxID,
+		ClearBox:       true,
+		Remark:         fmt.Sprintf("recycle clear %s: %s", boxCode, reason),
 	}
-	if math.Abs(qty) > kgEps {
-		return s.adjustBalance(warehouseID, productID, -qty)
+}
+
+func (s *Services) writeBoxRecycleClearTxn(boxID, logID int64, boxCode string, warehouseID, productID int64, qty float64, reason string) error {
+	if qty <= kgEps || productID <= 0 {
+		return nil
 	}
-	return nil
+	_, err := s.PostStockMove(s.boxRecycleMove(boxID, logID, boxCode, warehouseID, productID, qty, reason))
+	return err
 }

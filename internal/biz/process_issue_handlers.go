@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 )
 
 const kgEps = 0.0005
@@ -1037,11 +1038,15 @@ func (s *Services) moveBoardKg(board *boardState, toWorkerID int64, kg float64, 
 }
 
 func (s *Services) boardWarehouseKg(boardID int64) float64 {
+	return s.boxBalanceKg(boardID)
+}
+
+func (s *Services) boxBalanceKg(boardID int64) float64 {
 	if boardID <= 0 {
 		return 0
 	}
 	var v float64
-	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE box_code_id=?`, boardID).Scan(&v)
+	_ = s.ledgerDB().QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE box_code_id=?`, boardID).Scan(&v)
 	return roundKg(v)
 }
 
@@ -1149,7 +1154,26 @@ func (s *Services) closeBoard(board *boardState, confirmLoss bool) (gin.H, strin
 		}
 		writeoff = roundKg(writeoff + kg)
 	}
-	if _, err := tx.Exec(`UPDATE inv_balance SET qty=0 WHERE box_code_id=?`, b.ID); err != nil {
+	wh := b.WarehouseID
+	if wh <= 0 {
+		wh = 1
+	}
+	pid := b.ProductID
+	if pid <= 0 {
+		pid = 1
+	}
+	if err := s.enqueueIntegration(tx, "stock_move", fmt.Sprintf("board-close:%d", b.ID), integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("board-close:%d", b.ID),
+		DocNo:          fmt.Sprintf("BCLOSE%d", b.ID),
+		DocType:        "process_issue_out",
+		WarehouseID:    wh,
+		ProductID:      pid,
+		Direction:      "out",
+		BatchNo:        b.Trace,
+		BoxCodeID:      b.ID,
+		ClearBox:       true,
+		Remark:         "board close",
+	}); err != nil {
 		return nil, "DB_ERROR:" + err.Error()
 	}
 	if _, err := tx.Exec(`UPDATE inv_box_code SET weight=0, qty=0, status='finished', updated_at=NOW() WHERE id=?`, b.ID); err != nil {
@@ -1160,6 +1184,7 @@ func (s *Services) closeBoard(board *boardState, confirmLoss bool) (gin.H, strin
 	if err := tx.Commit(); err != nil {
 		return nil, "DB_ERROR:" + err.Error()
 	}
+	s.drainOutbox()
 	board.Weight = 0
 	board.Status = "finished"
 	// Deduct/yield snapshot is triggered by trace production complete, not board close.

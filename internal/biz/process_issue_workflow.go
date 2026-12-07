@@ -515,10 +515,6 @@ func (s *Services) handleIssueWarehouseApprove(c *gin.Context) bool {
 		api.FailJSON(c, fail)
 		return true
 	}
-	if err := s.writeProcessIssueStockOut(boardOut, approveKg, id, trace); err != nil {
-		api.FailJSON(c, "STOCK_OUT_FAILED:"+err.Error())
-		return true
-	}
 	if prevProcess > 0 && prevProcess != processID {
 		s.creditUpstreamOutputOnIssue(&boardState{
 			ID: boardOut.ID, Code: boardOut.Code, Trace: boardOut.Trace, ProcessID: prevProcess, StepID: boardOut.StepID,

@@ -103,6 +103,7 @@ const router = createRouter({
         { path: 'hr/tool-issues', name: 'tool-issues', component: () => import('./views/hr/ToolIssueView.vue') },
         { path: 'workflow/tickets', name: 'workflow-tickets', component: () => import('./views/workflow/TicketCenterView.vue') },
         { path: 'system/personnel-transfers', redirect: '/hr/personnel-transfers' },
+        { path: 'system/integration-sync', name: 'integration-sync', component: () => import('./views/system/IntegrationSyncView.vue') },
         { path: 'hr/permissions', redirect: '/hr/roles' },
         {
           path: 'hr/:section?',

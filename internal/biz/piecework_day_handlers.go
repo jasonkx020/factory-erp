@@ -1,6 +1,7 @@
 package biz
 
 import (
+	"database/sql"
 	"fmt"
 	"math"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 	"erp/internal/persistence/sqlutil"
 	"erp/internal/security"
@@ -333,6 +335,46 @@ func (s *Services) upsertPieceworkSummaryKeyedOnDate(workerID, processID int64, 
 	}
 }
 
+func (s *Services) upsertPieceworkSummaryTx(tx *sql.Tx, workerID, processID int64, bizDate, sourceKey string, qty, inputWeight, outputWeight, loss, utilization float64) {
+	if tx == nil || processID <= 0 || workerID <= 0 {
+		return
+	}
+	if strings.TrimSpace(bizDate) == "" {
+		bizDate = time.Now().Format("2006-01-02")
+	}
+	var rate float64
+	_ = tx.QueryRow(`SELECT rate FROM pay_process_wage_rate WHERE process_id=? AND status='active' ORDER BY id DESC LIMIT 1`, processID).Scan(&rate)
+	amount := outputWeight * rate
+	if outputWeight <= 0 {
+		amount = qty * rate
+		outputWeight = qty
+	}
+	var exist int64
+	var src string
+	_ = tx.QueryRow(`SELECT id, COALESCE(source_report_ids,'') FROM pd_piecework_summary WHERE worker_id=? AND process_id=? AND biz_date=?`,
+		workerID, processID, bizDate).Scan(&exist, &src)
+	rid := strings.TrimSpace(sourceKey)
+	if rid == "" {
+		return
+	}
+	if exist > 0 {
+		if src != "" && !strings.Contains(","+src+",", ","+rid+",") {
+			src = src + "," + rid
+		} else if src == "" {
+			src = rid
+		}
+		_, _ = tx.Exec(`UPDATE pd_piecework_summary SET
+			qty = qty + ?, weight = COALESCE(weight,0) + ?, input_weight = COALESCE(input_weight,0) + ?,
+			output_weight = COALESCE(output_weight,0) + ?, loss = COALESCE(loss,0) + ?,
+			utilization = CASE WHEN (COALESCE(input_weight,0)+?)>0 THEN (COALESCE(output_weight,0)+?)/(COALESCE(input_weight,0)+?) ELSE 0 END,
+			amount = amount + ?, source_report_ids=?, updated_at=NOW() WHERE id=?`,
+			qty, outputWeight, inputWeight, outputWeight, loss, inputWeight, outputWeight, inputWeight, amount, src, exist)
+		return
+	}
+	_, _ = tx.Exec(`INSERT INTO pd_piecework_summary(worker_id, process_id, biz_date, qty, weight, input_weight, output_weight, loss, utilization, amount, source_report_ids)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?)`, workerID, processID, bizDate, qty, outputWeight, inputWeight, outputWeight, loss, utilization, amount, rid)
+}
+
 func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
 	body := bindBody(c)
 	bizDate := strings.TrimSpace(strOrDef(body["biz_date"], time.Now().Format("2006-01-02")))
@@ -370,16 +412,46 @@ func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
 		}
 	}
 	settledN, settledKg, settledAmt := 0, 0.0, 0.0
+	unsynced := []gin.H{}
 	actor := claimsUserID(c)
 	for _, r := range list {
 		rate := s.processWageRate(r.processID)
 		amt := roundMoney(r.rem * rate)
 		src := fmt.Sprintf("DAY:%s:I%d", bizDate, r.id)
-		s.upsertPieceworkSummaryKeyedOnDate(r.workerID, r.processID, bizDate, src, r.rem, r.rem, r.rem, 0, 1)
+		tx, err := s.DB.Begin()
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		s.upsertPieceworkSummaryTx(tx, r.workerID, r.processID, bizDate, src, r.rem, r.rem, r.rem, 0, 1)
+		if err := s.enqueueIntegration(tx, "piecework", src, integration.PieceworkEntry{
+			IdempotencyKey: src,
+			WorkerID:       r.workerID,
+			ProcessID:      r.processID,
+			BizDate:        bizDate,
+			Qty:            r.rem,
+			Amount:         amt,
+			Rate:           rate,
+		}); err != nil {
+			_ = tx.Rollback()
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
 		var settled float64
-		_ = s.DB.QueryRow(`SELECT COALESCE(wage_settled_kg,0) FROM pd_process_issue WHERE id=?`, r.id).Scan(&settled)
+		_ = tx.QueryRow(`SELECT COALESCE(wage_settled_kg,0) FROM pd_process_issue WHERE id=?`, r.id).Scan(&settled)
 		newSettled := roundKg(settled + r.rem)
-		_, _ = s.DB.Exec(`UPDATE pd_process_issue SET wage_settled_kg=?, updated_at=NOW() WHERE id=?`, newSettled, r.id)
+		if _, err := tx.Exec(`UPDATE pd_process_issue SET wage_settled_kg=?, updated_at=NOW() WHERE id=?`, newSettled, r.id); err != nil {
+			_ = tx.Rollback()
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if err := tx.Commit(); err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if err := s.flushOutboxKey(src); err != nil {
+			unsynced = append(unsynced, gin.H{"issue_id": r.id, "idempotency_key": src, "error": err.Error()})
+		}
 		var summaryID int64
 		_ = s.DB.QueryRow(`SELECT id FROM pd_piecework_summary WHERE worker_id=? AND process_id=? AND biz_date=?`,
 			r.workerID, r.processID, bizDate).Scan(&summaryID)
@@ -396,11 +468,18 @@ func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
 	}
 	s.writeAuditCtx(c, "piecework_day_settle", 0, "day_settle", bizDate, nil, gin.H{
 		"biz_date": bizDate, "batch_no": batchNo, "rows": settledN, "kg": settledKg, "amount": settledAmt,
+		"unsynced": len(unsynced),
 	})
-	api.OK(c, gin.H{
+	out := gin.H{
 		"biz_date": bizDate, "batch_no": batchNo, "settled_rows": settledN,
 		"settled_kg": settledKg, "settled_amount": settledAmt,
-	})
+		"unsynced": unsynced, "sync_ok": len(unsynced) == 0,
+	}
+	if len(unsynced) > 0 {
+		api.HandleBusiness(c, &api.BusinessError{Msg: "LEDGER_PENDING", Data: out}, nil)
+		return true
+	}
+	api.OK(c, out)
 	return true
 }
 

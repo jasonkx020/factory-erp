@@ -33,6 +33,7 @@ export const SYSTEM_ADMIN_MODULES: string[] = [
   '公告设置',
   '备忘录',
   '工单中心',
+  '集成同步',
 ]
 
 /** API resourceKey → 系统管理中文模块名 */

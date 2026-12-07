@@ -39,6 +39,15 @@ func CORS(origins []string) gin.HandlerFunc {
 }
 
 func JWT(secret string, db *sql.DB, permitAll []string, skipPath ...func(string) bool) gin.HandlerFunc {
+	return jwt(secret, db, permitAll, nil, skipPath)
+}
+
+// JWTHydrate is JWT plus a remote permission load, used by mes-api.
+func JWTHydrate(secret string, db *sql.DB, permitAll []string, hydrate func(*security.Claims, string), skipPath ...func(string) bool) gin.HandlerFunc {
+	return jwt(secret, db, permitAll, hydrate, skipPath)
+}
+
+func jwt(secret string, db *sql.DB, permitAll []string, hydrate func(*security.Claims, string), skipPath []func(string) bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		for _, p := range permitAll {
@@ -58,13 +67,17 @@ func JWT(secret string, db *sql.DB, permitAll []string, skipPath ...func(string)
 			c.AbortWithStatusJSON(http.StatusUnauthorized, api.Response{Code: 0, Msg: "UNAUTHORIZED"})
 			return
 		}
-		claims, err := security.ParseToken(secret, strings.TrimPrefix(auth, "Bearer "))
+		raw := strings.TrimPrefix(auth, "Bearer ")
+		claims, err := security.ParseToken(secret, raw)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, api.Response{Code: 0, Msg: "UNAUTHORIZED"})
 			return
 		}
-		// Permissions are no longer embedded in JWT; load from DB (cached).
-		security.HydrateClaimsRolesPerms(db, claims)
+		if hydrate != nil {
+			hydrate(claims, raw)
+		} else {
+			security.HydrateClaimsRolesPerms(db, claims)
+		}
 		c.Set(CtxClaims, claims)
 		c.Next()
 	}

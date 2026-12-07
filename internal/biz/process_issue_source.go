@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 )
 
 // issueSourceOf returns warehouse|process.
@@ -202,9 +203,6 @@ func (s *Services) issueTraceProcessKg(trace string, workerID, fromProcessID, to
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if fail := takeTraceIssuableTx(tx, trace, fromProcessID, kg); fail != "" {
-		return nil, fail
-	}
 	res, err := tx.Exec(`INSERT INTO pd_process_issue(board_id, board_code, trace_code, process_id, step_id, worker_id, issue_kg, returned_kg, completed_kg, status, biz_status, issued_by_employee_id, source, from_location_type, from_process_id, to_process_id)
 		VALUES(0,'',?,?,?,?,?,0,0,'open','open',?,'process','process',?,?)`,
 		trace, toProcessID, stepID, workerID, kg, issuedBy, fromProcessID, toProcessID)
@@ -217,9 +215,13 @@ func (s *Services) issueTraceProcessKg(trace string, workerID, fromProcessID, to
 		}
 	}
 	iid, _ := res.LastInsertId()
+	if fail := takeTraceIssuableTx(s, tx, trace, fromProcessID, kg, iid); fail != "" {
+		return nil, fail
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, "DB_ERROR:" + err.Error()
 	}
+	s.drainOutbox()
 	out := gin.H{
 		"id": iid, "issue_kg": kg, "action": "issue", "issued_by_employee_id": issuedBy,
 		"worker_id": workerID, "process_id": toProcessID, "from_process_id": fromProcessID,
@@ -229,10 +231,13 @@ func (s *Services) issueTraceProcessKg(trace string, workerID, fromProcessID, to
 	return out, ""
 }
 
-func takeTraceIssuableTx(tx *sql.Tx, trace string, processID int64, kg float64) string {
+func takeTraceIssuableTx(s *Services, tx *sql.Tx, trace string, processID int64, kg float64, issueID int64) string {
 	need := kg
-	rows, err := tx.Query(`SELECT b.id, COALESCE(b.weight, b.qty, 0),
-		COALESCE((SELECT SUM(l.qty) FROM inv_balance l WHERE l.box_code_id=b.id),0)
+	balSQL := `COALESCE((SELECT SUM(l.qty) FROM inv_balance l WHERE l.box_code_id=b.id),0)`
+	if s != nil && s.splitLedger() {
+		balSQL = `0`
+	}
+	rows, err := tx.Query(`SELECT b.id, COALESCE(b.weight, b.qty, 0), `+balSQL+`
 		FROM inv_box_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND UPPER(COALESCE(b.trace_code,''))=UPPER(?)
 		  AND COALESCE(b.current_process_id,0)=? AND COALESCE(b.status,'') NOT IN ('destroyed','void')
@@ -249,6 +254,9 @@ func takeTraceIssuableTx(tx *sql.Tx, trace string, processID int64, kg float64) 
 		var b boardRow
 		if rows.Scan(&b.id, &b.w, &b.bal) != nil {
 			continue
+		}
+		if s != nil && s.splitLedger() {
+			b.bal = s.boxBalanceKg(b.id)
 		}
 		at := b.w
 		if b.bal > at {
@@ -269,7 +277,7 @@ func takeTraceIssuableTx(tx *sql.Tx, trace string, processID int64, kg float64) 
 			at = b.bal
 		}
 		take := math.Min(at, need)
-		if fail := takeBoardProcessKgTx(tx, b.id, take); fail != "" {
+		if fail := s.takeBoardProcessKgTx(tx, issueID, b.id, take); fail != "" {
 			return fail
 		}
 		need = roundKg(need - take)
@@ -280,7 +288,7 @@ func takeTraceIssuableTx(tx *sql.Tx, trace string, processID int64, kg float64) 
 	return ""
 }
 
-func takeBoardProcessKgTx(tx *sql.Tx, boardID int64, take float64) string {
+func (s *Services) takeBoardProcessKgTx(tx *sql.Tx, issueID, boardID int64, take float64) string {
 	if tx == nil || boardID <= 0 || take <= kgEps {
 		return ""
 	}
@@ -299,26 +307,23 @@ func takeBoardProcessKgTx(tx *sql.Tx, boardID int64, take float64) string {
 	if take <= kgEps {
 		return ""
 	}
-	brows, err := tx.Query(`SELECT id, qty FROM inv_balance WHERE box_code_id=? AND qty > 0.0005 ORDER BY id`, boardID)
+	var wh, pid int64
+	var trace string
+	_ = tx.QueryRow(`SELECT COALESCE(warehouse_id,1), COALESCE(product_id,1), COALESCE(trace_code,'') FROM inv_box_code WHERE id=?`, boardID).Scan(&wh, &pid, &trace)
+	err := s.enqueueIntegration(tx, "stock_move", fmt.Sprintf("board-take:%d:%d", issueID, boardID), integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("board-take:%d:%d", issueID, boardID),
+		DocNo:          fmt.Sprintf("BT-%d-%d", issueID, boardID),
+		DocType:        "process_issue_out",
+		WarehouseID:    wh,
+		ProductID:      pid,
+		Qty:            take,
+		Direction:      "out",
+		BatchNo:        trace,
+		BoxCodeID:      boardID,
+		Remark:         "board process take",
+	})
 	if err != nil {
 		return "DB_ERROR:" + err.Error()
-	}
-	defer brows.Close()
-	for brows.Next() && take > kgEps {
-		var bid int64
-		var qty float64
-		if brows.Scan(&bid, &qty) != nil {
-			continue
-		}
-		t := math.Min(qty, take)
-		nq := roundKg(qty - t)
-		if _, err := tx.Exec(`UPDATE inv_balance SET qty=? WHERE id=?`, nq, bid); err != nil {
-			return "DB_ERROR:" + err.Error()
-		}
-		take = roundKg(take - t)
-	}
-	if take > kgEps {
-		return "QTY_EXCEEDS_AVAILABLE"
 	}
 	return ""
 }
@@ -461,7 +466,7 @@ func takeTraceOccupiedTx(tx *sql.Tx, trace string, processID int64, kg float64) 
 }
 
 func (s *Services) writeProcessIssueStockOut(board *boardState, kg float64, issueID int64, trace string) error {
-	if board == nil || kg <= kgEps {
+	if board == nil || kg <= kgEps || issueID <= 0 {
 		return nil
 	}
 	wh := board.WarehouseID
@@ -472,32 +477,20 @@ func (s *Services) writeProcessIssueStockOut(board *boardState, kg float64, issu
 	if pid <= 0 {
 		pid = 1
 	}
-	bizDate := time.Now().Format("2006-01-02")
-	docNo := fmt.Sprintf("PIO%d", time.Now().UnixNano()%1e12)
-	remark := fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", board.Code, trace, issueID)
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-		docNo, "process_issue_out", bizDate, wh, remark)
-	if err != nil {
-		return err
-	}
-	tid, _ := res.LastInsertId()
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction, batch_no) VALUES(?,?,?,?,?,'out',?)`,
-		tid, 1, pid, kg, kg, trace)
-	if board.ID > 0 {
-		var bid int64
-		var onHand float64
-		err = s.DB.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND COALESCE(box_code_id,0)=? LIMIT 1`,
-			wh, pid, board.ID).Scan(&bid, &onHand)
-		if err == nil {
-			newQty := onHand - kg
-			if newQty < -0.0001 {
-				return fmt.Errorf("INSUFFICIENT_STOCK")
-			}
-			_, err = s.DB.Exec(`UPDATE inv_balance SET qty=? WHERE id=?`, newQty, bid)
-			return err
-		}
-	}
-	return s.adjustBalance(wh, pid, -kg)
+	_, err := s.PostStockMove(integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("issue-out:%d", issueID),
+		DocNo:          fmt.Sprintf("PIO-%d", issueID),
+		DocType:        "process_issue_out",
+		BizDate:        time.Now().Format("2006-01-02"),
+		WarehouseID:    wh,
+		ProductID:      pid,
+		Qty:            kg,
+		Direction:      "out",
+		BatchNo:        trace,
+		BoxCodeID:      board.ID,
+		Remark:         fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", board.Code, trace, issueID),
+	})
+	return err
 }
 
 func (s *Services) createWarehouseIssuePending(trace string, workerID, processID, stepID int64, kg float64, issuedBy int64, photo string) (gin.H, string) {
@@ -578,7 +571,7 @@ func (s *Services) completeWarehousePendingIssue(pendingID int64, board *boardSt
 		b.ID, processID, pendingID).Scan(&pool)
 	avail = roundKg(avail + pool)
 	// 仓库领料：实物可能在 inv_balance（板码 weight 为 0）；与 box weight 取较大值避免重复计量。
-	whKg := boardWarehouseKgTx(tx, b.ID)
+	whKg := s.boxBalanceKg(b.ID)
 	if whKg > avail {
 		avail = whKg
 	}
@@ -616,9 +609,32 @@ func (s *Services) completeWarehousePendingIssue(pendingID int64, board *boardSt
 	if err != nil {
 		return "DB_ERROR:" + err.Error(), nil
 	}
+	wh := b.WarehouseID
+	if wh <= 0 {
+		wh = 1
+	}
+	pid := b.ProductID
+	if pid <= 0 {
+		pid = 1
+	}
+	if err := s.enqueueIntegration(tx, "stock_move", fmt.Sprintf("issue-out:%d", pendingID), integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("issue-out:%d", pendingID),
+		DocNo:          fmt.Sprintf("PIO-%d", pendingID),
+		DocType:        "process_issue_out",
+		WarehouseID:    wh,
+		ProductID:      pid,
+		Qty:            kg,
+		Direction:      "out",
+		BatchNo:        b.Trace,
+		BoxCodeID:      b.ID,
+		Remark:         fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", b.Code, b.Trace, pendingID),
+	}); err != nil {
+		return "DB_ERROR:" + err.Error(), nil
+	}
 	if err := tx.Commit(); err != nil {
 		return "DB_ERROR:" + err.Error(), nil
 	}
+	s.drainOutbox()
 	board.Weight = b.Weight
 	board.ProcessID = b.ProcessID
 	board.StepID = b.StepID

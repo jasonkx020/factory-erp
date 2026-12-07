@@ -23,10 +23,11 @@ user = postgres
 password =
 
 [Application]
-user = freetv
+; 与 erp-api / mes-api 相同。MES 使用 schema mes，不另建库。
+user = erp
 password = changeme
-db_edge = freetv_edge
-db_cloud = freetv_cloud
+db_edge = erp_factory
+db_cloud = erp_factory
 
 [Init]
 default_scope = tenant

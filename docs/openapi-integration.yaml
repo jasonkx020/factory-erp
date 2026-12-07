@@ -1,0 +1,178 @@
+openapi: 3.0.3
+info:
+  title: ERP-MES integration
+  version: "1.0.0"
+  description: |
+    服务间契约。MES 不直接写 ERP 账务表。信封与业务 API 相同：{ code, msg, data }。
+    调用方携带 X-Integration-Token。幂等键重复提交返回已有结果。
+servers:
+  - url: /api/v1
+paths:
+  /integration/stock-moves:
+    post:
+      summary: 过站或过磅确认后的实物移动，由 ERP 改结存
+      operationId: postIntegrationStockMove
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockMove"
+      responses:
+        "200":
+          description: OK
+  /integration/piecework-entries:
+    post:
+      summary: 已确认完工重，供 ERP 工资入账
+      operationId: postIntegrationPiecework
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PieceworkEntry"
+      responses:
+        "200":
+          description: OK
+  /integration/farmer-receipts:
+    post:
+      summary: 过磅净重与质检结论，ERP 生成或更新农户结算依据
+      operationId: postIntegrationFarmerReceipt
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FarmerReceipt"
+      responses:
+        "200":
+          description: OK
+  /integration/masters:
+    get:
+      summary: 产品、仓库、农户、员工、工序工价增量
+      operationId: getIntegrationMasters
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+        - name: since
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+  /integration/production-orders:
+    post:
+      summary: ERP 把生产任务下达到 MES
+      operationId: postIntegrationProductionOrder
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionOrder"
+      responses:
+        "200":
+          description: OK
+  /integration/wip:
+    get:
+      summary: 在制只读，供经营报表
+      operationId: getIntegrationWip
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      responses:
+        "200":
+          description: OK
+  /integration/station-events:
+    get:
+      summary: 过站事件只读
+      operationId: getIntegrationStationEvents
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      responses:
+        "200":
+          description: OK
+  /integration/inbox-exists:
+    post:
+      summary: 按幂等键查询是否已入账，供 MES 对账
+      operationId: postIntegrationInboxExists
+      parameters:
+        - $ref: "#/components/parameters/IntegrationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keys]
+              properties:
+                keys:
+                  type: array
+                  items: { type: string }
+      responses:
+        "200":
+          description: data.items[].exists 表示 ERP 已有对应入账行
+components:
+  parameters:
+    IntegrationToken:
+      name: X-Integration-Token
+      in: header
+      required: true
+      schema: { type: string }
+  schemas:
+    StockMove:
+      type: object
+      required: [idempotency_key, doc_type, warehouse_id, product_id, qty, direction]
+      properties:
+        idempotency_key: { type: string }
+        doc_no: { type: string }
+        doc_type: { type: string }
+        biz_date: { type: string }
+        warehouse_id: { type: integer, format: int64 }
+        product_id: { type: integer, format: int64 }
+        qty: { type: number }
+        direction: { type: string, enum: [in, out] }
+        batch_no: { type: string }
+        box_code_id: { type: integer, format: int64 }
+        clear_box: { type: boolean, description: 将该板码下结存清零，数量取剩余结存 }
+        remark: { type: string }
+    PieceworkEntry:
+      type: object
+      required: [idempotency_key, worker_id, process_id, biz_date, qty]
+      properties:
+        idempotency_key: { type: string }
+        worker_id: { type: integer, format: int64 }
+        process_id: { type: integer, format: int64 }
+        biz_date: { type: string }
+        qty: { type: number }
+        amount: { type: number }
+        rate: { type: number }
+    FarmerReceipt:
+      type: object
+      required: [idempotency_key, farmer_id, weigh_ticket_id, net_weight]
+      properties:
+        idempotency_key: { type: string }
+        farmer_id: { type: integer, format: int64 }
+        weigh_ticket_id: { type: integer, format: int64 }
+        biz_date: { type: string }
+        net_weight: { type: number }
+        unit_price: { type: number }
+        freight_fee: { type: number }
+        loading_fee: { type: number }
+        weigh_fee: { type: number }
+        remark: { type: string }
+    ProductionOrder:
+      type: object
+      required: [idempotency_key, doc_no]
+      properties:
+        idempotency_key: { type: string }
+        doc_no: { type: string }
+        product_id: { type: integer, format: int64 }
+        qty: { type: number }
+        biz_date: { type: string }

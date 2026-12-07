@@ -225,6 +225,7 @@ export const ADMIN_SPECIAL_MODULE_PATHS: Record<string, string> = {
   '系统管理/公告设置': '/system/announcements',
   '系统管理/备忘录': '/system/memos',
   '系统管理/工单中心': '/workflow/tickets',
+  '系统管理/集成同步': '/system/integration-sync',
 }
 
 export function adminSpecialPath(domain: string, module: string): string | undefined {

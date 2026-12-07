@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 	"erp/internal/notify"
 	"erp/internal/persistence/sqlutil"
@@ -1121,11 +1122,31 @@ func (s *Services) applyVerifiedWeighStockIn(c *gin.Context, id int64, body map[
 	}
 
 	var inboundLoss float64
+	var m gin.H
 	auditAction := "stock_in"
 	if kind == "gate" {
 		auditAction = "gate_accept"
-		_, _ = s.DB.Exec(`UPDATE pur_weigh_ticket SET status='gate_accepted', purchase_completed_at=NOW(), updated_at=NOW() WHERE id=?`, id)
-		_, _ = s.DB.Exec(`UPDATE pur_inbound_arrival SET status='gate_accepted', updated_at=NOW() WHERE id=(SELECT arrival_id FROM pur_weigh_ticket WHERE id=?)`, id)
+		m = s.loadWeighTicket(id)
+		tx, err := s.DB.Begin()
+		if err != nil {
+			return nil, "DB_ERROR", false
+		}
+		if _, err = tx.Exec(`UPDATE pur_weigh_ticket SET status='gate_accepted', purchase_completed_at=NOW(), updated_at=NOW() WHERE id=?`, id); err != nil {
+			_ = tx.Rollback()
+			return nil, "DB_ERROR:"+err.Error(), false
+		}
+		_, _ = tx.Exec(`UPDATE pur_inbound_arrival SET status='gate_accepted', updated_at=NOW() WHERE id=(SELECT arrival_id FROM pur_weigh_ticket WHERE id=?)`, id)
+		if s.farmerSettlePoint() == "gate" {
+			if rec, ok := s.farmerReceiptFrom(id, m, nil); ok {
+				if err = s.enqueueIntegration(tx, "farmer_receipt", rec.IdempotencyKey, rec); err != nil {
+					_ = tx.Rollback()
+					return nil, "SETTLEMENT_ERROR:"+err.Error(), false
+				}
+			}
+		}
+		if err = tx.Commit(); err != nil {
+			return nil, "DB_ERROR:"+err.Error(), false
+		}
 	} else {
 		ok, msg, loss := s.doWeighStockIn(id, body)
 		if !ok {
@@ -1136,7 +1157,7 @@ func (s *Services) applyVerifiedWeighStockIn(c *gin.Context, id int64, body map[
 		_, _ = s.DB.Exec(`UPDATE pur_inbound_arrival SET status='stocked', updated_at=NOW() WHERE id=(SELECT arrival_id FROM pur_weigh_ticket WHERE id=?)`, id)
 	}
 
-	m := s.loadWeighTicket(id)
+	m = s.loadWeighTicket(id)
 	var settleID int64
 	var breakdown gin.H
 	settlePoint := s.farmerSettlePoint()
@@ -1920,9 +1941,9 @@ func (s *Services) attachWeighBoxProgress(out gin.H, id int64) {
 	}
 }
 
-func (s *Services) writeInboundLossTxn(weighID, warehouseID, productID int64, loss float64, bizDate string) error {
+func (s *Services) inboundLossMove(weighID, warehouseID, productID int64, loss float64, bizDate string) (integration.StockMove, bool) {
 	if loss <= 0 || productID <= 0 {
-		return nil
+		return integration.StockMove{}, false
 	}
 	if warehouseID <= 0 {
 		warehouseID = 1
@@ -1930,22 +1951,27 @@ func (s *Services) writeInboundLossTxn(weighID, warehouseID, productID int64, lo
 	if bizDate == "" {
 		bizDate = time.Now().Format("2006-01-02")
 	}
-	docNo := fmt.Sprintf("INLOSS-WT-%d", weighID)
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-		docNo, "inbound_loss", bizDate, warehouseID, fmt.Sprintf("weigh ticket #%d inbound_loss", weighID))
-	if err != nil {
-		// doc_no 冲突时换号重试一次
-		docNo = fmt.Sprintf("INLOSS%d", time.Now().UnixNano()%1e12)
-		res, err = s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-			docNo, "inbound_loss", bizDate, warehouseID, fmt.Sprintf("weigh ticket #%d inbound_loss", weighID))
-		if err != nil {
-			return err
-		}
+	return integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("weigh-loss:%d", weighID),
+		DocNo:          fmt.Sprintf("WLOSS-%d", weighID),
+		DocType:        "inbound_loss",
+		BizDate:        bizDate,
+		WarehouseID:    warehouseID,
+		ProductID:      productID,
+		Qty:            loss,
+		Direction:      "out",
+		BatchNo:        bizDate,
+		Remark:         fmt.Sprintf("weigh ticket #%d inbound_loss", weighID),
+	}, true
+}
+
+func (s *Services) writeInboundLossTxn(weighID, warehouseID, productID int64, loss float64, bizDate string) error {
+	m, ok := s.inboundLossMove(weighID, warehouseID, productID, loss, bizDate)
+	if !ok {
+		return nil
 	}
-	tid, _ := res.LastInsertId()
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction, batch_no) VALUES(?,?,?,?,?,'out',?)`,
-		tid, 1, productID, loss, loss, bizDate)
-	return s.adjustBalance(warehouseID, productID, -loss)
+	_, err := s.PostStockMove(m)
+	return err
 }
 
 func (s *Services) allocInboundBoxCode(trace string, seq int) string {
@@ -2048,6 +2074,19 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 		}
 	}
 
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return false, "DB_ERROR:" + err.Error(), 0, nil
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	type createdBox struct {
+		id    int64
+		code  string
+		weight float64
+		imgs  []string
+	}
+	created := make([]createdBox, 0, len(lines))
 	boxCodes = make([]string, 0, len(lines))
 	for i, ln := range lines {
 		code := s.allocInboundBoxCode(trace, existCnt+i+1)
@@ -2055,12 +2094,12 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 		if len(ln.ImageURLs) > 0 {
 			img0 = ln.ImageURLs[0]
 		}
-		res, err := s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
+		res, err := tx.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?)`,
 			code, productID, wh, bizDate, ln.Weight, ln.Weight, farmerID, trace, origin, bizDate, sourceType, procID, stepID, img0)
 		if err != nil {
 			code = fmt.Sprintf("BD%d", time.Now().UnixNano()%1e12)
-			res, err = s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
+			res, err = tx.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
 				VALUES(?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?)`,
 				code, productID, wh, bizDate, ln.Weight, ln.Weight, farmerID, trace, origin, bizDate, sourceType, procID, stepID, img0)
 			if err != nil {
@@ -2068,42 +2107,56 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 			}
 		}
 		boxID, _ := res.LastInsertId()
-		for _, u := range ln.ImageURLs {
-			_, _ = s.addEvidence(c, "box_code", boxID, "box_reweigh", u, map[string]interface{}{
-				"weigh_ticket_id": id, "box_code": code, "weight": ln.Weight,
-			})
-			_, _ = s.addEvidence(c, "weigh_ticket", id, "box_reweigh", u, map[string]interface{}{
-				"box_id": boxID, "box_code": code, "weight": ln.Weight,
-			})
-		}
+		created = append(created, createdBox{id: boxID, code: code, weight: ln.Weight, imgs: ln.ImageURLs})
 		boxCodes = append(boxCodes, code)
 	}
 	firstBox := ""
-	if len(boxCodes) > 0 {
-		firstBox = boxCodes[0]
+	var firstBoxID int64
+	if len(created) > 0 {
+		firstBox = created[0].code
+		firstBoxID = created[0].id
 	}
 
-	txnNo := fmt.Sprintf("ST-WT-%d-%d", id, time.Now().UnixNano()%1e9)
 	docType := "purchase_in"
 	if sourceType == "outsource" {
 		docType = "outsource_in"
 	}
-	tres, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'draft',?,?)`,
-		txnNo, docType, bizDate, wh, fmt.Sprintf("weigh ticket #%d farmer=%d boxes=%d batch", id, farmerID, len(lines)))
-	if err != nil {
+	key := fmt.Sprintf("weigh-in:%d:%d", id, firstBoxID)
+	txnNo := fmt.Sprintf("WIN-%d-%d", id, firstBoxID)
+	if err := s.enqueueIntegration(tx, "stock_move", key, integration.StockMove{
+		IdempotencyKey: key,
+		DocNo:          txnNo,
+		DocType:        docType,
+		BizDate:        bizDate,
+		WarehouseID:    wh,
+		ProductID:      productID,
+		Qty:            batchSum,
+		Direction:      "in",
+		BatchNo:        bizDate,
+		Remark:         fmt.Sprintf("weigh ticket #%d farmer=%d boxes=%d batch", id, farmerID, len(lines)),
+	}); err != nil {
 		return false, "STOCK_TXN_ERROR:" + err.Error(), 0, nil
 	}
-	tid, _ := tres.LastInsertId()
-	for i, ln := range lines {
-		_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction, batch_no) VALUES(?,?,?,?,?,'in',?)`,
-			tid, i+1, productID, ln.Weight, ln.Weight, bizDate)
+	if _, err := tx.Exec(`UPDATE pur_weigh_ticket SET product_id=?, box_code=COALESCE(NULLIF(box_code,''),?), warehouse_id=?, updated_at=NOW() WHERE id=?`,
+		productID, firstBox, wh, id); err != nil {
+		return false, "DB_ERROR:" + err.Error(), 0, nil
 	}
-	if err := s.adjustBalanceBatch(wh, productID, bizDate, batchSum); err != nil {
-		return false, "BALANCE_ERROR:" + err.Error(), 0, nil
+	if err := tx.Commit(); err != nil {
+		return false, "DB_ERROR:" + err.Error(), 0, nil
 	}
-	_, _ = s.DB.Exec(`UPDATE inv_stock_txn SET status='posted', posted_at=NOW() WHERE id=?`, tid)
-	_, _ = s.DB.Exec(`UPDATE pur_weigh_ticket SET product_id=?, box_code=COALESCE(NULLIF(box_code,''),?), warehouse_id=?, updated_at=NOW() WHERE id=?`,
-		productID, firstBox, wh, id)
+	if err := s.flushOutboxKey(key); err != nil {
+		return false, "STOCK_TXN_ERROR:" + err.Error(), 0, nil
+	}
+	for _, b := range created {
+		for _, u := range b.imgs {
+			_, _ = s.addEvidence(c, "box_code", b.id, "box_reweigh", u, map[string]interface{}{
+				"weigh_ticket_id": id, "box_code": b.code, "weight": b.weight,
+			})
+			_, _ = s.addEvidence(c, "weigh_ticket", id, "box_reweigh", u, map[string]interface{}{
+				"box_id": b.id, "box_code": b.code, "weight": b.weight,
+			})
+		}
+	}
 	return true, "", batchSum, boxCodes
 }
 
@@ -2145,20 +2198,37 @@ func (s *Services) finalizeWeighBoxStockIn(id int64) (inboundLoss float64, errCo
 		wh = 1
 	}
 	bizDate := strOr(m["biz_date"])
-	if inboundLoss > 0 {
-		if err := s.writeInboundLossTxn(id, wh, productID, inboundLoss, bizDate); err != nil {
-			return 0, "INBOUND_LOSS_ERROR:" + err.Error()
-		}
-	}
 	firstBox := strOr(m["box_code"])
 	if firstBox == "" {
 		_ = s.DB.QueryRow(`SELECT code FROM inv_box_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?) ORDER BY id LIMIT 1`, trace).Scan(&firstBox)
 	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return 0, "DB_ERROR:" + err.Error()
+	}
+	defer func() { _ = tx.Rollback() }()
+	lossKey := ""
+	if move, ok := s.inboundLossMove(id, wh, productID, inboundLoss, bizDate); ok {
+		lossKey = move.IdempotencyKey
+		if err := s.enqueueIntegration(tx, "stock_move", move.IdempotencyKey, move); err != nil {
+			return 0, "INBOUND_LOSS_ERROR:" + err.Error()
+		}
+	}
 	for _, tid := range ids {
-		_, _ = s.DB.Exec(`UPDATE pur_weigh_ticket SET status='stocked', box_code=COALESCE(NULLIF(?,''),box_code), updated_at=NOW() WHERE id=? AND LOWER(COALESCE(status,''))='gate_accepted'`,
-			firstBox, tid)
-		_, _ = s.DB.Exec(`UPDATE pur_trace_lot SET status='stocked' WHERE weigh_ticket_id=?`, tid)
-		_, _ = s.DB.Exec(`UPDATE pur_inbound_arrival SET status='stocked', updated_at=NOW() WHERE id=(SELECT arrival_id FROM pur_weigh_ticket WHERE id=?)`, tid)
+		if _, err := tx.Exec(`UPDATE pur_weigh_ticket SET status='stocked', box_code=COALESCE(NULLIF(?,''),box_code), updated_at=NOW() WHERE id=? AND LOWER(COALESCE(status,''))='gate_accepted'`,
+			firstBox, tid); err != nil {
+			return 0, "DB_ERROR:" + err.Error()
+		}
+		_, _ = tx.Exec(`UPDATE pur_trace_lot SET status='stocked' WHERE weigh_ticket_id=?`, tid)
+		_, _ = tx.Exec(`UPDATE pur_inbound_arrival SET status='stocked', updated_at=NOW() WHERE id=(SELECT arrival_id FROM pur_weigh_ticket WHERE id=?)`, tid)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, "DB_ERROR:" + err.Error()
+	}
+	if lossKey != "" {
+		if err := s.flushOutboxKey(lossKey); err != nil {
+			return 0, "INBOUND_LOSS_ERROR:" + err.Error()
+		}
 	}
 	// 入库完成后锁定溯源码，禁止再追加入厂
 	if trace != "" {

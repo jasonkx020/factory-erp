@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/security"
 )
 
@@ -182,6 +183,28 @@ func (s *Services) ensureGateSettlement(weighID int64, m gin.H, settleNetOverrid
 	if existID > 0 {
 		return existID, s.settlementBreakdownFromRow(existID), ""
 	}
+	rec, ok := s.farmerReceiptFrom(weighID, m, settleNetOverride)
+	if !ok {
+		return 0, nil, ""
+	}
+	sid, err := s.PostFarmerReceipt(rec)
+	if err != nil {
+		return 0, nil, "SETTLEMENT_ERROR:" + err.Error()
+	}
+	goods, total := settleAmount(rec.NetWeight, rec.UnitPrice, rec.FreightFee, rec.LoadingFee, rec.WeighFee)
+	bd := gin.H{
+		"settlement_id": sid, "net_weight": rec.NetWeight, "unit_price": rec.UnitPrice,
+		"goods_amount": goods, "freight_fee": rec.FreightFee, "loading_fee": rec.LoadingFee, "weigh_fee": rec.WeighFee,
+		"amount": total, "farmer_id": rec.FarmerID, "farmer_name": m["farmer_name"], "status": "settle_pending",
+	}
+	return sid, bd, ""
+}
+
+func (s *Services) farmerReceiptFrom(weighID int64, m gin.H, settleNetOverride *float64) (integration.FarmerReceipt, bool) {
+	kind := strings.ToLower(strOr(m["receive_kind"]))
+	if kind == "stockin" {
+		return integration.FarmerReceipt{}, false
+	}
 	farmerID := asInt64Or0(m["farmer_id"])
 	net := asFloatOr0(m["net_weight"])
 	remark := "auto from weigh net_weight"
@@ -189,7 +212,6 @@ func (s *Services) ensureGateSettlement(weighID int64, m gin.H, settleNetOverrid
 		net = *settleNetOverride
 		remark = "auto from box_stockin sum"
 	}
-	bizDate := strOr(m["biz_date"])
 	var unitPrice float64
 	grade := strOr(m["grade"])
 	_ = s.DB.QueryRow(`SELECT unit_price FROM pur_grade_price WHERE grade=? AND status='active'`, grade).Scan(&unitPrice)
@@ -200,26 +222,19 @@ func (s *Services) ensureGateSettlement(weighID int64, m gin.H, settleNetOverrid
 			_ = s.DB.QueryRow(`SELECT COALESCE(default_unit_price,0) FROM pur_farmer WHERE id=?`, farmerID).Scan(&unitPrice)
 		}
 	}
-	freight := asFloatOr0(m["freight_fee"])
-	loading := asFloatOr0(m["loading_fee"])
-	weighFee := asFloatOr0(m["weigh_fee"])
-	goods, total := settleAmount(net, unitPrice, freight, loading, weighFee)
-	docNo := fmt.Sprintf("FS%d%04d", weighID, weighID%10000)
-	res, err := s.DB.Exec(`INSERT INTO pur_farmer_settlement(doc_no, farmer_id, weigh_ticket_id, biz_date, net_weight, unit_price, amount, status, remark,
-		freight_fee, loading_fee, weigh_fee, goods_amount)
-		VALUES(?,?,?,?,?,?,?,'settle_pending',?,?,?,?,?)`,
-		docNo, farmerID, weighID, bizDate, net, unitPrice, total, remark,
-		freight, loading, weighFee, goods)
-	if err != nil {
-		return 0, nil, "SETTLEMENT_ERROR:" + err.Error()
-	}
-	sid, _ := res.LastInsertId()
-	bd := gin.H{
-		"settlement_id": sid, "doc_no": docNo, "net_weight": net, "unit_price": unitPrice,
-		"goods_amount": goods, "freight_fee": freight, "loading_fee": loading, "weigh_fee": weighFee,
-		"amount": total, "farmer_id": farmerID, "farmer_name": m["farmer_name"], "status": "settle_pending",
-	}
-	return sid, bd, ""
+	return integration.FarmerReceipt{
+		IdempotencyKey: fmt.Sprintf("weigh-%d", weighID),
+		FarmerID:       farmerID,
+		WeighTicketID:  weighID,
+		BizDate:        strOr(m["biz_date"]),
+		NetWeight:      net,
+		UnitPrice:      unitPrice,
+		FreightFee:     asFloatOr0(m["freight_fee"]),
+		LoadingFee:     asFloatOr0(m["loading_fee"]),
+		WeighFee:       asFloatOr0(m["weigh_fee"]),
+		Grade:          grade,
+		Remark:         remark,
+	}, true
 }
 
 func (s *Services) settlementBreakdownFromRow(id int64) gin.H {

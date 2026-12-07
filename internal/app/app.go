@@ -2,10 +2,15 @@ package app
 
 import (
 	"encoding/json"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -17,6 +22,7 @@ import (
 	erpmqtt "erp/internal/mqtt"
 	"erp/internal/notify"
 	"erp/internal/persistence"
+	"erp/internal/security"
 	"erp/internal/server/health"
 	"erp/internal/webui"
 )
@@ -57,22 +63,40 @@ func New(cfgPath string) (*App, error) {
 		"/api/v1/mqtt/auth",
 		"/api/v1/mqtt/superuser",
 		"/api/v1/mqtt/acl",
+		"/api/v1/integration/stock-moves",
+		"/api/v1/integration/piecework-entries",
+		"/api/v1/integration/farmer-receipts",
+		"/api/v1/integration/masters",
+		"/api/v1/integration/production-orders",
+		"/api/v1/integration/wip",
+		"/api/v1/integration/station-events",
+		"/api/v1/integration/inbox-exists",
 		"/files",
 	}
 	eng.Use(middleware.Metrics())
-	eng.Use(middleware.JWT(cfg.JWT.Secret, db.SQL, permit, webui.IsStaticPath))
+	role := strings.ToLower(strings.TrimSpace(cfg.Runtime.Role))
+	var hydrate func(*security.Claims, string)
+	if role == "mes" && cfg.Integration.PeerBase != "" {
+		hydrate = hydrateFromPeer(cfg.Integration.PeerBase)
+	}
+	if hydrate != nil {
+		eng.Use(middleware.JWTHydrate(cfg.JWT.Secret, db.SQL, permit, hydrate, webui.IsStaticPath))
+	} else {
+		eng.Use(middleware.JWT(cfg.JWT.Secret, db.SQL, permit, webui.IsStaticPath))
+	}
 	eng.Use(middleware.Audit(db.SQL))
 	_ = os.MkdirAll(filepath.Join("data", "uploads"), 0o755)
 	eng.Static("/files", "data")
 
-	// Schema is owned by migrations/erp (erp-db / init_schema). Do not Ensure DDL at startup.
-	biz.EnsureDomainPermissions(db.SQL)
-	biz.EnsureDemoRoleUsers(db.SQL)
-	if cfg.Seed.DemoEnabled() {
-		biz.EnsureCleanDevWageRates(db.SQL)
-		biz.EnsureDemoData(db.SQL)
+	if role != "mes" {
+		biz.EnsureDomainPermissions(db.SQL)
+		biz.EnsureDemoRoleUsers(db.SQL)
+		if cfg.Seed.DemoEnabled() {
+			biz.EnsureCleanDevWageRates(db.SQL)
+			biz.EnsureDemoData(db.SQL)
+		}
+		biz.EnsureFounderSuperuser(db.SQL)
 	}
-	biz.EnsureFounderSuperuser(db.SQL)
 
 	hub := erpmqtt.NewHub(cfg)
 	notifySvc := notify.New(db.SQL, cfg, hub)
@@ -82,7 +106,9 @@ func New(cfgPath string) (*App, error) {
 	v1 := eng.Group("/api/v1")
 	health.Register(v1, db.SQL, db.Driver)
 	middleware.RegisterMetrics(v1)
-	auth.Register(v1, &auth.Handler{DB: db.SQL, Cfg: cfg})
+	if role != "mes" {
+		auth.Register(v1, &auth.Handler{DB: db.SQL, Cfg: cfg})
+	}
 
 	engine := apigen.NewEngine(db.SQL, db.Driver)
 	if cfg.Trace.HMACSecret != "" {
@@ -91,20 +117,41 @@ func New(cfgPath string) (*App, error) {
 	engine.Biz.OCREnabled = cfg.OCR.Enabled
 	engine.Biz.OCRProvider = cfg.OCR.Provider
 	engine.Biz.Notify = notifySvc
-	apigen.RegisterGenerated(v1, engine)
-	apigen.RegisterHRExtra(v1, engine)
-	apigen.RegisterPayrollExtra(v1, engine)
-	apigen.RegisterApprovalExtra(v1, engine)
-	apigen.RegisterPurchaseExtra(v1, engine)
-	apigen.RegisterProductionExtra(v1, engine)
-	apigen.RegisterSalesExtra(v1, engine)
-	apigen.RegisterInventoryExtra(v1, engine)
-	apigen.RegisterFinanceExtra(v1, engine)
-	apigen.RegisterWorkflowExtra(v1, engine)
-	apigen.RegisterPlantingExtra(v1, engine)
+	engine.Biz.Role = role
+	engine.Biz.IntegrationToken = cfg.Integration.ServiceToken
+	if role == "mes" && cfg.Integration.PeerBase != "" {
+		engine.Biz.Remote = &biz.IntegrationClient{BaseURL: cfg.Integration.PeerBase, Token: cfg.Integration.ServiceToken}
+	}
+	if cfg.Integration.ErpDSN != "" && cfg.Integration.ErpDSN != cfg.Database.DSN {
+		clone := *cfg
+		clone.Database.DSN = cfg.Integration.ErpDSN
+		clone.Database.InitSchema = false
+		clone.Seed.Demo = boolPtr(false)
+		erpConn, err := persistence.Open(&clone)
+		if err != nil {
+			return nil, err
+		}
+		engine.Biz.ErpDB = erpConn.SQL
+	}
+	h := apigen.RoleHandler{Inner: engine, Role: role}
+	apigen.RegisterGenerated(v1, h)
+	apigen.RegisterHRExtra(v1, h)
+	apigen.RegisterPayrollExtra(v1, h)
+	apigen.RegisterApprovalExtra(v1, h)
+	apigen.RegisterPurchaseExtra(v1, h)
+	apigen.RegisterProductionExtra(v1, h)
+	apigen.RegisterSalesExtra(v1, h)
+	apigen.RegisterInventoryExtra(v1, h)
+	apigen.RegisterFinanceExtra(v1, h)
+	apigen.RegisterWorkflowExtra(v1, h)
+	apigen.RegisterPlantingExtra(v1, h)
+	apigen.RegisterIntegration(v1, h)
 
 	stop := make(chan struct{})
 	go notifySvc.StartPublisher(stop)
+	if role == "mes" || role == "combined" || role == "" {
+		engine.Biz.StartOutboxWorker(stop)
+	}
 
 	uiFS, uiErr := webui.Open(cfg.Server.WebRoot)
 	if uiErr != nil {
@@ -133,6 +180,58 @@ func New(cfgPath string) (*App, error) {
 	}
 
 	return &App{Cfg: cfg, DB: db, Eng: eng, mqttHub: hub, notifyStop: stop}, nil
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func hydrateFromPeer(peerBase string) func(*security.Claims, string) {
+	type entry struct {
+		roles []string
+		perms []string
+		until time.Time
+	}
+	var mu sync.Mutex
+	cache := map[int64]entry{}
+	client := &http.Client{Timeout: 5 * time.Second}
+	return func(claims *security.Claims, raw string) {
+		if claims == nil || claims.UserID <= 0 {
+			return
+		}
+		mu.Lock()
+		if hit, ok := cache[claims.UserID]; ok && time.Now().Before(hit.until) {
+			claims.Roles = hit.roles
+			claims.Permissions = hit.perms
+			mu.Unlock()
+			return
+		}
+		mu.Unlock()
+		req, err := http.NewRequest(http.MethodGet, strings.TrimRight(peerBase, "/")+"/auth/me", nil)
+		if err != nil {
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+raw)
+		res, err := client.Do(req)
+		if err != nil {
+			return
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		var env struct {
+			Code int `json:"code"`
+			Data struct {
+				Roles       []string `json:"roles"`
+				Permissions []string `json:"permissions"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(body, &env) != nil || env.Code != 1 {
+			return
+		}
+		claims.Roles = env.Data.Roles
+		claims.Permissions = env.Data.Permissions
+		mu.Lock()
+		cache[claims.UserID] = entry{roles: env.Data.Roles, perms: env.Data.Permissions, until: time.Now().Add(45 * time.Second)}
+		mu.Unlock()
+	}
 }
 
 func writeRoutesJSON(routes []map[string]string) error {

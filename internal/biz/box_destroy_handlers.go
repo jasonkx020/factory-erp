@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 )
 
@@ -52,20 +53,37 @@ func (s *Services) destroyBoxCode(c *gin.Context) bool {
 	}
 	before := gin.H{"id": id, "code": code, "status": status, "weight": weight, "trace_code": trace}
 
-	_, err = s.DB.Exec(`UPDATE inv_box_code SET status='destroyed', destroyed_at=NOW(), destroyed_by=?,
-		destroy_reason=?, current_process_id=NULL, current_step_id=NULL, updated_at=NOW() WHERE id=?`,
-		uid, reason, id)
-	if err != nil {
-		api.FailJSON(c, "DB_ERROR:"+err.Error())
-		return true
-	}
-
 	outW := weight
 	if outW <= 0 {
 		outW = qty
 	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.Exec(`UPDATE inv_box_code SET status='destroyed', destroyed_at=NOW(), destroyed_by=?,
+		destroy_reason=?, current_process_id=NULL, current_step_id=NULL, updated_at=NOW() WHERE id=?`,
+		uid, reason, id); err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	key := ""
 	if outW > 0 && productID > 0 {
-		if err := s.writeBoxDestroyTxn(id, code, whID, productID, outW, reason); err != nil {
+		move := s.boxDestroyMove(id, code, whID, productID, outW, reason)
+		key = move.IdempotencyKey
+		if err := s.enqueueIntegration(tx, "stock_move", key, move); err != nil {
+			api.FailJSON(c, "STOCK_ADJUST_ERROR:"+err.Error())
+			return true
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	if key != "" {
+		if err := s.flushOutboxKey(key); err != nil {
 			api.FailJSON(c, "STOCK_ADJUST_ERROR:"+err.Error())
 			return true
 		}
@@ -80,27 +98,29 @@ func (s *Services) destroyBoxCode(c *gin.Context) bool {
 	return true
 }
 
+func (s *Services) boxDestroyMove(boxID int64, boxCode string, warehouseID, productID int64, qty float64, reason string) integration.StockMove {
+	if warehouseID <= 0 {
+		warehouseID = 1
+	}
+	return integration.StockMove{
+		IdempotencyKey: fmt.Sprintf("box-destroy:%d", boxID),
+		DocNo:          fmt.Sprintf("BXDEST-%d", boxID),
+		DocType:        "box_destroy",
+		BizDate:        time.Now().Format("2006-01-02"),
+		WarehouseID:    warehouseID,
+		ProductID:      productID,
+		Qty:            qty,
+		Direction:      "out",
+		BatchNo:        time.Now().Format("2006-01-02"),
+		BoxCodeID:      boxID,
+		Remark:         fmt.Sprintf("destroy %s: %s", boxCode, reason),
+	}
+}
+
 func (s *Services) writeBoxDestroyTxn(boxID int64, boxCode string, warehouseID, productID int64, qty float64, reason string) error {
 	if qty <= 0 || productID <= 0 {
 		return nil
 	}
-	if warehouseID <= 0 {
-		warehouseID = 1
-	}
-	bizDate := time.Now().Format("2006-01-02")
-	docNo := fmt.Sprintf("BXDEST-%d", boxID)
-	res, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-		docNo, "box_destroy", bizDate, warehouseID, fmt.Sprintf("destroy %s: %s", boxCode, reason))
-	if err != nil {
-		docNo = fmt.Sprintf("BXDEST%d", time.Now().UnixNano()%1e12)
-		res, err = s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,?,'posted',?,?)`,
-			docNo, "box_destroy", bizDate, warehouseID, fmt.Sprintf("destroy %s: %s", boxCode, reason))
-		if err != nil {
-			return err
-		}
-	}
-	tid, _ := res.LastInsertId()
-	_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction, batch_no) VALUES(?,?,?,?,?,'out',?)`,
-		tid, 1, productID, qty, qty, bizDate)
-	return s.adjustBalance(warehouseID, productID, -qty)
+	_, err := s.PostStockMove(s.boxDestroyMove(boxID, boxCode, warehouseID, productID, qty, reason))
+	return err
 }

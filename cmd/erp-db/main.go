@@ -34,6 +34,8 @@ func main() {
 		os.Exit(runValidate(args))
 	case "create":
 		os.Exit(runCreate(args))
+	case "split-mes":
+		os.Exit(runSplitMes(args))
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -53,6 +55,7 @@ Usage:
   erp-db seed-dev [--reset]
   erp-db validate   [--migrations-dir PATH]
   erp-db create     VERSION "description"
+  erp-db split-mes  --dsn MES_URL [--source-dsn ERP_URL] [--schema PATH]
 
 Environment:
   ERP_DATABASE_DSN, ERP_MIGRATIONS_DIR, DATABASE_URL
@@ -261,5 +264,31 @@ func runCreate(args []string) int {
 		return 1
 	}
 	fmt.Println(path)
+	return 0
+}
+
+func runSplitMes(args []string) int {
+	fs := flag.NewFlagSet("split-mes", flag.ExitOnError)
+	dsn := fs.String("dsn", "", "MES database DSN")
+	source := fs.String("source-dsn", "", "ERP database DSN")
+	schema := fs.String("schema", "migrations/mes/schema.sql", "MES schema file")
+	_ = fs.Parse(args)
+	dest, err := dbmigrate.ResolveDSN(*dsn)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	src := *source
+	if src == "" {
+		src = os.Getenv("ERP_SOURCE_DSN")
+	}
+	if src == "" {
+		src = strings.Replace(dest, "/erp_mes", "/erp_factory", 1)
+	}
+	if err := dbmigrate.SplitMes(context.Background(), src, dest, *schema); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println("split-mes: ok")
 	return 0
 }

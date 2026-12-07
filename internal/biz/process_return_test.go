@@ -50,7 +50,7 @@ func openSmokeDB(t *testing.T) *sql.DB {
 			status TEXT, warehouse_id INTEGER, remark TEXT, posted_at TEXT, is_deleted INTEGER DEFAULT 0)`,
 		`CREATE TEMP TABLE IF NOT EXISTS inv_stock_txn_line(
 			id BIGSERIAL PRIMARY KEY, txn_id INTEGER, line_no INTEGER, product_id INTEGER,
-			qty DOUBLE PRECISION, base_qty DOUBLE PRECISION, direction TEXT)`,
+			qty DOUBLE PRECISION, base_qty DOUBLE PRECISION, direction TEXT, batch_no TEXT)`,
 		`CREATE TEMP TABLE IF NOT EXISTS inv_balance(
 			id BIGSERIAL PRIMARY KEY, warehouse_id INTEGER, location_id INTEGER,
 			product_id INTEGER, batch_no TEXT, box_code_id INTEGER, qty DOUBLE PRECISION)`,

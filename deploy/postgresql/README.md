@@ -40,8 +40,8 @@ deploy/run/postgresql/
 | PostgreSQL | `windows_service_name` | Windows service (empty = auto-detect) |
 | PostgreSQL | `systemd_service_name` | Linux systemd unit (empty = auto-detect) |
 | Superuser | `user` / `password` | Superuser for init-db |
-| Application | `user` / `password` | App user — match tenant-api DSN |
-| Application | `db_edge` / `db_cloud` | Database names |
+| Application | `user` / `password` | 业务用户，与 `configs/erp.dev.yaml`、`configs/mes.dev.yaml` 的 DSN 相同 |
+| Application | `db_edge` / `db_cloud` | 都填 `erp_factory`。MES 用 schema `mes`，不另建库 |
 
 Print resolved config:
 
@@ -113,32 +113,39 @@ install_path = .
 data_path = .\data
 ```
 
-## tenant-api
+## ERP 与 MES
 
-Match `config.ini` `[Application]` with tenant-api DSN:
+`config.ini` 的 `[Application]` 对应该项目唯一业务库。ERP 账务在 `public`，MES 执行表和 `int_outbox` 在 schema `mes`。
 
 ```yaml
-ycwl:
-  db:
-    driver: postgres
-    dsn: postgres://freetv:changeme@127.0.0.1:5432/freetv_edge?sslmode=disable
+# configs/erp.dev.yaml
+database:
+  dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable
+
+# configs/mes.dev.yaml
+database:
+  dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable&search_path=mes,public
+integration:
+  erp_dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable
 ```
+
+建 `mes` 并拷入执行数据：`go run ./cmd/erp-db split-mes`。说明见 [docs/PostgreSQL运维手册.md](../../docs/PostgreSQL运维手册.md) 第 3.6 节，同步与对账见 [docs/MES-ERP同步运维.md](../../docs/MES-ERP同步运维.md)。
 
 ## init-db
 
-Wraps `scripts/db-init.ps1` (Windows) or `scripts/db-init.sh` (Linux); writes local `postgres.env`.
+写出 `postgres.env`，再调用 `scripts/db-init.ps1`（Windows）或 `scripts/db-init.sh`（Linux）。`tenant`、`platform`、`all` 在本项目都指向 `erp_factory`。`--schema` 会做 ERP baseline、增量升级，并在同一库建立 schema `mes`。
 
-```bash
-./init-db.sh tenant --schema
-./init-db.sh all --schema
+```bat
+init-db.bat all --schema
 ```
 
 ## Ports
 
 | Service | Default | Purpose |
 |---------|---------|---------|
-| PostgreSQL | 5432 | tenant-api / platform-api |
-| tenant-api | 8443 | HTTP API |
+| PostgreSQL | 5432 | `erp_factory`，ERP 用 `public`，MES 用 schema `mes` |
+| erp-api | 18080 | 账务与登录 |
+| mes-api | 18081 | 现场执行与 outbox 投递 |
 
 ## See also
 

@@ -123,6 +123,50 @@ class ApiClient {
   ApiClient({String? baseUrl}) : baseUrl = baseUrl ?? kDefaultApiBase;
 
   String baseUrl;
+
+  static const _erpProduction = [
+    '/production/tasks',
+    '/production/boms',
+    '/production/mrp',
+    '/production/consignments',
+    '/production/outsources',
+    '/production/cost-hide',
+    '/production/drawing',
+    '/production/task-merges',
+    '/production/work-orders',
+    '/production/requisitions',
+  ];
+
+  static const _mesPrefixes = [
+    '/production/',
+    '/purchase/weigh',
+    '/purchase/trace-batch',
+    '/purchase/trace-lots',
+    '/inventory/box-codes',
+    '/inventory/weighbridges',
+    '/inventory/workshop-stocktakes',
+    '/integration/outbox',
+    '/integration/reconcile',
+  ];
+
+  /// 登录仍用 [baseUrl]（erp-api）。现场执行改打相邻端口的 mes-api。
+  String rootFor(String path) {
+    if (path.startsWith('/auth/')) return baseUrl;
+    for (final pre in _erpProduction) {
+      if (path == pre || path.startsWith('$pre/') || path.startsWith('$pre?')) return baseUrl;
+    }
+    for (final pre in _mesPrefixes) {
+      if (path.startsWith(pre)) return mesBaseUrl;
+    }
+    return baseUrl;
+  }
+
+  String get mesBaseUrl {
+    final u = Uri.tryParse(baseUrl);
+    if (u == null || !u.hasPort) return baseUrl;
+    final mesPort = u.port == 18080 ? 18081 : u.port + 1;
+    return u.replace(port: mesPort).toString();
+  }
   String? accessToken;
   String? refreshToken;
 
@@ -191,7 +235,7 @@ class ApiClient {
       'POST',
       path,
       () => http.post(
-        Uri.parse('$baseUrl$path'),
+        Uri.parse('${rootFor(path)}$path'),
         headers: _headers(auth: auth),
         body: jsonEncode(body),
       ),
@@ -205,7 +249,7 @@ class ApiClient {
       'PUT',
       path,
       () => http.put(
-        Uri.parse('$baseUrl$path'),
+        Uri.parse('${rootFor(path)}$path'),
         headers: _headers(auth: auth),
         body: jsonEncode(body),
       ),
@@ -218,7 +262,7 @@ class ApiClient {
       'GET',
       path,
       () => http.get(
-        Uri.parse('$baseUrl$path'),
+        Uri.parse('${rootFor(path)}$path'),
         headers: _headers(auth: auth),
       ),
     );
@@ -229,7 +273,7 @@ class ApiClient {
       'DELETE',
       path,
       () => http.delete(
-        Uri.parse('$baseUrl$path'),
+        Uri.parse('${rootFor(path)}$path'),
         headers: _headers(auth: auth),
       ),
     );
@@ -246,7 +290,7 @@ class ApiClient {
       'POST',
       path,
       () async {
-        final req = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
+        final req = http.MultipartRequest('POST', Uri.parse('${rootFor(path)}$path'));
         if (auth && accessToken != null && accessToken!.isNotEmpty) {
           req.headers['Authorization'] = 'Bearer $accessToken';
         }
@@ -265,7 +309,7 @@ class ApiClient {
     Object? requestBody,
     Duration? timeout,
   }) async {
-    final url = '$baseUrl$path';
+    final url = '${rootFor(path)}$path';
     try {
       final res = await send().timeout(timeout ?? const Duration(seconds: 12));
       return _parse(method, url, res, requestBody: requestBody);

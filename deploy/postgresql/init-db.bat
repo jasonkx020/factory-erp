@@ -1,9 +1,10 @@
 @echo off
 setlocal enabledelayedexpansion
-title PostgreSQL Init DB (YCWL)
+title PostgreSQL Init DB
 
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+set "SAY=%SCRIPT_DIR%\say.ps1"
 
 set "SCOPE="
 set "WITH_SCHEMA=0"
@@ -15,16 +16,15 @@ if /I "%~1"=="platform" set "SCOPE=platform" & shift & goto :parse_args
 if /I "%~1"=="all" set "SCOPE=all" & shift & goto :parse_args
 if /I "%~1"=="--schema" set "WITH_SCHEMA=1" & shift & goto :parse_args
 if /I "%~1"=="-Schema" set "WITH_SCHEMA=1" & shift & goto :parse_args
-echo Unknown argument: %~1
-echo Usage: init-db.bat [tenant^|platform^|all] [--schema]
-pause
+call :say init-bad-arg %~1
+call :hold
 exit /b 1
 
 :run
-for /f "usebackq delims=" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -EmitBat`) do %%a
+for /f "usebackq delims=" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -EmitBat`) do @%%a
 if not defined DEFAULT_SCOPE (
-    echo Failed to load configuration
-    pause
+    call :say config-fail
+    call :hold
     exit /b 1
 )
 
@@ -45,42 +45,49 @@ if /I "%RUN_MODE%"=="pg_ctl" (
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -WriteEnvFile "%ENV_FILE%"
 if %errorLevel% neq 0 (
-    echo Failed to write postgres.env
-    pause
+    call :say env-fail
+    call :hold
     exit /b 1
 )
 
 if not exist "%DB_INIT_SCRIPT%" (
-    echo Missing: %DB_INIT_SCRIPT%
-    pause
+    call :say missing-init "%DB_INIT_SCRIPT%"
+    call :hold
     exit /b 1
 )
 
 if "%PSQL_EXE%"=="" (
-    echo psql not found under install_path in config.ini
-    echo Set install_path = D:\path\to\pgsql  ^(must contain bin\psql.exe^)
-    pause
+    call :say psql-path
+    call :hold
     exit /b 1
 )
 if not exist "%PSQL_EXE%" (
-    echo psql not found: %PSQL_EXE%
-    pause
+    call :say psql-missing "%PSQL_EXE%"
+    call :hold
     exit /b 1
 )
 
-echo Running db-init: scope=%SCOPE% schema=%WITH_SCHEMA%
+call :say init-params %SCOPE% %WITH_SCHEMA% %POSTGRES_DB%
 if "%WITH_SCHEMA%"=="1" (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%DB_INIT_SCRIPT%" -Scope %SCOPE% -ConfigFile "%ENV_FILE%" -Schema
 ) else (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%DB_INIT_SCRIPT%" -Scope %SCOPE% -ConfigFile "%ENV_FILE%"
 )
 if %errorLevel% neq 0 (
-    echo db-init failed
-    pause
+    call :say init-fail
+    call :hold
     exit /b 1
 )
 
-echo.
-echo Database init completed.
-echo Verify: powershell -File "%DB_MIGRATE_SCRIPT%" status tenant
-pause
+call :say init-done %POSTGRES_DB% %POSTGRES_USER% "%DB_MIGRATE_SCRIPT%"
+call :hold
+exit /b 0
+
+:say
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SAY%" %*
+goto :eof
+
+:hold
+call :say hold
+pause >nul
+goto :eof

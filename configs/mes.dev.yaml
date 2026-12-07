@@ -1,0 +1,35 @@
+server:
+  addr: ":18081"
+  web_root: ""
+database:
+  driver: postgres
+  # 账号无权 CREATE DATABASE 时，执行表放在同一实例的 mes schema。有独立库后把 dsn 改成该库。
+  dsn: "postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable&search_path=mes,public"
+  init_schema: false
+  migrations_dir: migrations/mes
+  schema_path: migrations/mes/schema.sql
+  data_path: ""
+runtime:
+  role: mes
+integration:
+  peer_base: "http://127.0.0.1:18080/api/v1"
+  service_token: "dev-integration-token"
+  erp_dsn: "postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable"
+seed:
+  demo: false
+jwt:
+  secret: "dev-only-change-me"
+  access_ttl_min: 120
+  refresh_ttl_min: 10080
+cors:
+  allow_origins:
+    - "*"
+trace:
+  hmac_secret: "dev-trace-hmac-change-me"
+mqtt:
+  enabled: false
+oauth:
+  enabled: false
+ocr:
+  enabled: false
+  provider: ""

@@ -83,6 +83,28 @@ type rebindConn struct {
 	preparer driver.ConnPrepareContext
 	pinger   driver.Pinger
 	raw      driver.Conn
+	txDepth  int
+}
+
+type rebindTx struct {
+	driver.Tx
+	c *rebindConn
+}
+
+func (t *rebindTx) Commit() error {
+	err := t.Tx.Commit()
+	if t.c.txDepth > 0 {
+		t.c.txDepth--
+	}
+	return err
+}
+
+func (t *rebindTx) Rollback() error {
+	err := t.Tx.Rollback()
+	if t.c.txDepth > 0 {
+		t.c.txDepth--
+	}
+	return err
 }
 
 func wrapConn(c driver.Conn) driver.Conn {
@@ -122,9 +144,18 @@ func (c *rebindConn) ExecContext(ctx context.Context, query string, args []drive
 	// Auto RETURNING id so database/sql LastInsertId keeps working on PostgreSQL.
 	if strings.HasPrefix(upper, "INSERT") && !strings.Contains(upper, "RETURNING") && c.queryer != nil {
 		q := strings.TrimRight(trimmed, ";") + " RETURNING id"
+		inTx := c.txDepth > 0
+		if inTx {
+			if _, err := c.execer.ExecContext(ctx, "SAVEPOINT erp_ret_id", nil); err != nil {
+				return c.execer.ExecContext(ctx, Rebind(query), args)
+			}
+		}
 		rows, err := c.queryer.QueryContext(ctx, Rebind(q), args)
 		if err != nil {
-			// Fallback: plain exec (tables without id column, or ON CONFLICT DO NOTHING with no row)
+			if inTx {
+				_, _ = c.execer.ExecContext(ctx, "ROLLBACK TO SAVEPOINT erp_ret_id", nil)
+			}
+			// Fallback: plain exec (tables without id column)
 			res, err2 := c.execer.ExecContext(ctx, Rebind(query), args)
 			if err2 != nil {
 				return nil, err
@@ -134,6 +165,9 @@ func (c *rebindConn) ExecContext(ctx context.Context, query string, args []drive
 		defer rows.Close()
 		vals := make([]driver.Value, len(rows.Columns()))
 		if err := rows.Next(vals); err != nil {
+			if inTx {
+				_, _ = c.execer.ExecContext(ctx, "RELEASE SAVEPOINT erp_ret_id", nil)
+			}
 			// no row returned (e.g. ON CONFLICT DO NOTHING) or end of rows
 			return driver.RowsAffected(0), nil
 		}
@@ -149,6 +183,9 @@ func (c *rebindConn) ExecContext(ctx context.Context, query string, args []drive
 			id, _ = strconv.ParseInt(fmt.Sprint(v), 10, 64)
 		}
 		_ = rows.Close()
+		if inTx {
+			_, _ = c.execer.ExecContext(ctx, "RELEASE SAVEPOINT erp_ret_id", nil)
+		}
 		return insertResult{id: id}, nil
 	}
 	return c.execer.ExecContext(ctx, Rebind(query), args)
@@ -176,14 +213,27 @@ func (c *rebindConn) Ping(ctx context.Context) error {
 }
 
 func (c *rebindConn) Begin() (driver.Tx, error) {
-	return c.Conn.Begin()
+	tx, err := c.Conn.Begin()
+	if err != nil {
+		return nil, err
+	}
+	c.txDepth++
+	return &rebindTx{Tx: tx, c: c}, nil
 }
 
 func (c *rebindConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	var tx driver.Tx
+	var err error
 	if bt, ok := c.raw.(driver.ConnBeginTx); ok {
-		return bt.BeginTx(ctx, opts)
+		tx, err = bt.BeginTx(ctx, opts)
+	} else {
+		tx, err = c.Conn.Begin()
 	}
-	return c.Conn.Begin()
+	if err != nil {
+		return nil, err
+	}
+	c.txDepth++
+	return &rebindTx{Tx: tx, c: c}, nil
 }
 
 func (c *rebindConn) Close() error {

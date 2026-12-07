@@ -1,13 +1,14 @@
 @echo off
-title PostgreSQL Status (YCWL)
+title PostgreSQL Status
 
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+set "SAY=%SCRIPT_DIR%\say.ps1"
 
-for /f "usebackq delims=" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -EmitBat`) do %%a
+for /f "usebackq delims=" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -EmitBat`) do @%%a
 if not defined PG_PORT (
-    echo Failed to load configuration
-    pause
+    call :say config-fail
+    call :hold
     exit /b 1
 )
 
@@ -46,7 +47,18 @@ if exist "%DATA_PATH%\PG_VERSION%" (
 if exist "%PSQL_EXE%" (
     echo Client: %PSQL_EXE%
 ) else (
-    echo Client: psql not found ^(add PostgreSQL bin to PATH or install_path^)
+    call :say status-psql-missing
 )
 
-pause
+call :say status-hold
+pause >nul
+exit /b 0
+
+:say
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SAY%" %*
+goto :eof
+
+:hold
+call :say hold
+pause >nul
+goto :eof

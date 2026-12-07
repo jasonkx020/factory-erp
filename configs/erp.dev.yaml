@@ -8,6 +8,11 @@ database:
   migrations_dir: migrations
   schema_path: migrations/erp/schema.sql
   data_path: migrations/erp/data-dev.sql
+runtime:
+  role: erp
+integration:
+  peer_base: "http://127.0.0.1:18081/api/v1"
+  service_token: "dev-integration-token"
 seed:
   demo: true
 jwt:

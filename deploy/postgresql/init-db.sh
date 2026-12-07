@@ -10,9 +10,12 @@ WITH_SCHEMA=0
 
 usage() {
     cat <<EOF
-Usage: $0 [tenant|platform|all] [--schema]
+用法: $0 [all] [--schema]
 
-Wraps scripts/db-init.sh using config.ini (writes local postgres.env).
+  all       可省略。本项目只有库 erp_factory
+  --schema  建 ERP 表，并在同一库建立 MES 用的 schema mes
+  不加 --schema 时只创建用户和空库
+  脚本不会再询问其它输入。
 EOF
 }
 
@@ -67,4 +70,4 @@ bash "$DB_INIT_SCRIPT" "${args[@]}"
 
 echo ""
 echo "Database init completed."
-echo "Verify: bash $DB_MIGRATE_SCRIPT status tenant"
+echo "Verify: bash $DB_MIGRATE_SCRIPT status"

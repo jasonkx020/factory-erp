@@ -1,55 +1,66 @@
 @echo off
-title PostgreSQL Stop (YCWL)
+title PostgreSQL Stop
 
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+set "SAY=%SCRIPT_DIR%\say.ps1"
 
 echo Loading config.ini ...
-for /f "usebackq delims=" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -EmitBat`) do %%a
+for /f "usebackq delims=" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\read-postgres-config.ps1" -EmitBat`) do @%%a
 if not defined PG_PORT (
-    echo Failed to load configuration
-    pause
+    call :say config-fail
+    call :hold
     exit /b 1
 )
 
 if /I "%RUN_MODE%"=="service" goto :stop_service
 if /I "%RUN_MODE%"=="pg_ctl" goto :stop_pgctl
-echo Unknown run_mode: %RUN_MODE%
-pause
+call :say stop-run-mode %RUN_MODE%
+call :hold
 exit /b 1
 
 :stop_service
-echo Stopping Windows service: %WINDOWS_SERVICE_NAME%
+call :say stopping-service %WINDOWS_SERVICE_NAME%
 net stop "%WINDOWS_SERVICE_NAME%" 2>nul
 if %errorLevel% equ 0 (
-    echo PostgreSQL service stopped
+    call :say service-stopped
 ) else (
     sc query "%WINDOWS_SERVICE_NAME%" | findstr /i "STOPPED" >nul
     if %errorLevel% equ 0 (
-        echo Service already stopped
+        call :say service-already-stopped
     ) else (
-        echo Stop failed; run as administrator or check service name
+        call :say stop-service-fail
     )
 )
-pause
-exit /b
+call :hold
+exit /b 0
 
 :stop_pgctl
 if not exist "%PG_CTL_EXE%" (
-    echo pg_ctl.exe not found: %PG_CTL_EXE%
-    pause
+    call :say pgctl-missing "%PG_CTL_EXE%"
+    call :hold
     exit /b 1
 )
 if not exist "%DATA_PATH%\PG_VERSION%" (
-    echo No cluster at %DATA_PATH%
-    pause
-    exit /b
+    call :say data-missing "%DATA_PATH%"
+    call :hold
+    exit /b 0
 )
-echo Stopping cluster: %DATA_PATH%
+call :say stopping-cluster "%DATA_PATH%"
 "%PG_CTL_EXE%" stop -D "%DATA_PATH%" -m fast -w
 if %errorLevel% equ 0 (
-    echo PostgreSQL stopped
+    call :say cluster-stopped
 ) else (
-    echo pg_ctl stop failed or server not running
+    call :say stop-cluster-fail
 )
-pause
+call :hold
+exit /b 0
+
+:say
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SAY%" %*
+goto :eof
+
+:hold
+call :say hold
+pause >nul
+goto :eof

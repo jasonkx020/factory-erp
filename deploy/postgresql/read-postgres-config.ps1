@@ -68,7 +68,7 @@ function Resolve-PostgresInstallPath {
 }
 
 $scriptRoot = $PSScriptRoot
-$repoRoot = (Resolve-Path (Join-Path $scriptRoot "..\..\..")).Path
+$repoRoot = (Resolve-Path (Join-Path $scriptRoot "..\..")).Path
 
 $installPath = Resolve-PostgresInstallPath $scriptRoot (Read-IniValue "PostgreSQL" "install_path" ".")
 $dataPath = Resolve-ConfigPath $scriptRoot (Read-IniValue "PostgreSQL" "data_path" "data") (Join-Path $scriptRoot "data")
