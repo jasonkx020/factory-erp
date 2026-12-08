@@ -246,53 +246,8 @@ func (s *Services) writeProcessLossTxn(reportID int64, boxCode string, loss floa
 	return err
 }
 
-// payLaborSummary 劳动结算支付：须转账单号 + 回单证据。
+// payLaborSummary 已下线：MES 只锁定量产/计件事实，发薪统一走 ERP 工资单（按日或按月）。
 func (s *Services) payLaborSummary(c *gin.Context) bool {
-	if !s.requireAnyRole(c, "finance") {
-		return true
-	}
-	id := paramID(c)
-	body := bindBody(c)
-	transferNo := strOr(body["transfer_no"])
-	payURL := strOrDef(body["pay_evidence_url"], strOr(body["image_url"]))
-	if transferNo == "" {
-		api.FailJSON(c, "TRANSFER_NO_REQUIRED")
-		return true
-	}
-	if payURL == "" {
-		api.FailJSON(c, "EVIDENCE_INCOMPLETE:pay_receipt")
-		return true
-	}
-	var status string
-	var amount float64
-	err := s.DB.QueryRow(`SELECT COALESCE(status,'open'), COALESCE(amount,0) FROM pd_piecework_summary WHERE id=?`, id).Scan(&status, &amount)
-	if err != nil {
-		api.FailJSON(c, "NOT_FOUND")
-		return true
-	}
-	if status == "labor_paid" {
-		api.FailJSON(c, "ALREADY_PAID")
-		return true
-	}
-	_, _ = s.addEvidence(c, "piecework_summary", id, "pay_receipt", payURL, gin.H{"transfer_no": transferNo})
-	_, err = s.DB.Exec(`UPDATE pd_piecework_summary SET status='labor_paid', transfer_no=?, paid_at=NOW(), pay_evidence_url=? WHERE id=?`,
-		transferNo, payURL, id)
-	if err != nil {
-		// columns may need ensure
-		_, err = s.DB.Exec(`UPDATE pd_piecework_summary SET status='labor_paid' WHERE id=?`, id)
-		if err != nil {
-			api.FailJSON(c, "DB_ERROR:"+err.Error())
-			return true
-		}
-	}
-	s.writeAuditCtx(c, "piecework_summary", id, "labor_pay", transferNo, gin.H{"status": status}, gin.H{"status": "labor_paid", "transfer_no": transferNo})
-	if s.Notify != nil {
-		s.Notify.NotifyNext(c, notify.Event{
-			Key: "payroll.labor_paid", BizType: "piecework_summary", BizID: id,
-			DocNo: fmt.Sprintf("PW%d", id), FromRole: "finance", ToRoles: []string{"piece", "fixed"},
-			CreateTask: false, Payload: gin.H{"transfer_no": transferNo, "amount": amount},
-		})
-	}
-	api.OK(c, gin.H{"id": id, "status": "labor_paid", "transfer_no": transferNo, "amount": amount, "pay_evidence_url": payURL})
+	api.FailJSON(c, "FEATURE_REMOVED:mes_labor_pay;use_erp_payroll_sheets")
 	return true
 }

@@ -495,7 +495,6 @@ const drawingForm = reactive({ drawing_code: '', drawing_name: '', task_id: null
 const outForm = reactive({ supplier_id: 1, process_id: 1, product_id: 3, qty: 100 })
 const consForm = reactive({ customer_id: 1, product_id: 3, qty: 100, progress: '待投产' })
 const hideForm = reactive({ role_id: 1, name: '隐藏成本字段' })
-const payForm = reactive({ transfer_no: '', pay_evidence_url: '' })
 const pieceBizDate = ref(new Date().toISOString().slice(0, 10))
 const stationFlowList = ref<Row[]>([])
 const stationFlowFilter = reactive({
@@ -739,7 +738,7 @@ async function daySettlePiece() {
   const res = await productionApi.daySettlePiecework({ biz_date: pieceBizDate.value })
   if (res.code !== 1) return ElMessage.error(res.msg)
   const d = (res.data || {}) as Row
-  ElMessage.success(`日结完成：${d.settled_rows || 0} 笔 / ${d.settled_kg || 0} kg / ¥${d.settled_amount || 0}`)
+  ElMessage.success(`产量日结完成：${d.settled_rows || 0} 笔 / ${d.settled_kg || 0} kg / ¥${d.settled_amount || 0}（已同步 ERP，发薪请用工资单）`)
   await refresh()
 }
 
@@ -792,14 +791,6 @@ async function loadStationFlow() {
     return
   }
   stationFlowList.value = ((res.data as { list?: Row[] })?.list) || []
-}
-
-async function payPiece(id: number) {
-  if (!payForm.transfer_no) return ElMessage.warning('请填转账单号')
-  const res = await productionApi.payPiecework(id, { ...payForm })
-  if (res.code !== 1) return ElMessage.error(res.msg)
-  ElMessage.success('已支付')
-  await refresh()
 }
 
 function processTypeLabel(v: unknown) {
@@ -1645,17 +1636,15 @@ onMounted(async () => {
         </el-card>
       </template>
 
-      <!-- 计件日结 -->
+      <!-- 计件产量日结（事实锁定，发薪在 ERP） -->
       <template v-else-if="active==='piecework'">
         <el-card class="mb">
           <el-form inline size="small">
             <el-form-item label="业务日"><el-date-picker v-model="pieceBizDate" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-            <el-button type="warning" size="small" @click="daySettlePiece">日结</el-button>
+            <el-button type="warning" size="small" @click="daySettlePiece">产量日结</el-button>
             <el-button size="small" @click="refresh">刷新</el-button>
-            <el-form-item label="转账单号"><el-input v-model="payForm.transfer_no" /></el-form-item>
-            <el-form-item label="回单"><el-input v-model="payForm.pay_evidence_url" /></el-form-item>
           </el-form>
-          <p class="mode-hint">日结：仅纳入已「确认结束」(work_done) 的领料净占用；主任确认前不进财务汇总。入库过账与下道领取记工序产出，不即时结工资。</p>
+          <p class="mode-hint">产量日结：锁定已「确认结束」的领料净占用并同步 ERP（int_piecework_entry）。MES 不发薪；日结/月结发薪请到「工资管理 · 工资批量」。</p>
         </el-card>
         <TableOrCards :data="list" :loading="loading" :columns="pieceworkCols">
           <el-table :data="list" size="small">
@@ -1666,17 +1655,9 @@ onMounted(async () => {
             <el-table-column prop="qty" label="产量" width="90" />
             <el-table-column prop="amount" label="金额" width="100" />
             <el-table-column prop="status" label="状态" width="100" />
-            <el-table-column label="操作" width="100">
-              <template #default="{ row }">
-                <el-button v-if="row.status!=='paid'" link type="primary" @click="payPiece(Number(row.id))">支付</el-button>
-              </template>
-            </el-table-column>
           </el-table>
           <template #extra="{ row }">
             <el-tag v-if="row.status != null" size="small">{{ row.status }}</el-tag>
-          </template>
-          <template #actions="{ row }">
-            <el-button v-if="row.status!=='paid'" link type="primary" @click="payPiece(Number(row.id))">支付</el-button>
           </template>
         </TableOrCards>
 

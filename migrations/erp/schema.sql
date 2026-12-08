@@ -1880,6 +1880,7 @@ CREATE TABLE IF NOT EXISTS pay_payroll_sheet (
 			doc_no TEXT NOT NULL UNIQUE,
 			period_year INTEGER NOT NULL,
 			period_month INTEGER NOT NULL,
+			period_day INTEGER NOT NULL DEFAULT 0,
 			status TEXT NOT NULL DEFAULT 'draft',
 			workshop_dept_id INTEGER,
 			calc_at TEXT,
@@ -1887,7 +1888,7 @@ CREATE TABLE IF NOT EXISTS pay_payroll_sheet (
 			remark TEXT,
 			created_by INTEGER,
 			created_at TEXT NOT NULL DEFAULT NOW(),
-			UNIQUE(period_year, period_month)
+			UNIQUE(period_year, period_month, period_day)
 		);
 
 CREATE TABLE IF NOT EXISTS pay_payroll_sheet_line (

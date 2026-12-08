@@ -59,18 +59,52 @@ SET search_path TO mes, public;
 
 ## 2. 启动与升级顺序
 
+### 2.1 库与 schema
+
 1. 备份数据库（见 PostgreSQL 手册）。
 2. 对 ERP 库执行增量，至少包含 `v1.0.27`（给 `int_stock_move`、`int_farmer_receipt` 补 `id`，给 `inv_stock_txn_line` 补 `batch_no`）：
 
 ```powershell
+cd D:\workplace\source\factory-erp
 $env:ERP_DATABASE_DSN = "postgres://erp:密码@主机:5432/erp_factory?sslmode=disable"
 go run ./cmd/erp-db status
 go run ./cmd/erp-db upgrade --all
 ```
 
-3. 先启动 ERP，再启动 MES。MES 启动时会 `CREATE TABLE IF NOT EXISTS int_outbox`，不要求单独跑 MES 迁移才能起来。
-4. 确认两边令牌、JWT 密钥、`peer_base` 一致，且 MES 能访问 ERP 的 `/api/v1/integration/stock-moves`。
-5. 打开「集成同步」。待投递应能在数秒内变成已入账。长期停留在待投递，按第 5 节排查。
+3. 首次部署或本机新建库后，建立 schema `mes` 并拷入执行表（账号不能建库时会自动落到同一库的 `mes`）：
+
+```powershell
+go run ./cmd/erp-db split-mes --dsn $env:ERP_DATABASE_DSN --source-dsn $env:ERP_DATABASE_DSN
+```
+
+### 2.2 启动 MES（开发）
+
+默认配置：`configs/mes.dev.yaml`（端口 `:18081`）。也可用环境变量 `MES_CONFIG` 指定配置文件。
+
+1. 确认 `mes.dev.yaml` 与 `erp.dev.yaml` 中 `jwt.secret`、`integration.service_token` 相同；MES 的 `peer_base` 指向 ERP（开发为 `http://127.0.0.1:18080/api/v1`）；MES 的 `database.dsn` 带 `search_path=mes,public`，`integration.erp_dsn` 不带该参数。
+2. **先启动 ERP，再启动 MES**（两个终端）：
+
+```powershell
+cd D:\workplace\source\factory-erp
+go run ./cmd/erp-api -config configs/erp.dev.yaml
+```
+
+```powershell
+cd D:\workplace\source\factory-erp
+go run ./cmd/mes-api -config configs/mes.dev.yaml
+# 或：$env:MES_CONFIG = "configs/mes.dev.yaml"; go run ./cmd/mes-api
+```
+
+3. 健康检查：
+
+```powershell
+curl http://127.0.0.1:18080/api/v1/live
+curl http://127.0.0.1:18081/api/v1/live
+```
+
+4. MES 启动时会 `CREATE TABLE IF NOT EXISTS int_outbox`，不要求单独再跑一遍 MES 迁移才能起来。打开管理端「系统管理 → 运维 → 集成同步」。待投递应能在数秒内变成已入账；长期停留在待投递，按第 5 节排查。
+
+当前 `mes.dev.yaml` 示例连 `192.168.1.116`。若改用本机 `deploy/postgresql`，把 DSN 主机改成 `127.0.0.1`，并保留 `search_path=mes,public`。
 
 生产配置保持 `init_schema: false`。不要用开发种子初始化生产库。
 
@@ -104,6 +138,8 @@ go run ./cmd/erp-db upgrade --all
 | 农户结算 | `weigh-{过磅单ID}` | `int_farmer_receipt` → `pur_farmer_settlement` |
 
 计件日结若投递失败，接口返回 `LEDGER_PENDING`，并带上未同步的过站单。本地公斤数已经记下，outbox 会继续重试，不要把接口失败当成“没日结”再人工加一笔。
+
+**计件 ≠ 发薪：** MES「产量日结」只锁定事实并写入 `int_piecework_entry`。ERP「工资批量」按日或按月生成工资单时，计件金额 **SUM(`int_piecework_entry`)**；MES 侧 `.../piecework-summaries/:id/pay` 已关闭，勿再做单笔劳动支付。
 
 ---
 
@@ -178,7 +214,7 @@ MES 里可能仍是 `sent`，ERP 幂等行已经没了。点「立即对账」�
 
 **计件日结提示 `LEDGER_PENDING`**
 
-日结数据已保存。在集成同步里按键 `DAY:` 过滤，确认最终变为 `sent`。不要重复做一笔手工工资。
+产量日结数据已保存。在集成同步里按键 `DAY:` 过滤，确认最终变为 `sent`。不要重复日结，也不要在 MES 里发薪；发薪到 ERP 工资单。
 
 ---
 

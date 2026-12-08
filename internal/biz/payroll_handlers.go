@@ -12,6 +12,18 @@ import (
 	"erp/internal/api"
 )
 
+// ensurePayrollPeriodDay adds period_day (0=月结, 1-31=日结) for dual-cadence sheets.
+func ensurePayrollPeriodDay(db *sql.DB) {
+	_, _ = db.Exec(`ALTER TABLE pay_payroll_sheet ADD COLUMN IF NOT EXISTS period_day INTEGER NOT NULL DEFAULT 0`)
+}
+
+func payrollPeriodLabel(year, month, day int) string {
+	if day > 0 {
+		return fmt.Sprintf("%04d-%02d-%02d", year, month, day)
+	}
+	return fmt.Sprintf("%04d-%02d", year, month)
+}
+
 // EnsurePayrollSchema is a no-op: schema owned by migrations/erp.
 func EnsurePayrollSchema(db *sql.DB) {
 	_ = db
@@ -393,9 +405,10 @@ func (s *Services) handlePayrollSheets(c *gin.Context, method, action, path stri
 	case action == "action:pay":
 		return s.setPayrollSheetStatus(c, "paid")
 	case action == "list":
-		rows, err := s.DB.Query(`SELECT id, doc_no, period_year, period_month, status, COALESCE(workshop_dept_id,0),
+		ensurePayrollPeriodDay(s.DB)
+		rows, err := s.DB.Query(`SELECT id, doc_no, period_year, period_month, COALESCE(period_day,0), status, COALESCE(workshop_dept_id,0),
 			COALESCE(calc_at,''), COALESCE(paid_at,''), COALESCE(remark,''), created_at
-			FROM pay_payroll_sheet ORDER BY period_year DESC, period_month DESC, id DESC`)
+			FROM pay_payroll_sheet ORDER BY period_year DESC, period_month DESC, COALESCE(period_day,0) DESC, id DESC`)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
@@ -404,14 +417,16 @@ func (s *Services) handlePayrollSheets(c *gin.Context, method, action, path stri
 		list := []gin.H{}
 		for rows.Next() {
 			var id, ws int64
-			var y, m int
+			var y, m, day int
 			var docNo, status, calcAt, paidAt, remark, created string
-			_ = rows.Scan(&id, &docNo, &y, &m, &status, &ws, &calcAt, &paidAt, &remark, &created)
+			_ = rows.Scan(&id, &docNo, &y, &m, &day, &status, &ws, &calcAt, &paidAt, &remark, &created)
 			var lineCnt int
 			var total float64
 			_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(total_amount),0) FROM pay_payroll_sheet_line WHERE sheet_id=?`, id).Scan(&lineCnt, &total)
+			label := payrollPeriodLabel(y, m, day)
 			list = append(list, gin.H{
-				"id": id, "doc_no": docNo, "period_year": y, "period_month": m, "period_ym": fmt.Sprintf("%04d-%02d", y, m),
+				"id": id, "doc_no": docNo, "period_year": y, "period_month": m, "period_day": day,
+				"period_ym": label, "period_kind": map[bool]string{true: "day", false: "month"}[day > 0],
 				"status": status, "workshop_dept_id": ws, "calc_at": calcAt, "paid_at": paidAt, "remark": remark,
 				"created_at": created, "line_count": lineCnt, "total_amount": total,
 			})
@@ -437,13 +452,14 @@ func (s *Services) handlePayrollSheets(c *gin.Context, method, action, path stri
 }
 
 func (s *Services) getPayrollSheet(c *gin.Context) bool {
+	ensurePayrollPeriodDay(s.DB)
 	id := paramID(c)
 	var docNo, status, calcAt, paidAt, remark, created string
-	var y, m int
+	var y, m, day int
 	var ws int64
-	err := s.DB.QueryRow(`SELECT doc_no, period_year, period_month, status, COALESCE(workshop_dept_id,0),
+	err := s.DB.QueryRow(`SELECT doc_no, period_year, period_month, COALESCE(period_day,0), status, COALESCE(workshop_dept_id,0),
 		COALESCE(calc_at,''), COALESCE(paid_at,''), COALESCE(remark,''), created_at FROM pay_payroll_sheet WHERE id=?`, id).
-		Scan(&docNo, &y, &m, &status, &ws, &calcAt, &paidAt, &remark, &created)
+		Scan(&docNo, &y, &m, &day, &status, &ws, &calcAt, &paidAt, &remark, &created)
 	if err != nil {
 		api.FailJSON(c, "NOT_FOUND")
 		return true
@@ -484,8 +500,10 @@ func (s *Services) getPayrollSheet(c *gin.Context) bool {
 			})
 		}
 	}
+	label := payrollPeriodLabel(y, m, day)
 	api.OK(c, gin.H{
-		"id": id, "doc_no": docNo, "period_year": y, "period_month": m, "period_ym": fmt.Sprintf("%04d-%02d", y, m),
+		"id": id, "doc_no": docNo, "period_year": y, "period_month": m, "period_day": day,
+		"period_ym": label, "period_kind": map[bool]string{true: "day", false: "month"}[day > 0],
 		"status": status, "workshop_dept_id": ws, "calc_at": calcAt, "paid_at": paidAt, "remark": remark,
 		"created_at": created, "lines": lines, "total_amount": sum,
 	})
@@ -494,38 +512,66 @@ func (s *Services) getPayrollSheet(c *gin.Context) bool {
 
 func (s *Services) batchGeneratePayrollSheet(c *gin.Context) bool {
 	body := bindBody(c)
+	periodDate := strOrDef(body["period_date"], strOr(body["biz_date"]))
 	period := strOr(body["period_ym"])
 	year, _ := asInt64(body["period_year"])
 	month, _ := asInt64(body["period_month"])
-	if period != "" {
-		fmt.Sscanf(period, "%d-%d", &year, &month)
+	day, _ := asInt64(body["period_day"])
+	if periodDate != "" {
+		var y, m, d int
+		if _, err := fmt.Sscanf(periodDate, "%d-%d-%d", &y, &m, &d); err == nil && y > 0 && m > 0 && d > 0 {
+			year, month, day = int64(y), int64(m), int64(d)
+		}
+	} else if period != "" {
+		if strings.Count(period, "-") >= 2 {
+			var y, m, d int
+			if _, err := fmt.Sscanf(period, "%d-%d-%d", &y, &m, &d); err == nil && d > 0 {
+				year, month, day = int64(y), int64(m), int64(d)
+			}
+		} else {
+			fmt.Sscanf(period, "%d-%d", &year, &month)
+			day = 0
+		}
 	}
 	if year == 0 || month == 0 {
 		now := time.Now()
 		year, month = int64(now.Year()), int64(now.Month())
+		if day < 0 {
+			day = 0
+		}
 	}
 	ws, _ := asInt64(body["workshop_dept_id"])
 	force, _ := body["force"].(bool)
-	sheetID, docNo, n, errMsg := s.generatePayrollSheet(int(year), int(month), ws, claimsUserID(c), force)
+	sheetID, docNo, n, errMsg := s.generatePayrollSheet(int(year), int(month), int(day), ws, claimsUserID(c), force)
 	if errMsg != "" {
 		api.FailJSON(c, errMsg)
 		return true
 	}
+	label := payrollPeriodLabel(int(year), int(month), int(day))
 	_, _ = s.DB.Exec(`INSERT INTO pay_payroll_calc_log(doc_no, period_ym, sheet_id, status, summary_json)
-		VALUES(?,?,?, 'done', ?)`, docNo, fmt.Sprintf("%04d-%02d", year, month), sheetID,
-		fmt.Sprintf(`{"lines":%d}`, n))
+		VALUES(?,?,?, 'done', ?)`, docNo, label, sheetID,
+		fmt.Sprintf(`{"lines":%d,"period_day":%d}`, n, day))
 	api.OK(c, gin.H{
-		"id": sheetID, "doc_no": docNo, "period_year": year, "period_month": month,
-		"period_ym": fmt.Sprintf("%04d-%02d", year, month), "line_count": n, "status": "draft",
+		"id": sheetID, "doc_no": docNo, "period_year": year, "period_month": month, "period_day": day,
+		"period_ym": label, "period_kind": map[bool]string{true: "day", false: "month"}[day > 0],
+		"line_count": n, "status": "draft",
 	})
 	return true
 }
 
-func (s *Services) generatePayrollSheet(year, month int, workshopID, createdBy int64, force bool) (sheetID int64, docNo string, lineCount int, errMsg string) {
+// generatePayrollSheet builds a draft sheet.
+// day=0: monthly (piece from int_piecework_entry + fixed + commission);
+// day>0: daily piece-only pay from int_piecework_entry for that date.
+func (s *Services) generatePayrollSheet(year, month, day int, workshopID, createdBy int64, force bool) (sheetID int64, docNo string, lineCount int, errMsg string) {
 	EnsurePayrollSchema(s.DB)
+	ensurePayrollPeriodDay(s.DB)
+	if day < 0 || day > 31 {
+		return 0, "", 0, "INVALID_PERIOD_DAY"
+	}
 	var existID int64
 	var st string
-	_ = s.DB.QueryRow(`SELECT id, status FROM pay_payroll_sheet WHERE period_year=? AND period_month=?`, year, month).Scan(&existID, &st)
+	_ = s.DB.QueryRow(`SELECT id, status FROM pay_payroll_sheet WHERE period_year=? AND period_month=? AND COALESCE(period_day,0)=?`,
+		year, month, day).Scan(&existID, &st)
 	if existID > 0 {
 		if st != "draft" && !force {
 			return 0, "", 0, "SHEET_LOCKED"
@@ -538,25 +584,34 @@ func (s *Services) generatePayrollSheet(year, month int, workshopID, createdBy i
 		}
 	}
 	if sheetID == 0 {
-		docNo = fmt.Sprintf("PS%04d%02d", year, month)
-		res, err := s.DB.Exec(`INSERT INTO pay_payroll_sheet(doc_no, period_year, period_month, status, workshop_dept_id, calc_at, created_by)
-			VALUES(?,?,?,'draft',?,?,?)`, docNo, year, month, nullIf0(workshopID), time.Now().Format("2006-01-02 15:04:05"), nullIf0(createdBy))
+		if day > 0 {
+			docNo = fmt.Sprintf("PSD%04d%02d%02d", year, month, day)
+		} else {
+			docNo = fmt.Sprintf("PS%04d%02d", year, month)
+		}
+		res, err := s.DB.Exec(`INSERT INTO pay_payroll_sheet(doc_no, period_year, period_month, period_day, status, workshop_dept_id, calc_at, created_by)
+			VALUES(?,?,?,?,'draft',?,?,?)`, docNo, year, month, day, nullIf0(workshopID), time.Now().Format("2006-01-02 15:04:05"), nullIf0(createdBy))
 		if err != nil {
-			docNo = fmt.Sprintf("PS%04d%02d-%d", year, month, time.Now().Unix()%10000)
-			res, err = s.DB.Exec(`INSERT INTO pay_payroll_sheet(doc_no, period_year, period_month, status, workshop_dept_id, calc_at, created_by)
-				VALUES(?,?,?,'draft',?,?,?)`, docNo, year, month, nullIf0(workshopID), time.Now().Format("2006-01-02 15:04:05"), nullIf0(createdBy))
+			docNo = fmt.Sprintf("%s-%d", docNo, time.Now().Unix()%10000)
+			res, err = s.DB.Exec(`INSERT INTO pay_payroll_sheet(doc_no, period_year, period_month, period_day, status, workshop_dept_id, calc_at, created_by)
+				VALUES(?,?,?,?,'draft',?,?,?)`, docNo, year, month, day, nullIf0(workshopID), time.Now().Format("2006-01-02 15:04:05"), nullIf0(createdBy))
 			if err != nil {
 				return 0, "", 0, "DB_ERROR:" + err.Error()
 			}
 		}
 		sheetID, _ = res.LastInsertId()
+		if sheetID == 0 {
+			_ = s.DB.QueryRow(`SELECT id FROM pay_payroll_sheet WHERE doc_no=?`, docNo).Scan(&sheetID)
+		}
 	} else {
 		_, _ = s.DB.Exec(`UPDATE pay_payroll_sheet SET calc_at=?, workshop_dept_id=COALESCE(?,workshop_dept_id), status='draft' WHERE id=?`,
 			time.Now().Format("2006-01-02 15:04:05"), nullIf0(workshopID), sheetID)
 	}
 
-	prefix := fmt.Sprintf("%04d-%02d", year, month)
-	// employees in scope
+	monthPrefix := fmt.Sprintf("%04d-%02d", year, month)
+	dayExact := payrollPeriodLabel(year, month, day)
+	daily := day > 0
+
 	q := `SELECT e.id, e.emp_type, COALESCE(p.pay_type,''), COALESCE(p.monthly_base,0)
 		FROM hr_employee e
 		LEFT JOIN pay_worker_profile p ON p.employee_id=e.id
@@ -595,18 +650,22 @@ func (s *Services) generatePayrollSheet(year, month int, workshopID, createdBy i
 
 	for _, e := range emps {
 		var piece, att, comm float64
-		if e.payType == "piece" || e.payType == "mixed" || e.empType == "piece" || e.empType == "temp" {
-			_ = s.DB.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM pd_piecework_summary
-				WHERE worker_id=? AND biz_date LIKE ? AND COALESCE(status,'open')!='void'`, e.eid, prefix+"%").Scan(&piece)
+		wantPiece := e.payType == "piece" || e.payType == "mixed" || e.empType == "piece" || e.empType == "temp"
+		if wantPiece {
+			if daily {
+				_ = s.DB.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM int_piecework_entry
+					WHERE worker_id=? AND biz_date=?`, e.eid, dayExact).Scan(&piece)
+			} else {
+				_ = s.DB.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM int_piecework_entry
+					WHERE worker_id=? AND biz_date LIKE ?`, e.eid, monthPrefix+"%").Scan(&piece)
+			}
 		}
-		if e.payType == "fixed" || e.payType == "mixed" || e.empType == "fixed" || e.empType == "office" {
+		if !daily && (e.payType == "fixed" || e.payType == "mixed" || e.empType == "fixed" || e.empType == "office") {
 			att = e.monthly
-			// optional attendance factor from month stats
 			var workDays, late float64
 			_ = s.DB.QueryRow(`SELECT COALESCE(work_days,0), COALESCE(late_times,0) FROM hr_attendance_month_stat WHERE employee_id=? AND year=? AND month=?`,
 				e.eid, year, month).Scan(&workDays, &late)
 			if workDays > 0 && e.monthly > 0 {
-				// soft deduction: 1 late = 0.5% of base, cap 10%
 				deduct := late * 0.005
 				if deduct > 0.1 {
 					deduct = 0.1
@@ -614,11 +673,16 @@ func (s *Services) generatePayrollSheet(year, month int, workshopID, createdBy i
 				att = e.monthly * (1 - deduct)
 			}
 		}
-		_ = s.DB.QueryRow(`SELECT COALESCE(SUM(commission_amount),0) FROM pay_commission_calc WHERE employee_id=? AND period=?`,
-			e.eid, prefix).Scan(&comm)
+		if !daily {
+			_ = s.DB.QueryRow(`SELECT COALESCE(SUM(commission_amount),0) FROM pay_commission_calc WHERE employee_id=? AND period=?`,
+				e.eid, monthPrefix).Scan(&comm)
+		}
 		total := piece + att + comm
-		if total == 0 && piece == 0 && att == 0 && comm == 0 {
-			// skip zero lines unless they have profile
+		if daily {
+			if piece == 0 {
+				continue
+			}
+		} else if total == 0 && piece == 0 && att == 0 && comm == 0 {
 			if e.monthly == 0 {
 				continue
 			}
@@ -977,7 +1041,7 @@ func (s *Services) handlePayrollWorkRecords(c *gin.Context) bool {
 		WHERE worker_id=? AND biz_date>=? AND biz_date<=? AND event_type='issue'`, empID, from, to).Scan(&issueKg)
 	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(kg),0) FROM pd_station_flow_log
 		WHERE worker_id=? AND biz_date>=? AND biz_date<=? AND event_type='return'`, empID, from, to).Scan(&returnKg)
-	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(qty),0), COALESCE(SUM(amount),0) FROM pd_piecework_summary
+	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(qty),0), COALESCE(SUM(amount),0) FROM int_piecework_entry
 		WHERE worker_id=? AND biz_date>=? AND biz_date<=?`, empID, from, to).Scan(&pieceQty, &pieceAmt)
 
 	fromT, errFrom := time.Parse("2006-01-02", from)
@@ -991,11 +1055,14 @@ func (s *Services) handlePayrollWorkRecords(c *gin.Context) bool {
 	}
 	fromYM := fromT.Year()*100 + int(fromT.Month())
 	toYM := toT.Year()*100 + int(toT.Month())
+	ensurePayrollPeriodDay(s.DB)
 	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(l.total_amount),0)
 		FROM pay_payroll_sheet_line l
 		JOIN pay_payroll_sheet s ON s.id=l.sheet_id
-		WHERE l.employee_id=? AND (s.period_year*100+s.period_month) BETWEEN ? AND ?`,
-		empID, fromYM, toYM).Scan(&wageAmt)
+		WHERE l.employee_id=? AND (
+			(COALESCE(s.period_day,0)=0 AND (s.period_year*100+s.period_month) BETWEEN ? AND ?)
+			OR (COALESCE(s.period_day,0)>0 AND to_char(make_date(s.period_year,s.period_month,s.period_day),'YYYY-MM-DD') BETWEEN ? AND ?)
+		)`, empID, fromYM, toYM, from, to).Scan(&wageAmt)
 
 	flows := []gin.H{}
 	if rows, err := s.DB.Query(`SELECT id, event_type, biz_date, COALESCE(board_code,''), COALESCE(trace_code,''), COALESCE(process_id,0), COALESCE(process_name,''),
@@ -1021,49 +1088,52 @@ func (s *Services) handlePayrollWorkRecords(c *gin.Context) bool {
 	}
 
 	piecework := []gin.H{}
-	if rows, err := s.DB.Query(`SELECT s.id, s.process_id, COALESCE(p.name,''), s.biz_date, s.qty, COALESCE(s.weight,0), s.amount
-		FROM pd_piecework_summary s
-		LEFT JOIN pd_process p ON p.id=s.process_id
-		WHERE s.worker_id=? AND s.biz_date>=? AND s.biz_date<=?
-		ORDER BY s.biz_date DESC, s.id DESC LIMIT 500`, empID, from, to); err == nil {
+	if rows, err := s.DB.Query(`SELECT e.id, e.process_id, e.biz_date, e.qty, e.amount, COALESCE(e.rate,0)
+		FROM int_piecework_entry e
+		WHERE e.worker_id=? AND e.biz_date>=? AND e.biz_date<=?
+		ORDER BY e.biz_date DESC, e.id DESC LIMIT 500`, empID, from, to); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var id, procID int64
-			var processName, bizDate string
-			var qty, weight, amount float64
-			if err := rows.Scan(&id, &procID, &processName, &bizDate, &qty, &weight, &amount); err != nil {
+			var bizDate string
+			var qty, amount, rate float64
+			if err := rows.Scan(&id, &procID, &bizDate, &qty, &amount, &rate); err != nil {
 				continue
 			}
 			piecework = append(piecework, gin.H{
-				"id": id, "process_id": procID, "process_name": processName,
-				"biz_date": bizDate, "qty": qty, "weight": weight, "amount": amount,
+				"id": id, "process_id": procID, "process_name": "",
+				"biz_date": bizDate, "qty": qty, "weight": qty, "amount": amount, "rate": rate,
+				"source": "int_piecework_entry",
 			})
 		}
 	}
 
 	wages := []gin.H{}
-	if rows, err := s.DB.Query(`SELECT l.id, s.id, s.doc_no, s.period_year, s.period_month, COALESCE(s.status,''),
+	if rows, err := s.DB.Query(`SELECT l.id, s.id, s.doc_no, s.period_year, s.period_month, COALESCE(s.period_day,0), COALESCE(s.status,''),
 		COALESCE(s.calc_at,''), COALESCE(s.paid_at,''), COALESCE(l.emp_type,''),
 		l.piece_amount, l.attendance_amount, l.commission_amount, l.adjust_amount, l.total_amount
 		FROM pay_payroll_sheet_line l
 		JOIN pay_payroll_sheet s ON s.id=l.sheet_id
-		WHERE l.employee_id=? AND (s.period_year*100+s.period_month) BETWEEN ? AND ?
-		ORDER BY s.period_year DESC, s.period_month DESC, l.id DESC
-		LIMIT 100`, empID, fromYM, toYM); err == nil {
+		WHERE l.employee_id=? AND (
+			(COALESCE(s.period_day,0)=0 AND (s.period_year*100+s.period_month) BETWEEN ? AND ?)
+			OR (COALESCE(s.period_day,0)>0 AND to_char(make_date(s.period_year,s.period_month,s.period_day),'YYYY-MM-DD') BETWEEN ? AND ?)
+		)
+		ORDER BY s.period_year DESC, s.period_month DESC, COALESCE(s.period_day,0) DESC, l.id DESC
+		LIMIT 100`, empID, fromYM, toYM, from, to); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var lineID, sheetID int64
-			var year, month int
+			var year, month, day int
 			var docNo, status, calcAt, paidAt, empType string
 			var piece, att, comm, adj, total float64
-			if err := rows.Scan(&lineID, &sheetID, &docNo, &year, &month, &status, &calcAt, &paidAt, &empType,
+			if err := rows.Scan(&lineID, &sheetID, &docNo, &year, &month, &day, &status, &calcAt, &paidAt, &empType,
 				&piece, &att, &comm, &adj, &total); err != nil {
 				continue
 			}
 			wages = append(wages, gin.H{
 				"id": lineID, "sheet_id": sheetID, "doc_no": docNo,
-				"period_year": year, "period_month": month,
-				"period_ym": fmt.Sprintf("%04d-%02d", year, month),
+				"period_year": year, "period_month": month, "period_day": day,
+				"period_ym": payrollPeriodLabel(year, month, day),
 				"status": status, "calc_at": calcAt, "paid_at": paidAt, "emp_type": empType,
 				"piece_amount": piece, "attendance_amount": att, "commission_amount": comm,
 				"adjust_amount": adj, "total_amount": total,

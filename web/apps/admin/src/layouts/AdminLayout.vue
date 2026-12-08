@@ -11,6 +11,14 @@ import {
   buildSidebarGroups,
   isDeliveryOnlineModule,
   OFFLINE_MENU_BADGE,
+  moduleOwner,
+  moduleOwnerBadge,
+  capabilityLabel,
+  filterModulesByOwner,
+  domainHasOwner,
+  capabilityMode,
+  setCapabilityMode as persistCapabilityMode,
+  type CapabilityMode,
 } from '@erp/shared'
 import { ElMessage } from 'element-plus'
 import NotifyBell from '../components/NotifyBell.vue'
@@ -73,7 +81,15 @@ onUnmounted(() => {
   menusRo = null
 })
 
-const menus = computed(() => perm.visibleMenus)
+const menus = computed(() => {
+  const mode = capabilityMode.value
+  return perm.visibleMenus
+    .map((d) => ({
+      domain: d.domain,
+      modules: filterModulesByOwner(d.modules, mode),
+    }))
+    .filter((d) => d.modules.length > 0 && domainHasOwner(d.modules, mode))
+})
 
 const domainIcons: Record<string, string> = {
   销售管理: '🛒',
@@ -89,15 +105,22 @@ const domainIcons: Record<string, string> = {
   统计报表: '📊',
   审批管理: '✅',
   系统管理: '⚙️',
+  种植管理: '🌱',
 }
 
 const crumb = computed(() => {
   if (route.path === '/account') return '个人中心'
   const d = route.params.domain as string
   const m = route.params.module as string
-  if (d && m) return `${decodeURIComponent(d)} / ${displayModuleTitle(decodeURIComponent(m))}`
+  if (d && m) {
+    const domain = decodeURIComponent(d)
+    const mod = decodeURIComponent(m)
+    return `${moduleOwnerBadge(domain, mod)} · ${domain} / ${displayModuleTitle(mod)}`
+  }
   const hit = adminModuleForPath(route.path)
-  if (hit) return `${hit.domain} / ${displayModuleTitle(hit.module)}`
+  if (hit) {
+    return `${moduleOwnerBadge(hit.domain, hit.module)} · ${hit.domain} / ${displayModuleTitle(hit.module)}`
+  }
   if (route.path === '/' || route.path === '') return '工作台'
   return activeDomain.value || '工作台'
 })
@@ -122,6 +145,24 @@ const sidebarGroups = computed(() => {
     : entry.modules
   return buildSidebarGroups(domain, mods)
 })
+
+function setCapabilityMode(mode: CapabilityMode) {
+  persistCapabilityMode(mode)
+  menuFilter.value = ''
+  if (mode === 'all') return
+  if (!activeDomain.value) return
+  const entry = menus.value.find((x) => x.domain === activeDomain.value)
+  if (!entry?.modules.length) {
+    activeDomain.value = ''
+    router.push('/')
+    return
+  }
+  const hit = adminModuleForPath(route.path)
+  const mod = hit?.module || (route.params.module ? decodeURIComponent(String(route.params.module)) : '')
+  if (mod && moduleOwner(activeDomain.value, mod) !== mode) {
+    goModule(activeDomain.value, entry.modules[0])
+  }
+}
 
 const showSidebar = computed(() => currentDomain.value !== '' && route.path !== '/' && route.path !== '')
 
@@ -222,6 +263,14 @@ function moduleOffline(domain: string, module: string) {
   return !isDeliveryOnlineModule(domain, module)
 }
 
+function ownerBadge(domain: string, module: string) {
+  return moduleOwnerBadge(domain, module)
+}
+
+function ownerClass(domain: string, module: string) {
+  return moduleOwner(domain, module) === 'mes' ? 'owner-badge mes' : 'owner-badge erp'
+}
+
 function moduleActive(domain: string, module: string) {
   const rd = route.params.domain ? decodeURIComponent(String(route.params.domain)) : undefined
   const rm = route.params.module ? decodeURIComponent(String(route.params.module)) : undefined
@@ -275,8 +324,8 @@ function openSideDrawer() {
       </button>
 
       <button type="button" class="brand" @click="goHome" title="工作台">
-        <span class="brand-mark">ERP</span>
-        <span v-if="!isMobile" class="brand-text">加工厂</span>
+        <span class="brand-mark" :class="capabilityMode">{{ capabilityMode === 'mes' ? 'MES' : capabilityMode === 'erp' ? 'ERP' : '全部' }}</span>
+        <span v-if="!isMobile" class="brand-text">{{ capabilityMode === 'mes' ? '现场 MES' : capabilityMode === 'erp' ? '经营 ERP' : '加工厂' }}</span>
       </button>
 
       <nav ref="topMenusEl" class="top-menus">
@@ -352,6 +401,11 @@ function openSideDrawer() {
       </nav>
 
       <div class="top-right">
+        <div class="cap-switch" role="group" aria-label="能力模式">
+          <button type="button" class="cap-btn" :class="{ on: capabilityMode === 'all' }" title="显示全部菜单" @click="setCapabilityMode('all')">全部</button>
+          <button type="button" class="cap-btn erp" :class="{ on: capabilityMode === 'erp' }" title="仅经营 · ERP" @click="setCapabilityMode('erp')">ERP</button>
+          <button type="button" class="cap-btn mes" :class="{ on: capabilityMode === 'mes' }" title="仅现场 · MES" @click="setCapabilityMode('mes')">MES</button>
+        </div>
         <a v-if="!isMobile" class="portal-link" :href="portalUrl" title="返回入口">
           <span class="portal-ico" aria-hidden="true">⌂</span>
           <span v-if="!isCompact" class="portal-text">入口</span>
@@ -377,7 +431,10 @@ function openSideDrawer() {
       <!-- Desktop fixed sidebar -->
       <aside v-if="showSidebar && !isMobile" class="side-nav">
         <div class="side-head">
-          <div class="side-domain">{{ currentDomain }}</div>
+          <div class="side-domain">
+            {{ currentDomain }}
+            <span v-if="capabilityMode !== 'all'" class="side-cap" :class="capabilityMode">{{ capabilityLabel(capabilityMode) }}</span>
+          </div>
           <el-input
             v-model="menuFilter"
             clearable
@@ -402,7 +459,10 @@ function openSideDrawer() {
               @click.prevent="goModule(currentDomain, m)"
             >
               <span class="side-link-text">{{ displayModuleTitle(m) }}</span>
-              <span v-if="moduleOffline(currentDomain, m)" class="offline-badge">{{ OFFLINE_MENU_BADGE }}</span>
+              <span class="side-badges">
+                <span :class="ownerClass(currentDomain, m)">{{ ownerBadge(currentDomain, m) }}</span>
+                <span v-if="moduleOffline(currentDomain, m)" class="offline-badge">{{ OFFLINE_MENU_BADGE }}</span>
+              </span>
             </a>
           </div>
           <div v-if="!sidebarGroups.length" class="side-empty">无匹配菜单</div>
@@ -429,7 +489,10 @@ function openSideDrawer() {
       class="side-drawer"
     >
       <div class="side-head drawer-head">
-        <div class="side-domain">{{ currentDomain || '未选择业务域' }}</div>
+        <div class="side-domain">
+          {{ currentDomain || '未选择业务域' }}
+          <span v-if="capabilityMode !== 'all'" class="side-cap" :class="capabilityMode">{{ capabilityLabel(capabilityMode) }}</span>
+        </div>
         <el-input
           v-if="showSidebar"
           v-model="menuFilter"
@@ -455,7 +518,10 @@ function openSideDrawer() {
             @click.prevent="goModule(currentDomain, m)"
           >
             <span class="side-link-text">{{ displayModuleTitle(m) }}</span>
-            <span v-if="moduleOffline(currentDomain, m)" class="offline-badge">{{ OFFLINE_MENU_BADGE }}</span>
+            <span class="side-badges">
+              <span :class="ownerClass(currentDomain, m)">{{ ownerBadge(currentDomain, m) }}</span>
+              <span v-if="moduleOffline(currentDomain, m)" class="offline-badge">{{ OFFLINE_MENU_BADGE }}</span>
+            </span>
           </a>
         </div>
         <div v-if="!sidebarGroups.length" class="side-empty">无匹配菜单</div>
@@ -513,10 +579,52 @@ function openSideDrawer() {
   border-radius: 3px;
   letter-spacing: 0.5px;
 }
+.brand-mark.erp {
+  background: #3d5a80;
+}
+.brand-mark.mes {
+  background: #1e7a3c;
+}
+.brand-mark.all {
+  background: #714b67;
+}
 .brand-text {
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+}
+.cap-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cap-btn {
+  border: 0;
+  background: transparent;
+  color: #aeb6bf;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cap-btn:hover {
+  color: #fff;
+}
+.cap-btn.on {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.cap-btn.erp.on {
+  background: #3d5a80;
+}
+.cap-btn.mes.on {
+  background: #1e7a3c;
 }
 .top-menus {
   flex: 1;
@@ -663,10 +771,29 @@ function openSideDrawer() {
   margin-bottom: 8px;
 }
 .side-domain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 14px;
   font-weight: 700;
   color: #2c3e50;
   margin-bottom: 8px;
+}
+.side-cap {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 3px;
+}
+.side-cap.erp {
+  background: #e8eef8;
+  color: #3d5a80;
+}
+.side-cap.mes {
+  background: #e6f4ea;
+  color: #1e7a3c;
 }
 .side-search :deep(.el-input__wrapper) {
   background: #fff;
@@ -720,15 +847,33 @@ function openSideDrawer() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.side-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.owner-badge,
 .offline-badge {
   flex-shrink: 0;
   font-size: 10px;
   line-height: 1;
   padding: 2px 4px;
   border-radius: 2px;
+}
+.owner-badge.erp {
+  background: #e8eef8;
+  color: #3d5a80;
+}
+.owner-badge.mes {
+  background: #e6f4ea;
+  color: #1e7a3c;
+}
+.offline-badge {
   background: #e8ebef;
   color: #6b7780;
 }
+.side-link.active .owner-badge,
 .side-link.active .offline-badge {
   background: rgba(255, 255, 255, 0.25);
   color: #fff;
@@ -785,6 +930,9 @@ function openSideDrawer() {
   .user-trigger {
     max-width: 88px;
   }
+  .cap-btn {
+    padding: 6px 6px;
+  }
 }
 
 @media (max-width: 768px) {
@@ -804,6 +952,13 @@ function openSideDrawer() {
   }
   .brand {
     padding: 0 10px;
+  }
+  .cap-switch {
+    padding: 1px;
+  }
+  .cap-btn {
+    font-size: 10px;
+    padding: 5px 5px;
   }
   .crumb-bar {
     height: 36px;

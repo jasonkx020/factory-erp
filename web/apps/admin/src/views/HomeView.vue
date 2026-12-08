@@ -7,10 +7,18 @@ import {
   approvalApi,
   reportApi,
   adminSpecialPath,
+  ERP_HOME_SHORTCUTS,
+  MES_HOME_SHORTCUTS,
+  ERP_CAPABILITY_LABEL,
+  MES_CAPABILITY_LABEL,
+  filterModulesByOwner,
+  capabilityMode,
+  setCapabilityMode,
 } from '@erp/shared'
 
 type Row = Record<string, unknown>
 type Kpi = { key: string; title: string; value: unknown; unit?: string }
+type Shortcut = { domain: string; module: string; title: string; desc: string }
 
 const auth = useAuthStore()
 const perm = usePermStore()
@@ -29,6 +37,33 @@ const greeting = computed(() => {
   const slot = h < 12 ? '上午好' : h < 18 ? '下午好' : '晚上好'
   return `${slot}，${name}`
 })
+
+const allowed = computed(() => {
+  const set = new Set<string>()
+  for (const d of perm.visibleMenus) {
+    for (const m of d.modules) set.add(`${d.domain}::${m}`)
+  }
+  return set
+})
+
+function visibleShortcuts(list: Shortcut[]) {
+  return list.filter((s) => allowed.value.has(`${s.domain}::${s.module}`))
+}
+
+const erpShortcuts = computed(() => visibleShortcuts(ERP_HOME_SHORTCUTS))
+const mesShortcuts = computed(() => visibleShortcuts(MES_HOME_SHORTCUTS))
+
+const showErpLane = computed(() => capabilityMode.value !== 'mes' && erpShortcuts.value.length > 0)
+const showMesLane = computed(() => capabilityMode.value !== 'erp' && mesShortcuts.value.length > 0)
+
+const domainCards = computed(() =>
+  perm.visibleMenus
+    .map((d) => ({
+      domain: d.domain,
+      modules: filterModulesByOwner(d.modules, capabilityMode.value),
+    }))
+    .filter((d) => d.modules.length > 0),
+)
 
 function fmt(v: unknown) {
   if (v == null || v === '') return '—'
@@ -119,6 +154,13 @@ function goReport(section: string) {
   router.push(`/report/hub/${section}`)
 }
 
+function enterCapability(mode: 'erp' | 'mes', fallback?: Shortcut) {
+  setCapabilityMode(mode)
+  if (fallback) {
+    open(fallback.domain, fallback.module)
+  }
+}
+
 onMounted(loadDashboard)
 </script>
 
@@ -126,8 +168,9 @@ onMounted(loadDashboard)
   <div v-loading="loading" class="dashboard">
     <header class="dash-head">
       <div>
-        <h2 class="title">仪表盘总览</h2>
+        <h2 class="title">工作台</h2>
         <p class="greeting">{{ greeting }}</p>
+        <p class="lead">经营看 ERP，现场看 MES；顶栏可随时切换能力视图。</p>
         <p v-if="asOf" class="as-of">数据截止：{{ asOf }}</p>
       </div>
       <div class="head-actions">
@@ -137,7 +180,55 @@ onMounted(loadDashboard)
       </div>
     </header>
 
-    <section class="section">
+    <section class="cap-lanes">
+      <article v-if="showErpLane" class="cap-lane erp">
+        <header class="lane-head">
+          <div>
+            <span class="lane-badge erp">ERP</span>
+            <h3 class="lane-title">{{ ERP_CAPABILITY_LABEL }}</h3>
+            <p class="lane-desc">订单、结算、计划、财务与审批——工厂经营侧能力</p>
+          </div>
+          <el-button type="primary" plain @click="enterCapability('erp', erpShortcuts[0])">进入 ERP</el-button>
+        </header>
+        <div class="lane-grid">
+          <button
+            v-for="s in erpShortcuts"
+            :key="'e-' + s.module"
+            type="button"
+            class="lane-card"
+            @click="open(s.domain, s.module)"
+          >
+            <span class="lane-card-title">{{ s.title }}</span>
+            <span class="lane-card-desc">{{ s.desc }}</span>
+          </button>
+        </div>
+      </article>
+
+      <article v-if="showMesLane" class="cap-lane mes">
+        <header class="lane-head">
+          <div>
+            <span class="lane-badge mes">MES</span>
+            <h3 class="lane-title">{{ MES_CAPABILITY_LABEL }}</h3>
+            <p class="lane-desc">过磅、工艺、过站、箱码与质检——车间现场侧能力</p>
+          </div>
+          <el-button type="success" plain @click="enterCapability('mes', mesShortcuts[0])">进入 MES</el-button>
+        </header>
+        <div class="lane-grid">
+          <button
+            v-for="s in mesShortcuts"
+            :key="'m-' + s.module"
+            type="button"
+            class="lane-card"
+            @click="open(s.domain, s.module)"
+          >
+            <span class="lane-card-title">{{ s.title }}</span>
+            <span class="lane-card-desc">{{ s.desc }}</span>
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <section v-if="capabilityMode !== 'mes'" class="section">
       <h3 class="section-title">经营指标</h3>
       <el-row v-if="bossKpis.length" :gutter="12">
         <el-col v-for="k in bossKpis" :key="k.key" :xs="12" :sm="8" :md="6" :lg="3">
@@ -152,7 +243,7 @@ onMounted(loadDashboard)
       <el-empty v-else description="暂无经营指标（请确认报表权限或演示数据）" :image-size="64" />
     </section>
 
-    <section class="section">
+    <section v-if="capabilityMode !== 'erp'" class="section">
       <h3 class="section-title">生产运行</h3>
       <el-row v-if="productionKpis.length" :gutter="12">
         <el-col v-for="k in productionKpis" :key="k.key" :xs="12" :sm="8" :md="6" :lg="4">
@@ -165,7 +256,7 @@ onMounted(loadDashboard)
       <el-empty v-else description="暂无生产指标" :image-size="64" />
     </section>
 
-    <section v-if="dailyKpis.length" class="section">
+    <section v-if="dailyKpis.length && capabilityMode === 'all'" class="section">
       <h3 class="section-title">今日业务</h3>
       <el-row :gutter="12">
         <el-col v-for="k in dailyKpis" :key="k.key" :xs="12" :sm="8" :md="6" :lg="4">
@@ -220,7 +311,7 @@ onMounted(loadDashboard)
       <h3 class="section-title">功能模块</h3>
       <div class="domain-grid">
         <div
-          v-for="d in perm.visibleMenus"
+          v-for="d in domainCards"
           :key="d.domain"
           class="domain-card click"
           @click="open(d.domain, d.modules[0])"
@@ -256,6 +347,11 @@ onMounted(loadDashboard)
   font-size: 14px;
   color: #5c6b75;
 }
+.lead {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #6b7c86;
+}
 .as-of {
   margin: 4px 0 0;
   font-size: 12px;
@@ -265,6 +361,100 @@ onMounted(loadDashboard)
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.cap-lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.cap-lanes:has(> .cap-lane:only-child) {
+  grid-template-columns: 1fr;
+}
+.cap-lane {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid #e2e8ec;
+  background: #fff;
+}
+.cap-lane.erp {
+  border-color: #cfdced;
+  background: linear-gradient(180deg, #f7fafc 0%, #fff 48%);
+}
+.cap-lane.mes {
+  border-color: #cde8d6;
+  background: linear-gradient(180deg, #f5fbf7 0%, #fff 48%);
+}
+.lane-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.lane-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  padding: 3px 7px;
+  border-radius: 3px;
+  margin-bottom: 6px;
+}
+.lane-badge.erp {
+  background: #e8eef8;
+  color: #3d5a80;
+}
+.lane-badge.mes {
+  background: #e6f4ea;
+  color: #1e7a3c;
+}
+.lane-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #24353f;
+}
+.lane-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #7a8a94;
+}
+.lane-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.lane-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #e6edf2;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  text-align: left;
+  cursor: pointer;
+}
+.lane-card:hover {
+  border-color: #0d7a6f;
+}
+.cap-lane.erp .lane-card:hover {
+  border-color: #3d5a80;
+}
+.cap-lane.mes .lane-card:hover {
+  border-color: #1e7a3c;
+}
+.lane-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2c3e50;
+}
+.lane-card-desc {
+  font-size: 11px;
+  color: #8a9aa3;
+  line-height: 1.35;
 }
 .section {
   margin-bottom: 20px;
@@ -367,12 +557,20 @@ onMounted(loadDashboard)
   font-size: 12px;
   color: #8a9aa3;
 }
+@media (max-width: 900px) {
+  .cap-lanes {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 768px) {
   .kpi-value {
     font-size: 20px;
   }
   .quick-grid {
     grid-template-columns: 1fr;
+  }
+  .lane-head {
+    flex-direction: column;
   }
 }
 </style>

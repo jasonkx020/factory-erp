@@ -364,7 +364,7 @@ func (s *Services) createBatchPayrollJob(c *gin.Context) bool {
 	var year, month int64
 	fmt.Sscanf(period, "%d-%d", &year, &month)
 	force, _ := body["force"].(bool)
-	sheetID, sheetNo, n, errMsg := s.generatePayrollSheet(int(year), int(month), ws, claimsUserID(c), force)
+	sheetID, sheetNo, n, errMsg := s.generatePayrollSheet(int(year), int(month), 0, ws, claimsUserID(c), force)
 	result := "已触发工资单批次生成"
 	if errMsg != "" {
 		result = "生成失败:" + errMsg

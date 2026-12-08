@@ -100,6 +100,10 @@ function todayYM() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
+function todayYMD() {
+  return new Date().toISOString().slice(0, 10)
+}
+
 function formatMoney(v: unknown) {
   const n = Number(v ?? 0)
   if (!Number.isFinite(n)) return '—'
@@ -209,7 +213,15 @@ function openCreate() {
   Object.keys(form).forEach((k) => delete form[k])
   const m = props.module
   if (m === '工人信息管理') Object.assign(form, { employee_id: null, pay_type: 'piece', monthly_base: 0, bank_account: '', tax_no: '', status: 'active' })
-  else if (m === '工资批量管理' || m === '薪酬核算') Object.assign(form, { period_ym: todayYM(), workshop_dept_id: null, force: false })
+  else if (m === '工资批量管理' || m === '薪酬核算') {
+    Object.assign(form, {
+      period_kind: 'month',
+      period_ym: todayYM(),
+      period_date: todayYMD(),
+      workshop_dept_id: null,
+      force: false,
+    })
+  }
   else if (m === '工序工资') Object.assign(form, { process_id: null, rate: 0.22, rate_unit: 'yuan/kg', effective_from: new Date().toISOString().slice(0, 10) })
   else if (m === '销售提成') Object.assign(form, { mode: 'rule', name: '', rate: 0.01, effective_from: new Date().toISOString().slice(0, 10), period: todayYM(), employee_id: null, base_amount: 0 })
   dlg.value = true
@@ -251,7 +263,21 @@ async function save() {
       status: String(form.status || 'active'),
     })
   } else if (m === '工资批量管理' || m === '薪酬核算') {
-    res = await payrollApi.calcSheet({ period_ym: form.period_ym, workshop_dept_id: form.workshop_dept_id || 0, force: !!form.force })
+    const kind = String(form.period_kind || 'month')
+    if (kind === 'day') {
+      if (!form.period_date) return ElMessage.warning('请选择业务日')
+      res = await payrollApi.calcSheet({
+        period_date: String(form.period_date),
+        workshop_dept_id: form.workshop_dept_id || 0,
+        force: !!form.force,
+      })
+    } else {
+      res = await payrollApi.calcSheet({
+        period_ym: form.period_ym,
+        workshop_dept_id: form.workshop_dept_id || 0,
+        force: !!form.force,
+      })
+    }
   } else if (m === '工序工资') {
     if (!form.process_id) return ElMessage.warning('请选择工序')
     const payload = {
@@ -459,7 +485,7 @@ async function runCommission() {
 }
 
 const titleBtn = computed(() => {
-  if (props.module === '工资批量管理' || props.module === '薪酬核算') return '按月生成工资单'
+  if (props.module === '工资批量管理' || props.module === '薪酬核算') return '生成工资单'
   if (props.module === '销售提成') return '新建规则'
   if (props.module === '工序工资') return '新建工价'
   if (props.module === '工人信息管理') return '新建档案'
@@ -468,21 +494,21 @@ const titleBtn = computed(() => {
 
 const pageDesc = computed(() => {
   if (props.module === '工序工资') {
-    return '按工序维护计件/计重工价；过站日结时按启用中的工价核算。同工序新建会自动停用旧费率。'
+    return '按工序维护计件/计重工价；MES 产量日结时按启用中的工价核算。同工序新建会自动停用旧费率。'
   }
   if (props.module === '工人信息管理') {
-    return '维护工人计薪方式、月薪基数与收款银行卡；与人事档案银行卡同源，供月结工资单使用。'
+    return '维护工人计薪方式、月薪基数与收款银行卡；与人事档案银行卡同源，供工资单使用。'
   }
   if (props.module === '工资批量管理') {
-    return '按月汇总计件、月薪与提成生成工资单；确认后可发放，支持导出 Excel 明细（含银行卡）。'
+    return '发薪仅在 ERP：按月汇总计件+月薪+提成，或按日仅发计件；计件金额来自 MES 同步的 int_piecework_entry。'
   }
-  return '工厂工资：计件汇总 + 固定月薪 + 提成 → 月结工资单（确认/发放）。'
+  return '工厂工资：MES 计件事实 → ERP 按日/按月工资单（确认/发放）。'
 })
 
 const dialogTitle = computed(() => {
   if (props.module === '工序工资') return editingId.value ? '编辑工序工价' : '新建工序工价'
   if (props.module === '工人信息管理') return editingId.value ? '编辑薪资档案' : '新建薪资档案'
-  if (props.module === '工资批量管理' || props.module === '薪酬核算') return '按月生成工资单'
+  if (props.module === '工资批量管理' || props.module === '薪酬核算') return '生成工资单'
   return props.module
 })
 
@@ -604,7 +630,7 @@ onMounted(load)
       :data="list"
       :loading="loading"
       :columns="sheetCols"
-      empty-text="暂无工资单，请点击「按月生成工资单」"
+      empty-text="暂无工资单，请点击「生成工资单」"
     >
       <el-table :data="list" border stripe class="sheet-table" empty-text="暂无工资单">
         <el-table-column prop="doc_no" label="单号" min-width="130">
@@ -764,13 +790,25 @@ onMounted(load)
           <el-form-item label="状态">
             <EnumSelect v-model="form.status" :options="STATUS_ACTIVE_OPTIONS" :clearable="false" style="width:100%" />
           </el-form-item>
-          <p class="hint">计件：按工序日结；固定月薪：取月薪基数；混合：计件 + 月薪基数；提成：销售提成核算。</p>
+          <p class="hint">计件：吃 MES 产量日结同步金额；固定月薪：取月薪基数；混合：计件 + 月薪；提成：销售提成。发薪只在工资单。</p>
         </template>
         <template v-else-if="module === '工资批量管理' || module === '薪酬核算'">
-          <el-form-item label="期间"><el-date-picker v-model="form.period_ym" type="month" value-format="YYYY-MM" style="width:100%" /></el-form-item>
+          <el-form-item label="结算方式">
+            <el-radio-group v-model="form.period_kind">
+              <el-radio label="month">按月</el-radio>
+              <el-radio label="day">按日（仅计件）</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item v-if="form.period_kind !== 'day'" label="月份">
+            <el-date-picker v-model="form.period_ym" type="month" value-format="YYYY-MM" style="width:100%" />
+          </el-form-item>
+          <el-form-item v-else label="业务日">
+            <el-date-picker v-model="form.period_date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          </el-form-item>
           <el-form-item label="车间"><WorkshopSelect v-model="form.workshop_dept_id" style="width:100%" /></el-form-item>
           <el-form-item label="强制重算"><el-switch v-model="form.force" /></el-form-item>
-          <p class="hint">计件工：汇总当月计件金额；固定/职能：取月薪基数（可按迟到微调）；提成：取已算提成。</p>
+          <p v-if="form.period_kind === 'day'" class="hint">日结工资单：仅汇总当日 MES 已同步的计件金额；固定月薪请走按月生成。</p>
+          <p v-else class="hint">月结：计件读同步落账；固定/职能取月薪基数（可按迟到微调）；提成取已算提成。</p>
         </template>
         <template v-else-if="module === '工序工资'">
           <el-form-item label="工序" required>

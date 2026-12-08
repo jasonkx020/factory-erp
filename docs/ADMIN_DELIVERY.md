@@ -89,7 +89,19 @@ powershell -File scripts/release_gate.ps1
 | **降级·例外** | 例外派岗、灵活派发、Admin 补单（`VITE_FIELD_INPUT_ON_ADMIN`） |
 | **试点未上线** | 自动BOM、MRP、计件领料、联动领料、委外/受托、多单整合、进度跟踪 |
 
-侧栏分组见 [`menuGroups.ts`](../web/packages/shared/src/constants/menuGroups.ts)：**工艺与规则 → 计划与例外 → 现场台账 → 质量运维 → 未上线**。
+侧栏二级分组标题带 `ERP ·` / `MES ·` 前缀，模块旁有 ERP/MES 徽章（见 [`menuGroups.ts`](../web/packages/shared/src/constants/menuGroups.ts)、[`menuOwner.ts`](../web/packages/shared/src/constants/menuOwner.ts)）。生产域示例：**MES · 工艺与班次 / 现场执行 / 质量**，**ERP · 计划与主数据 / 未上线**。现场录入仍仅 App。
+
+顶栏提供 **全部 / ERP / MES** 能力切换（`capabilityMode`，持久化 `admin_capability_mode`）：过滤顶栏业务域与侧栏模块；工作台双通道入口「经营 · ERP」「现场 · MES」。品牌随模式变为「经营 ERP / 现场 MES / 加工厂」。
+
+### 计件 / 工资边界（MES 事实 · ERP 发薪）
+
+| 环节 | 归属 | 说明 |
+|------|------|------|
+| 过站、产量、计件汇总 | **MES** | 「计件工资」菜单只做**产量日结锁定**并 outbox → `int_piecework_entry` |
+| 工序工价、薪资档案、工资单 | **ERP** | 按 `pay_type` 算薪；**按日或按月**生成工资单并确认发放 |
+| MES 单笔支付 | **已关闭** | `POST .../piecework-summaries/:id/pay` → `FEATURE_REMOVED`；勿再走 `labor_paid` |
+
+日结工资单仅汇总当日计件；固定月薪与提成走月结单。计件金额以 `int_piecework_entry` 为准。
 
 产线班次（`pd_shift`）与「人事·考勤班次」不同：前者控制 App 过站授权，后者控制考勤打卡。
 
