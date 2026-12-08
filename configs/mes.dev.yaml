@@ -18,7 +18,7 @@ integration:
 seed:
   demo: false
 jwt:
-  secret: "dev-only-change-me"
+  secret: "Kn6x2i0jU7TMutRZLqYQ"
   access_ttl_min: 120
   refresh_ttl_min: 10080
 cors:

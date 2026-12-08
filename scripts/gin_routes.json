@@ -965,6 +965,22 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/integration/outbox"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/masters"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/wip"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/station-events"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/iam/users"
   },
   {
@@ -2494,6 +2510,34 @@
   {
     "method": "POST",
     "path": "/api/v1/inventory/reservations/:id/release"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/piecework-entries"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/production-orders"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/stock-moves"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/farmer-receipts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/inbox-exists"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/outbox/:id/replay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/reconcile"
   },
   {
     "method": "POST",

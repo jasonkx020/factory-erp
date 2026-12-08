@@ -129,7 +129,16 @@ integration:
   erp_dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable
 ```
 
-建 `mes` 并拷入执行数据：`go run ./cmd/erp-db split-mes`。说明见 [docs/PostgreSQL运维手册.md](../../docs/PostgreSQL运维手册.md) 第 3.6 节，同步与对账见 [docs/MES-ERP同步运维.md](../../docs/MES-ERP同步运维.md)。
+建 `mes` 并拷入执行数据：`go run ./cmd/erp-db split-mes`。说明见 [docs/PostgreSQL运维手册.md](../../../docs/PostgreSQL运维手册.md) 第 3.6 节。
+
+启动进程（仓库根目录，两个终端，先 ERP 后 MES）：
+
+```powershell
+go run ./cmd/erp-api -config configs/erp.dev.yaml
+go run ./cmd/mes-api -config configs/mes.dev.yaml
+```
+
+同步、对账与启动细则见 [docs/MES-ERP同步运维.md](../../../docs/MES-ERP同步运维.md) 第 2 节。
 
 ## init-db
 

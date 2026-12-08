@@ -333,7 +333,7 @@ export ERP_DATABASE_INIT_SCHEMA=false
 export ERP_JWT_SECRET='至少16位随机串'
 ```
 
-先完成第 4.2 节初始化，再启动 `erp-api`。MES 另用 `configs/mes.dev.yaml`（生产复制后改密码与地址）：`runtime.role: mes`，DSN 带 `search_path=mes,public`，并先完成第 3.6 节。先启动 ERP，再启动 `mes-api`。
+先完成第 4.2 节与第 3.6 节，再按下面顺序启动进程。
 
 ---
 
@@ -342,20 +342,41 @@ export ERP_JWT_SECRET='至少16位随机串'
 ### 5.1 启动 API 前检查清单
 
 1. Postgres 服务正常、`pg_isready` 成功  
-2. `erp-db status` 已有 `v1.0.0`（及所需升级）  
+2. `erp-db status` 已有 `v1.0.0`（及所需升级，建议含 `v1.0.27`）  
 3. 配置 `init_schema: false`（生产）  
-4. DSN 用户为 `erp`，库为 `erp_factory`  
+4. DSN 用户为 `erp`，库为 `erp_factory`；MES 已完成第 3.6 节 schema `mes`  
 5. 上传目录等应用依赖目录可写（如 `data/uploads`）
 
-### 5.2 健康检查
+### 5.2 启动 ERP 与 MES
+
+开发环境（仓库根目录，两个终端；**先 ERP，后 MES**）：
+
+```powershell
+go run ./cmd/erp-api -config configs/erp.dev.yaml
+```
+
+```powershell
+go run ./cmd/mes-api -config configs/mes.dev.yaml
+# 或：$env:MES_CONFIG = "configs/mes.dev.yaml"; go run ./cmd/mes-api
+```
+
+| 进程 | 配置 | 端口 | 说明 |
+|------|------|------|------|
+| `erp-api` | `configs/erp.dev.yaml` | `:18080` | 账务、登录、`public` |
+| `mes-api` | `configs/mes.dev.yaml` | `:18081` | 现场执行、`search_path=mes,public`、outbox 投递 |
+
+两边 `jwt.secret`、`integration.service_token` 必须相同。MES 的 `peer_base` 指向 ERP。完整核对与对账见 [MES-ERP同步运维.md](MES-ERP同步运维.md) 第 2 节。
+
+### 5.3 健康检查
 
 ```bash
 curl -s http://127.0.0.1:18080/api/v1/live
 curl -s http://127.0.0.1:18080/api/v1/ready
+curl -s http://127.0.0.1:18081/api/v1/live
 # ready 通常会探测数据库
 ```
 
-### 5.3 登录冒烟（开发种子环境）
+### 5.4 登录冒烟（开发种子环境）
 
 若执行过 `seed-dev` / 开发 demo：按当前种子文档使用管理员账号（常见为 `admin` / `admin123`，以 `data-dev.sql` 与现场说明为准）。**生产账号由运维与管理员另行创建，勿沿用演示密码。**
 
@@ -518,6 +539,6 @@ SELECT pg_size_pretty(pg_database_size('erp_factory'));
 | `configs/erp.prod.example.yaml` | 生产模板 |
 | `docker-compose.yml` | 本地 Postgres 服务 |
 | `scripts/maint.sh` | Ubuntu 运维入口 |
-| `docs/MES-ERP同步运维.md` | MES 与 ERP 投递、死信、对账 |
+| `docs/MES-ERP同步运维.md` | MES 启动、与 ERP 投递、死信、对账 |
 
 修订记录：与仓库「全面转向 PostgreSQL」基线对齐；后续增量以 `erp-db` 与 `upgrades/` 为准。

@@ -16,7 +16,7 @@
 | [加工厂ERP系统框架设计文档.md](加工厂ERP系统框架设计文档.md) | 功能边界（13 域） |
 | [migrations/erp/upgrades/README.md](migrations/erp/upgrades/README.md) | DB 增量升级约定 |
 | [docs/PostgreSQL运维手册.md](docs/PostgreSQL运维手册.md) | **运维：安装、初始化、备份升级** |
-| [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md) | **运维：MES 与 ERP 同步、死信、对账** |
+| [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md) | **运维：MES 启动、与 ERP 同步、死信、对账** |
 
 ## 环境要求
 
@@ -188,26 +188,29 @@ Windows 持久化环境变量示例见 mobile README。
 
 ## 快速启动（API）
 
-在仓库根目录：
+在仓库根目录。开发默认配置为 PostgreSQL（见 `configs/erp.dev.yaml` / `configs/mes.dev.yaml`）。
 
-```bash
-go run ./cmd/erp-api
-```
+先起 ERP，再起 MES（两个终端）：
 
-默认读取 `configs/erp.dev.yaml`：
-
-- 监听地址：`:18080`（API 前缀 `/api/v1`）
-- 数据库：`data/erp_dev.db`（首次自动 schema + seed）
-
-演示账号：`admin` / `admin123`
-
-指定配置：
-
-```bash
+```powershell
 go run ./cmd/erp-api -config configs/erp.dev.yaml
 ```
 
-健康检查：`GET /api/v1/health`
+```powershell
+go run ./cmd/mes-api -config configs/mes.dev.yaml
+# 或：$env:MES_CONFIG = "configs/mes.dev.yaml"; go run ./cmd/mes-api
+```
+
+| 进程 | 配置 | 端口 |
+|------|------|------|
+| ERP | `configs/erp.dev.yaml` | `:18080` |
+| MES | `configs/mes.dev.yaml` | `:18081` |
+
+演示账号：`admin` / `admin123`（登录在 ERP；同一 JWT 可访问 MES）。
+
+健康检查：`GET http://127.0.0.1:18080/api/v1/live`、`GET http://127.0.0.1:18081/api/v1/live`。
+
+MES 库需 schema `mes`（`search_path=mes,public`）。首次拆分与启动细则见 [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md) 第 2 节。
 
 ## Web 前端
 
