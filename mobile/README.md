@@ -147,27 +147,36 @@ Android SDK 可用 Android Studio 或命令行 `cmdline-tools`；设置 `ANDROID
 | `flutter doctor` 无红色阻塞项 | 是 | 是 |
 | 真机 USB 调试 / 无线调试 | 开启开发者选项 | 同左 |
 | 本仓库 Android 已预置 | 腾讯云 Gradle、阿里云 Maven、desugaring | 同左 |
-| API 已启动且手机能访问电脑 IP | `go run ./cmd/erp-api` | 同左 |
-| 防火墙放行 18080 | Windows 防火墙入站 | `ufw`/安全组按需 |
+| ERP API 已启动且手机能访问 | `go run ./cmd/erp-api` → `:18080` | 同左 |
+| MES API 已启动（过站/过磅） | `go run ./cmd/mes-api` → `:18081` | 同左 |
+| 防火墙放行 18080 / 18081 | Windows 防火墙入站 | `ufw`/安全组按需 |
 
 可选：Clash 等代理仅给浏览器用时，**不要**假设 Gradle/Java 自动走代理；优先靠 `FLUTTER_STORAGE_BASE_URL`，详见下文踩坑 §5。
 
 ### 运行本 App
 
+现场接口走 **MES**，登录/工资/台账走 **ERP**。默认把 ERP `:18080` 推导为 MES `:18081`；也可用 `MES_BASE` 显式指定。
+
 ```powershell
-# Windows 示例；先确认 API 已监听 :18080
+# Windows：须同时起 erp-api 与 mes-api
 cd D:\workplace\ycwl-erp-master\mobile
 flutter pub get
 flutter devices
-flutter run -d <设备ID> --dart-define=API_BASE=http://192.168.x.x:18080/api/v1
+flutter run -d <设备ID> `
+  --dart-define=API_BASE=http://192.168.x.x:18080/api/v1 `
+  --dart-define=MES_BASE=http://192.168.x.x:18081/api/v1
 ```
 
 ```bash
 # Linux
 cd /path/to/ycwl-erp-master/mobile
 flutter pub get
-flutter run -d <设备ID> --dart-define=API_BASE=http://192.168.x.x:18080/api/v1
+flutter run -d <设备ID> \
+  --dart-define=API_BASE=http://192.168.x.x:18080/api/v1 \
+  --dart-define=MES_BASE=http://192.168.x.x:18081/api/v1
 ```
+
+登录页也可只填 ERP 地址（自动推导 MES），或关闭「自动推导」后手填 MES 主机/端口。
 
 查看完整编译过程：
 

@@ -8,6 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Compiled-in API base from `--dart-define=API_BASE=...` (empty if unset).
 const String kApiBaseDefine = String.fromEnvironment('API_BASE');
 
+/// Optional MES base from `--dart-define=MES_BASE=...` (empty = derive from ERP).
+const String kMesBaseDefine = String.fromEnvironment('MES_BASE');
+
 /// Default: Android emulator → host machine. Override with --dart-define=API_BASE=...
 const String kFallbackApiBase = 'http://10.0.2.2:18080/api/v1';
 
@@ -15,6 +18,28 @@ String get kDefaultApiBase =>
     kApiBaseDefine.trim().isEmpty ? kFallbackApiBase : normalizeApiBase(kApiBaseDefine);
 
 const String _kApiBasePref = 'api_base_url';
+const String _kMesBasePref = 'mes_api_base_url';
+
+/// 把后端错误转成现场可读提示（尤其是 ERP/MES 打错服务）。
+String humanizeApiError(String raw, {String? url}) {
+  final msg = raw.trim();
+  if (msg.isEmpty) return '请求失败';
+  final lower = msg.toLowerCase();
+  if (msg.contains('WRONG_SERVICE') || lower.contains('wrong_service')) {
+    return '接口打到了错误的服务（ERP/MES）。请确认已启动 mes-api，或检查 MES 地址配置。';
+  }
+  if (lower.contains('socketexception') ||
+      lower.contains('connection refused') ||
+      lower.contains('failed host lookup') ||
+      lower.contains('timed out') ||
+      lower.contains('timeout')) {
+    final hint = (url != null && url.contains(':18081'))
+        ? '无法连接 MES（常见 :18081）。请确认 mes-api 已启动，或设置 MES_BASE。'
+        : '无法连接服务器。请检查 ERP/MES 地址与网络。';
+    return hint;
+  }
+  return msg;
+}
 
 class ApiEnvelope {
   ApiEnvelope({required this.code, required this.msg, this.data});
@@ -120,11 +145,17 @@ String joinApiHostPort(String host, String port, {String scheme = 'http'}) {
 }
 
 class ApiClient {
-  ApiClient({String? baseUrl}) : baseUrl = baseUrl ?? kDefaultApiBase;
+  ApiClient({String? baseUrl, String? mesBaseUrl})
+      : baseUrl = baseUrl ?? kDefaultApiBase,
+        _mesBaseOverride = _normalizeOptionalMes(mesBaseUrl ?? kMesBaseDefine);
 
   String baseUrl;
 
-  static const _erpProduction = [
+  /// 显式 MES 基址；null/空表示按 ERP 推导。
+  String? _mesBaseOverride;
+
+  /// 前缀表语义对齐 internal/apigen/owner.go（现场执行 → mes-api）。
+  static const erpProductionExceptions = [
     '/production/tasks',
     '/production/boms',
     '/production/mrp',
@@ -137,7 +168,7 @@ class ApiClient {
     '/production/requisitions',
   ];
 
-  static const _mesPrefixes = [
+  static const mesPrefixes = [
     '/production/',
     '/purchase/weigh',
     '/purchase/trace-batch',
@@ -149,24 +180,44 @@ class ApiClient {
     '/integration/reconcile',
   ];
 
-  /// 登录仍用 [baseUrl]（erp-api）。现场执行改打相邻端口的 mes-api。
+  /// 登录仍用 [baseUrl]（erp-api）。现场执行改打 [mesBaseUrl]（mes-api）。
   String rootFor(String path) {
     if (path.startsWith('/auth/')) return baseUrl;
-    for (final pre in _erpProduction) {
+    for (final pre in erpProductionExceptions) {
       if (path == pre || path.startsWith('$pre/') || path.startsWith('$pre?')) return baseUrl;
     }
-    for (final pre in _mesPrefixes) {
+    for (final pre in mesPrefixes) {
       if (path.startsWith(pre)) return mesBaseUrl;
     }
     return baseUrl;
   }
 
+  bool usesMes(String path) => rootFor(path) == mesBaseUrl && mesBaseUrl != baseUrl;
+
+  /// 显式配置优先，否则由 ERP 地址推导（18080→18081，否则 port+1）。
   String get mesBaseUrl {
-    final u = Uri.tryParse(baseUrl);
-    if (u == null || !u.hasPort) return baseUrl;
+    final override = (_mesBaseOverride ?? '').trim();
+    if (override.isNotEmpty) return normalizeApiBase(override);
+    return deriveMesBaseUrl(baseUrl);
+  }
+
+  /// 是否配置了独立 MES 地址（非自动推导）。
+  bool get hasExplicitMesBase => (_mesBaseOverride ?? '').trim().isNotEmpty;
+
+  static String deriveMesBaseUrl(String erpBase) {
+    final u = Uri.tryParse(erpBase);
+    if (u == null || u.host.isEmpty) return erpBase;
+    if (!u.hasPort) return erpBase;
     final mesPort = u.port == 18080 ? 18081 : u.port + 1;
     return u.replace(port: mesPort).toString();
   }
+
+  static String? _normalizeOptionalMes(String? raw) {
+    final s = (raw ?? '').trim();
+    if (s.isEmpty) return null;
+    return normalizeApiBase(s);
+  }
+
   String? accessToken;
   String? refreshToken;
 
@@ -184,14 +235,20 @@ class ApiClient {
     final p = await SharedPreferences.getInstance();
     accessToken = p.getString('access_token');
     refreshToken = p.getString('refresh_token');
-    // --dart-define=API_BASE 优先于本地缓存，避免旧地址导致启动卡死白屏
+    // --dart-define=API_BASE / MES_BASE 优先于本地缓存，避免旧地址导致启动卡死白屏
     if (kApiBaseDefine.trim().isNotEmpty) {
       baseUrl = normalizeApiBase(kApiBaseDefine);
-      return;
+    } else {
+      final saved = p.getString(_kApiBasePref);
+      if (saved != null && saved.trim().isNotEmpty) {
+        baseUrl = normalizeApiBase(saved);
+      }
     }
-    final saved = p.getString(_kApiBasePref);
-    if (saved != null && saved.trim().isNotEmpty) {
-      baseUrl = normalizeApiBase(saved);
+    if (kMesBaseDefine.trim().isNotEmpty) {
+      _mesBaseOverride = normalizeApiBase(kMesBaseDefine);
+    } else {
+      final savedMes = p.getString(_kMesBasePref);
+      _mesBaseOverride = _normalizeOptionalMes(savedMes);
     }
   }
 
@@ -199,6 +256,18 @@ class ApiClient {
     baseUrl = normalizeApiBase(raw);
     final p = await SharedPreferences.getInstance();
     await p.setString(_kApiBasePref, baseUrl);
+  }
+
+  /// [raw] 为空则清除显式 MES，改回按 ERP 推导。
+  Future<void> setMesBaseUrl(String raw) async {
+    final p = await SharedPreferences.getInstance();
+    final normalized = _normalizeOptionalMes(raw);
+    _mesBaseOverride = normalized;
+    if (normalized == null) {
+      await p.remove(_kMesBasePref);
+    } else {
+      await p.setString(_kMesBasePref, normalized);
+    }
   }
 
   Future<void> saveTokens(String access, String refresh) async {
@@ -315,7 +384,7 @@ class ApiClient {
       return _parse(method, url, res, requestBody: requestBody);
     } catch (e, st) {
       _logApiError(method, url, error: e, stack: st, requestBody: requestBody);
-      return ApiEnvelope(code: 0, msg: e.toString());
+      return ApiEnvelope(code: 0, msg: humanizeApiError(e.toString(), url: url));
     }
   }
 
@@ -328,6 +397,13 @@ class ApiClient {
           : ApiEnvelope(code: 0, msg: 'HTTP_${res.statusCode}');
     } catch (_) {
       env = ApiEnvelope(code: 0, msg: 'HTTP_${res.statusCode}');
+    }
+    if (!env.ok) {
+      env = ApiEnvelope(
+        code: env.code,
+        msg: humanizeApiError(env.msg, url: url),
+        data: env.data,
+      );
     }
     final httpBad = res.statusCode < 200 || res.statusCode >= 300;
     if (httpBad || !env.ok) {

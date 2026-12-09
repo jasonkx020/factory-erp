@@ -14,7 +14,7 @@
 | 过磅收货 | `/receiving` | 建单→质检→出码推仓 |
 | 仓管作业 | `/warehouse` | 待入库、扫码出入库、箱码、盘点 |
 | 班组管理 | `/workshop` | 异常、返工派岗（非每箱派工） |
-| 我的 | Tab | **首屏今日产量/工钱核对**；打卡、假勤、工具/工单 |
+| 我的 | Tab | **今日计件产量（MES 事实）**与工资单（ERP）只读；打卡、假勤、工具/工单 |
 
 **已移出默认 App**：销售外勤、固定资产、收款协同（路由保留供演示）。
 
@@ -36,15 +36,20 @@
 
 ## 自动化冒烟
 
+须**同时**起 ERP 与 MES（冒烟按路径分流，过磅/计件打 `:18081`）：
+
 ```bash
-go run ./cmd/erp-api          # :18080
-go run ./cmd/mobile_delivery_smoke   # DELIVERY_SMOKE_OK
-go run ./cmd/station_pass_smoke      # STATION_PASS_SMOKE_OK
-bash scripts/delivery_loop.sh        # DELIVERY_LOOP_OK
+go run ./cmd/erp-api -config configs/erp.dev.yaml    # :18080
+go run ./cmd/mes-api -config configs/mes.dev.yaml    # :18081
+API_BASE=http://127.0.0.1:18080/api/v1 MES_BASE=http://127.0.0.1:18081/api/v1 \
+  go run ./cmd/mobile_delivery_smoke   # DELIVERY_SMOKE_OK
+go run ./cmd/station_pass_smoke        # STATION_PASS_SMOKE_OK
+bash scripts/delivery_loop.sh          # DELIVERY_LOOP_OK
 ```
 
 ## 已知边界
 
-- 日常过站/过磅 **仅 App**；Admin 报工页默认只读
+- 日常过站/过磅 **仅 App**（MES）；Admin 产量日结锁定量，发薪在 ERP 工资单
+- App「工资」只读：计件事实 ≠ 已发薪
 - 扫码可手输；正式环境接相机
 - 第三方 OAuth / OCR 需配置后开通

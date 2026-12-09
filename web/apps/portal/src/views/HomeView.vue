@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { terminalUrl } from '@erp/shared'
+import { adminAppUrl, terminalUrl } from '@erp/shared'
 
 const linkCards = [
   {
@@ -12,19 +12,20 @@ const linkCards = [
     key: 'admin' as const,
     badge: '后台 · 管理端',
     title: '管理后台',
-    desc: '13 域菜单与权限中心：采购入库、生产派工、库存过账、销售出库与 IAM。',
+    desc: '采购、生产、库存、销售、工资与 IAM；内含老板驾驶舱、生产看板与经营报表。',
   },
   {
     key: 'boss' as const,
-    badge: '前台 · 看板',
+    badge: '后台 · 报表',
     title: '老板驾驶舱',
-    desc: '驾驶舱 · 生产看板 · 产线实况 · 经营报表只读。',
+    desc: '进入管理后台「统计报表」：驾驶舱、生产看板与产线实况（不再单独开端口）。',
   },
 ]
 
 function cardHref(key: (typeof linkCards)[number]['key']) {
   if (key === 'shop') return '/shop'
-  return terminalUrl(key)
+  if (key === 'boss') return adminAppUrl('report/hub/boss')
+  return terminalUrl('admin')
 }
 
 const flow = ['鲜木薯入库', '清洗', '去皮计件', '收货卡点', '切断去芯', '切块装袋', '成品出库']
@@ -35,7 +36,7 @@ const flow = ['鲜木薯入库', '清洗', '去皮计件', '收货卡点', '切�
     <header class="hero">
       <p class="eyebrow">木薯加工 · 计件产线</p>
       <h1 class="brand">木薯加工厂 ERP</h1>
-      <p class="lead">选择终端登录。员工现场作业仅使用 Flutter App；管理后台与老板驾驶舱为 Web。客户自助走 Portal <code>/shop</code>。</p>
+      <p class="lead">选择终端登录。员工现场作业仅使用 Flutter App；管理与报表统一在 Web 管理后台。客户自助走 Portal <code>/shop</code>。</p>
       <ol class="flow" aria-label="产线节点">
         <li v-for="(step, i) in flow" :key="step" :class="{ accent: i === 2 || i === 3 }">{{ step }}</li>
       </ol>

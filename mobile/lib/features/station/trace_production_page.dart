@@ -272,6 +272,17 @@ class _TraceDetailSheetState extends State<_TraceDetailSheet> {
     return '在制 ${s['wip_kg'] ?? s['available_kg'] ?? 0} kg · ${_stepStatusLabel('${s['step_status']}')}';
   }
 
+  List<Map<String, dynamic>> get _timelineSteps {
+    final wip = _wip;
+    if (wip == null) return const [];
+    final routing = wip['routing_steps'];
+    final raw = (routing is List && routing.isNotEmpty) ? routing : wip['steps'];
+    if (raw is! List) return const [];
+    return [
+      for (final e in raw.whereType<Map>()) Map<String, dynamic>.from(e),
+    ];
+  }
+
   Future<void> _loadReport() async {
     final code = Uri.encodeComponent(widget.traceCode);
     final r = await context.read<AuthState>().api.get('/production/trace-productions/$code/report');
@@ -369,11 +380,7 @@ class _TraceDetailSheetState extends State<_TraceDetailSheet> {
                 ),
               const SizedBox(height: 16),
               const Text('工序时间线', style: TextStyle(fontWeight: FontWeight.w600)),
-              for (final s in ((_wip!['routing_steps'] is List && (_wip!['routing_steps'] as List).isNotEmpty)
-                      ? _wip!['routing_steps']
-                      : _wip!['steps']) as List? ??
-                  const [])
-                  .whereType<Map>())
+              for (final s in _timelineSteps)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -383,9 +390,9 @@ class _TraceDetailSheetState extends State<_TraceDetailSheet> {
                     child: Text('${s['seq_no'] ?? ''}', style: TextStyle(fontSize: 11, color: _stepColor('${s['step_status']}'))),
                   ),
                   title: Text('${s['process_name'] ?? s['process_id']}'),
-                  subtitle: Text(_stepSubtitle(Map<String, dynamic>.from(s))),
+                  subtitle: Text(_stepSubtitle(s)),
                   trailing: s['step_status'] == 'ready' && _wip!['can_complete_process_id'] == s['process_id']
-                      ? TextButton(onPressed: _busy ? null : () => _completeProcess(Map<String, dynamic>.from(s)), child: const Text('结束'))
+                      ? TextButton(onPressed: _busy ? null : () => _completeProcess(s), child: const Text('结束'))
                       : null,
                 ),
               if (_report != null) ...[

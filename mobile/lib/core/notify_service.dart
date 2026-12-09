@@ -367,7 +367,8 @@ class NotifyService extends ChangeNotifier {
       case 'production.report_confirmed':
         return '/workshop';
       case 'payroll.labor_paid':
-        return '/worker';
+        // MES 单笔支付已下线；引导到「我的」查看计件事实 / ERP 工资单
+        return '/mine';
       case 'purchase.stocked':
       case 'purchase.settle_paid':
         return '/receiving';

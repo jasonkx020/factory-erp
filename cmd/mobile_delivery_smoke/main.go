@@ -19,13 +19,16 @@ type envelope struct {
 }
 
 func main() {
-	base := env("API_BASE", "http://127.0.0.1:18080/api/v1")
+	erp := env("API_BASE", "http://127.0.0.1:18080/api/v1")
+	mes := env("MES_BASE", "http://127.0.0.1:18081/api/v1")
 	login := env("ERP_LOGIN", "admin")
 	pass := env("ERP_PASSWORD", "admin123")
+	fmt.Printf("ERP_BASE=%s\nMES_BASE=%s\n", erp, mes)
 
-	token, err := doLogin(base, login, pass)
+	token, err := doLogin(erp, login, pass)
 	if err != nil {
 		fail("login", err)
+		os.Exit(1)
 	}
 	ok("login")
 
@@ -82,7 +85,7 @@ func main() {
 
 	failed := 0
 	for _, c := range checks {
-		if err := call(base, token, c.method, c.path, c.body); err != nil {
+		if err := call(pickBase(erp, mes, c.path), token, c.method, c.path, c.body); err != nil {
 			if c.optional {
 				warn(c.name, err)
 				continue
@@ -95,10 +98,11 @@ func main() {
 	}
 
 	// closed-loop: generate batch → upload → gate + stockin create → qc → confirm
-	farmerID := firstID(base, token, "/purchase/farmers?page_size=1", "id")
+	farmerID := firstID(pickBase(erp, mes, "/purchase/farmers"), token, "/purchase/farmers?page_size=1", "id")
 	bizDate := time.Now().Format("2006-01-02")
 	var gen map[string]any
-	if err := callJSON(base, token, "POST", "/purchase/trace-batch-codes/generate", map[string]any{
+	tracePath := "/purchase/trace-batch-codes/generate"
+	if err := callJSON(pickBase(erp, mes, tracePath), token, "POST", tracePath, map[string]any{
 		"biz_date": bizDate, "lot_no": "01", "qty": 3,
 	}, &gen); err != nil {
 		fail("trace_batch_generate", err)
@@ -115,7 +119,8 @@ func main() {
 		if bad == codes[0] {
 			bad = codes[0][:len(codes[0])-1] + "1"
 		}
-		if err := call(base, token, "POST", "/purchase/trace-batch-codes/validate", map[string]any{"code": bad}); err == nil {
+		validatePath := "/purchase/trace-batch-codes/validate"
+		if err := call(pickBase(erp, mes, validatePath), token, "POST", validatePath, map[string]any{"code": bad}); err == nil {
 			fail("trace_batch_bad_chk", fmt.Errorf("expected reject"))
 			failed++
 		} else {
@@ -123,7 +128,7 @@ func main() {
 		}
 	}
 
-	imgURL, err := uploadSmokeImage(base, token)
+	imgURL, err := uploadSmokeImage(erp, token)
 	if err != nil {
 		fail("upload", err)
 		failed++
@@ -131,9 +136,10 @@ func main() {
 		ok("upload")
 	}
 
+	weighPath := "/purchase/weigh-tickets"
 	if farmerID > 0 && len(codes) >= 2 && imgURL != "" {
 		var created map[string]any
-		if err := callJSON(base, token, "POST", "/purchase/weigh-tickets", map[string]any{
+		if err := callJSON(pickBase(erp, mes, weighPath), token, "POST", weighPath, map[string]any{
 			"receive_kind": "gate", "batch_no": codes[0], "farmer_id": farmerID,
 			"channel": "internal", "product_id": 1, "variety": "鲜木薯",
 			"gross_weight": 1000, "deduct_rate": 5, "unit_price": 1.2, "grade": "A",
@@ -149,7 +155,8 @@ func main() {
 			ok("weigh_create_gate")
 			id := asInt(created["id"])
 			if id > 0 {
-				if err := call(base, token, "PUT", fmt.Sprintf("/purchase/weigh-tickets/%d", id), map[string]any{
+				putPath := fmt.Sprintf("/purchase/weigh-tickets/%d", id)
+				if err := call(pickBase(erp, mes, putPath), token, "PUT", putPath, map[string]any{
 					"batch_no": codes[1], "gross_weight": 1000,
 				}); err == nil {
 					fail("batch_locked", fmt.Errorf("expected BATCH_NO_LOCKED"))
@@ -170,7 +177,7 @@ func main() {
 			}
 		}
 		var stockin map[string]any
-		if err := callJSON(base, token, "POST", "/purchase/weigh-tickets", map[string]any{
+		if err := callJSON(pickBase(erp, mes, weighPath), token, "POST", weighPath, map[string]any{
 			"receive_kind": "stockin", "batch_no": codes[1], "farmer_id": farmerID,
 			"product_id": 1, "variety": "鲜木薯", "net_weight": 200, "bag_qty": 10,
 			"cold_store_type": "fresh", "origin": "广西田东", "image_url": imgURL,
@@ -182,7 +189,7 @@ func main() {
 			ok("weigh_create_stockin")
 		}
 		// missing photo
-		if err := call(base, token, "POST", "/purchase/weigh-tickets", map[string]any{
+		if err := call(pickBase(erp, mes, weighPath), token, "POST", weighPath, map[string]any{
 			"receive_kind": "gate", "batch_no": codes[2], "farmer_id": farmerID,
 			"gross_weight": 100, "image_url": "mobile://fake",
 		}); err == nil {
@@ -200,6 +207,35 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println("\nDELIVERY_SMOKE_OK")
+}
+
+// pickBase mirrors mobile ApiClient.rootFor：现场走 MES，经营/登录走 ERP。
+func pickBase(erp, mes, path string) string {
+	if strings.HasPrefix(path, "/auth/") {
+		return erp
+	}
+	erpProd := []string{
+		"/production/tasks", "/production/boms", "/production/mrp",
+		"/production/consignments", "/production/outsources", "/production/cost-hide",
+		"/production/drawing", "/production/task-merges", "/production/work-orders",
+		"/production/requisitions",
+	}
+	for _, pre := range erpProd {
+		if path == pre || strings.HasPrefix(path, pre+"/") || strings.HasPrefix(path, pre+"?") {
+			return erp
+		}
+	}
+	mesPref := []string{
+		"/production/", "/purchase/weigh", "/purchase/trace-batch", "/purchase/trace-lots",
+		"/inventory/box-codes", "/inventory/weighbridges", "/inventory/workshop-stocktakes",
+		"/integration/outbox", "/integration/reconcile",
+	}
+	for _, pre := range mesPref {
+		if strings.HasPrefix(path, pre) {
+			return mes
+		}
+	}
+	return erp
 }
 
 func doLogin(base, login, pass string) (string, error) {

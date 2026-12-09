@@ -7,10 +7,10 @@
 - API：`/api/v1/*`
 - 上传：`/files/*`
 - 门户：`/`
-- 管理端：`/admin/`
-- 老板舱：`/front/boss/`
+- 管理端：`/admin/`（含老板驾驶舱 `/admin/report/hub/boss`）
+- 兼容：`/front/boss/` → 静态页跳转到管理端驾驶舱
 
-前端源码仍为 `web/apps/{portal,admin,boss}`，不合并成一个 SPA。
+前端源码为 `web/apps/{portal,admin}`，不合并成一个 SPA。独立 `@erp/boss` 应用已移除。
 
 ## 内嵌
 
@@ -34,5 +34,5 @@ server:
 
 ## 开发
 
-- Vite 多端口：`npm run dev:portal|admin|boss`
+- Vite：`npm run dev:portal`（:5170）、`npm run dev:admin`（:5173）
 - 或 `configs/erp.dev.yaml` 默认 `web_root: web/dist`，先 `cd web && npm run build:dist`，再只开 `go run ./cmd/erp-api`

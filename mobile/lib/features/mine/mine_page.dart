@@ -218,7 +218,7 @@ class _MinePageState extends State<MinePage> {
             _entry(Icons.fact_check, '审批', '审批待办', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ApprovalPage()));
             }),
-            _entry(Icons.account_balance_wallet, '工资', '计件 / 工资单 / 提成（只读）', () {
+            _entry(Icons.account_balance_wallet, '工资', '产量计件（MES）与工资单（ERP），只读', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PayPage()));
             }),
             _entry(Icons.edit_note, '日志备忘', '员工日志与个人备忘录', () {
@@ -629,20 +629,35 @@ class _PayPageState extends State<_PayPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('本人工资 / 提成（只读）', style: TextStyle(fontWeight: FontWeight.bold)),
-            ListTile(title: const Text('今日计件'), trailing: Text('¥${_wage?['total_amount'] ?? 0}')),
+            Text(
+              '只读查询：发薪在管理后台工资单完成，App 不支付。',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.blueGrey),
+            ),
+            const SizedBox(height: 12),
+            const Text('今日计件产量（现场事实，非发薪）', style: TextStyle(fontWeight: FontWeight.bold)),
+            ListTile(
+              title: const Text('今日计件金额'),
+              subtitle: const Text('来自 MES 产量日结同步'),
+              trailing: Text('¥${_wage?['total_amount'] ?? 0}'),
+            ),
             const Divider(),
-            const Text('工资单', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('工资单 / 提成（ERP 核算发放）', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            const Text('工资单', style: TextStyle(fontWeight: FontWeight.w500)),
             if (_sheets.isEmpty) const Text('暂无工资单'),
             ..._sheets.take(10).map((e) {
               final m = Map<String, dynamic>.from(e as Map);
+              final day = m['period_day'];
+              final period = (day is num && day > 0)
+                  ? '${m['period_year']}-${m['period_month']}-${day}'
+                  : '${m['period_year']}-${m['period_month']}';
               return ListTile(
                 title: Text('${m['doc_no'] ?? m['id']}'),
-                subtitle: Text('${m['period_year']}-${m['period_month']} · ${m['status']}'),
+                subtitle: Text('$period · ${m['status']}'),
               );
             }),
             const Divider(),
-            const Text('销售提成', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('销售提成', style: TextStyle(fontWeight: FontWeight.w500)),
             if (_commissions.isEmpty) const Text('暂无提成记录'),
             ..._commissions.take(10).map((e) {
               final m = Map<String, dynamic>.from(e as Map);

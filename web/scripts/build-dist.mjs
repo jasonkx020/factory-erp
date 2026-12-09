@@ -3,8 +3,8 @@
  *
  * web/dist/
  *   index.html          (portal)
- *   admin/
- *   front/boss/         (老板驾驶舱；员工现场端仅 Flutter App)
+ *   admin/              (管理后台，含老板驾驶舱)
+ *   front/              (员工 Web 下线说明；/front/boss 重定向到 admin)
  */
 import { cpSync, mkdirSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -17,7 +17,6 @@ const dist = join(root, 'dist')
 const map = [
   { workspace: '@erp/portal', from: 'apps/portal/dist', to: '.' },
   { workspace: '@erp/admin', from: 'apps/admin/dist', to: 'admin' },
-  { workspace: '@erp/boss', from: 'apps/boss/dist', to: 'front/boss' },
 ]
 
 function run(cmd, args) {
@@ -32,7 +31,7 @@ for (const m of map) {
 
 if (existsSync(dist)) rmSync(dist, { recursive: true, force: true })
 mkdirSync(dist, { recursive: true })
-mkdirSync(join(dist, 'front'), { recursive: true })
+mkdirSync(join(dist, 'front', 'boss'), { recursive: true })
 writeFileSync(
   join(dist, 'front', 'index.html'),
   `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>员工端已迁移</title>
@@ -41,7 +40,21 @@ writeFileSync(
 a{color:#0d7a6f}</style></head><body>
 <h1>员工现场端已改为 App</h1>
 <p>统一员工 Web（原 /front/）已下线。请使用 Flutter 员工 App（Android/iOS），详见仓库 <code>mobile/README.md</code>。</p>
-<p><a href="/">返回入口</a> · <a href="/admin/">管理后台</a> · <a href="/front/boss/">老板驾驶舱</a></p>
+<p><a href="/">返回入口</a> · <a href="/admin/">管理后台</a> · <a href="/admin/report/hub/boss">老板驾驶舱</a></p>
+</body></html>
+`,
+)
+writeFileSync(
+  join(dist, 'front', 'boss', 'index.html'),
+  `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>
+<title>老板驾驶舱已并入管理后台</title>
+<meta http-equiv="refresh" content="0;url=/admin/report/hub/boss"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1a2b34}
+a{color:#0d7a6f}</style></head><body>
+<h1>老板驾驶舱已并入管理后台</h1>
+<p>独立 Boss 端（原 :5177 / <code>/front/boss/</code>）已下线。</p>
+<p><a href="/admin/report/hub/boss">前往管理后台 · 老板驾驶舱</a> · <a href="/admin/">管理后台首页</a></p>
 </body></html>
 `,
 )

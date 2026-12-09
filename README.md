@@ -23,7 +23,7 @@
 - Go（与 [`go.mod`](go.mod) 一致，当前 `go 1.26.x`）
 - **PostgreSQL 16+**（开发可用 Docker：`docker compose up -d postgres`）
 - Python 3（可选；契约工具已改为 Go：`cmd/erp-tools`）
-- Node.js + npm（Web monorepo：portal / admin / boss）
+- Node.js + npm（Web monorepo：portal / admin；老板驾驶舱已并入 admin）
 - Flutter（员工现场 App Android/iOS，必选现场端）
 
 ## 数据库（PostgreSQL）
@@ -220,21 +220,20 @@ MES 库需 schema `mes`（`search_path=mes,public`）。首次拆分与启动细
 cd web
 npm install
 npm run dev:portal     # 入口 :5170（含客户自助 /shop）
-npm run dev:admin      # 管理后台 :5173  client_type=admin
-npm run dev:boss       # 老板驾驶舱 :5177  client_type=boss
+npm run dev:admin      # 管理后台 :5173  client_type=admin（含老板驾驶舱 /report/hub/boss）
 ```
 
-员工现场作业**无 Web 前端**（原统一员工端已下线）；请使用 Flutter App。客户自助 Web 为 Portal `/shop`（登录 `client_type=customer`，演示账号 `cust01` / `admin123`）。
+员工现场作业**无 Web 前端**（原统一员工端已下线）；请使用 Flutter App。客户自助 Web 为 Portal `/shop`（登录 `client_type=customer`，演示账号 `cust01` / `admin123`）。原独立 Boss 端（:5177）已并入管理后台「统计报表」。
 
 ### 单端口发布（打进 exe + 可外置）
 
-三端源码不合并；`build:dist` 拼到 `web/dist/`，再 embed 进 `erp-api`：
+portal / admin 源码不合并；`build:dist` 拼到 `web/dist/`，再 embed 进 `erp-api`：
 
 | 路径 | 内容 |
 |------|------|
 | `/` | 门户 portal |
-| `/admin/` | 管理后台 |
-| `/front/boss/` | 老板驾驶舱 |
+| `/admin/` | 管理后台（含老板驾驶舱） |
+| `/front/boss/` | 兼容跳转 → `/admin/report/hub/boss` |
 | `/api/v1/*` | API（同端口） |
 
 ```powershell
@@ -257,14 +256,18 @@ chmod +x scripts/build_release.sh
 
 ## Flutter 员工 App
 
+须同时可达 **ERP `:18080`** 与 **MES `:18081`**（过站/过磅/计件走 MES；登录/工资单走 ERP）。
+
 ```bash
 cd mobile
 flutter pub get
-flutter run
-# 可选：flutter run --dart-define=API_BASE=http://<host>:18080/api/v1
+flutter run \
+  --dart-define=API_BASE=http://<host>:18080/api/v1 \
+  --dart-define=MES_BASE=http://<host>:18081/api/v1
+# 也可只设 API_BASE，默认把 18080 推导为 18081
 ```
 
-登录 `client_type=mobile`；按 IAM 显隐车间 / 工人 / 仓管 / 销售。详见 [mobile/README.md](mobile/README.md)。
+登录 `client_type=mobile`；按 IAM 显隐车间 / 工人 / 仓管。详见 [mobile/README.md](mobile/README.md)。
 
 ## 契约与门禁
 

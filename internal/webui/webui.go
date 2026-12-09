@@ -21,7 +21,8 @@ const (
 	SourceExternal Source = "external"
 )
 
-// FS holds the HTTP-ready filesystem for portal/admin/boss static assets.
+// FS holds the HTTP-ready filesystem for portal/admin static assets
+// (/front/boss is a legacy redirect page into admin report hub).
 type FS struct {
 	http.FileSystem
 	Source Source

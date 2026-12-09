@@ -20,9 +20,14 @@ class _LoginPageState extends State<LoginPage> {
   late final TextEditingController _password;
   late final TextEditingController _host;
   late final TextEditingController _port;
+  late final TextEditingController _mesHost;
+  late final TextEditingController _mesPort;
   String _scheme = 'http';
+  String _mesScheme = 'http';
+  bool _mesAuto = true;
   String _selectedDemoLogin = 'admin';
   String _savedBaseHint = '';
+  String _savedMesHint = '';
   bool _serverFilled = false;
 
   @override
@@ -36,6 +41,8 @@ class _LoginPageState extends State<LoginPage> {
     _password = TextEditingController(text: DebugDemoAccount.password);
     _host = TextEditingController();
     _port = TextEditingController(text: '80');
+    _mesHost = TextEditingController();
+    _mesPort = TextEditingController(text: '18081');
     WidgetsBinding.instance.addPostFrameCallback((_) => _fillServerFromApi(force: false));
   }
 
@@ -45,17 +52,34 @@ class _LoginPageState extends State<LoginPage> {
     _port.text = parts.port;
   }
 
+  void _applyMesParts(({String scheme, String host, String port}) parts) {
+    _mesScheme = parts.scheme;
+    _mesHost.text = parts.host;
+    _mesPort.text = parts.port;
+  }
+
   void _fillServerFromApi({required bool force}) {
     if (!mounted) return;
     if (_serverFilled && !force) return;
     final api = context.read<AuthState>().api;
     _applyParts(splitApiHostPort(api.baseUrl));
+    _mesAuto = !api.hasExplicitMesBase;
+    if (api.hasExplicitMesBase) {
+      _applyMesParts(splitApiHostPort(api.mesBaseUrl));
+    } else {
+      _applyMesParts(splitApiHostPort(ApiClient.deriveMesBaseUrl(api.baseUrl)));
+    }
     _serverFilled = true;
-    setState(() => _savedBaseHint = api.baseUrl);
+    setState(() {
+      _savedBaseHint = api.baseUrl;
+      _savedMesHint = api.hasExplicitMesBase ? api.mesBaseUrl : '自动：${api.mesBaseUrl}';
+    });
   }
 
-  String get _serverRaw =>
-      joinApiHostPort(_host.text, _port.text, scheme: _scheme);
+  String get _serverRaw => joinApiHostPort(_host.text, _port.text, scheme: _scheme);
+
+  String get _mesServerRaw =>
+      joinApiHostPort(_mesHost.text, _mesPort.text, scheme: _mesScheme);
 
   void _onSchemeChanged(Set<String> next) {
     if (next.isEmpty) return;
@@ -64,7 +88,6 @@ class _LoginPageState extends State<LoginPage> {
     final nextDefault = '${defaultPortForScheme(nextScheme)}';
     setState(() {
       _scheme = nextScheme;
-      // 端口仍是上一协议默认值时，自动切到新协议默认端口
       if (_port.text.trim().isEmpty || _port.text.trim() == prevDefault) {
         _port.text = nextDefault;
       }
@@ -77,6 +100,8 @@ class _LoginPageState extends State<LoginPage> {
     _password.dispose();
     _host.dispose();
     _port.dispose();
+    _mesHost.dispose();
+    _mesPort.dispose();
     super.dispose();
   }
 
@@ -88,30 +113,50 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
-  Future<void> _applyServer() async {
+  Future<void> _persistServers() async {
     final api = context.read<AuthState>().api;
     await api.setBaseUrl(_serverRaw);
+    if (_mesAuto) {
+      await api.setMesBaseUrl('');
+    } else {
+      await api.setMesBaseUrl(_mesServerRaw);
+    }
+  }
+
+  Future<void> _applyServer() async {
+    await _persistServers();
     if (!mounted) return;
+    final api = context.read<AuthState>().api;
     setState(() {
       _applyParts(splitApiHostPort(api.baseUrl));
+      if (api.hasExplicitMesBase) {
+        _applyMesParts(splitApiHostPort(api.mesBaseUrl));
+      } else {
+        _applyMesParts(splitApiHostPort(ApiClient.deriveMesBaseUrl(api.baseUrl)));
+      }
       _savedBaseHint = api.baseUrl;
+      _savedMesHint = api.hasExplicitMesBase ? api.mesBaseUrl : '自动：${api.mesBaseUrl}';
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已保存后台地址：${api.baseUrl}')),
+      SnackBar(content: Text('已保存：ERP ${api.baseUrl}\nMES ${api.mesBaseUrl}')),
     );
   }
 
   Future<void> _submit() async {
     final auth = context.read<AuthState>();
-    await auth.api.setBaseUrl(_serverRaw);
+    await _persistServers();
     if (!mounted) return;
     setState(() {
       _applyParts(splitApiHostPort(auth.api.baseUrl));
       _savedBaseHint = auth.api.baseUrl;
+      _savedMesHint =
+          auth.api.hasExplicitMesBase ? auth.api.mesBaseUrl : '自动：${auth.api.mesBaseUrl}';
     });
     final ok = await auth.login(_login.text.trim(), _password.text);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(auth.error)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(humanizeApiError(auth.error, url: auth.api.baseUrl))),
+      );
       return;
     }
     if (ok && mounted) {
@@ -127,14 +172,14 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _oauthStub() async {
     final auth = context.read<AuthState>();
-    await auth.api.setBaseUrl(_serverRaw);
+    await _persistServers();
     if (!mounted) return;
     final ok = await auth.loginWithOAuth(provider: 'wechat', code: 'stub');
     if (!mounted) return;
     if (!ok) {
       final msg = auth.error == 'OAUTH_NOT_CONFIGURED' || auth.error.contains('OAUTH')
           ? '第三方登录暂未开通'
-          : auth.error;
+          : humanizeApiError(auth.error, url: auth.api.baseUrl);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;
     }
@@ -163,6 +208,11 @@ class _LoginPageState extends State<LoginPage> {
                     '登录后按角色展示作业步骤 · client_type=mobile',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '现场功能需同时可达 ERP 与 MES（默认同主机 :18080 / :18081）',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.blueGrey),
+                  ),
                   const SizedBox(height: 16),
                   SegmentedButton<String>(
                     segments: const [
@@ -173,6 +223,8 @@ class _LoginPageState extends State<LoginPage> {
                     onSelectionChanged: loading ? null : _onSchemeChanged,
                   ),
                   const SizedBox(height: 12),
+                  Text('ERP 后台', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -184,7 +236,7 @@ class _LoginPageState extends State<LoginPage> {
                           autocorrect: false,
                           enableSuggestions: false,
                           decoration: InputDecoration(
-                            labelText: '后台主机',
+                            labelText: '主机',
                             hintText: '192.168.1.100',
                             helperText: _savedBaseHint.isEmpty ? '模拟器可用 10.0.2.2' : _savedBaseHint,
                             helperMaxLines: 2,
@@ -214,6 +266,63 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('MES 地址自动推导'),
+                    subtitle: Text(_mesAuto ? _savedMesHint : '手动指定 mes-api'),
+                    value: _mesAuto,
+                    onChanged: loading
+                        ? null
+                        : (v) {
+                            setState(() {
+                              _mesAuto = v;
+                              if (v) {
+                                final derived = ApiClient.deriveMesBaseUrl(
+                                  joinApiHostPort(_host.text, _port.text, scheme: _scheme),
+                                );
+                                _applyMesParts(splitApiHostPort(derived));
+                                _savedMesHint = '自动：$derived';
+                              }
+                            });
+                          },
+                  ),
+                  if (!_mesAuto) ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: _mesHost,
+                            keyboardType: TextInputType.url,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            decoration: InputDecoration(
+                              labelText: 'MES 主机',
+                              helperText: _savedMesHint,
+                              helperMaxLines: 2,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: _mesPort,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: const InputDecoration(
+                              labelText: 'MES 端口',
+                              hintText: '18081',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (showDebugDemoAccounts) ...[
                     const SizedBox(height: 20),
                     Card(
