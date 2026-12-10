@@ -128,7 +128,7 @@ class AuthState extends ChangeNotifier {
     return ok;
   }
 
-  Future<bool> login(String login, String password) async {
+  Future<bool> login(String login, String password, {String tenantCode = 'demo'}) async {
     loading = true;
     error = '';
     notifyListeners();
@@ -136,6 +136,7 @@ class AuthState extends ChangeNotifier {
       final r = await api.post(
         '/auth/login',
         {
+          'tenant_code': tenantCode,
           'login_name': login,
           'password': password,
           'client_type': 'mobile',

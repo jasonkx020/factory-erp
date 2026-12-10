@@ -12,3 +12,7 @@ BEGIN
       ON pay_payroll_sheet(period_year, period_month, period_day);
   END IF;
 END $$;
+
+INSERT INTO erp_schema_migration (version, description, checksum)
+VALUES ('v1.0.28', 'payroll period day', '1a5d7e44f42dc77f132f2ab05ef55bf0a2a4a22d8550c14715b5d4914977ae94')
+ON CONFLICT (version) DO NOTHING;

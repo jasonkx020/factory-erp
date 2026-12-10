@@ -298,49 +298,10 @@ class _WorkshopPageState extends State<WorkshopPage> {
         const Text('常用', style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         HubEntryTile(
-          icon: Icons.dashboard_outlined,
-          title: '概览',
-          subtitle: '任务/派工/图纸/流转',
-          onTap: () => _pushSection(WorkshopHubSection.overview),
-        ),
-        HubEntryTile(
-          icon: Icons.assignment_outlined,
-          title: '任务',
-          subtitle: '生产任务列表，点选当前任务',
-          onTap: () => _pushSection(WorkshopHubSection.tasks),
-        ),
-        HubEntryTile(
-          icon: Icons.handshake_outlined,
-          title: '派工',
-          subtitle: '接收派工单',
-          onTap: () => _pushSection(WorkshopHubSection.dispatch),
-        ),
-        const SizedBox(height: 8),
-        const Text('更多业务', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        HubEntryTile(
-          icon: Icons.swap_horiz,
-          title: '灵活派发',
-          subtitle: '按任务/工序派工人',
-          onTap: () => _pushSection(WorkshopHubSection.flex),
-        ),
-        HubEntryTile(
           icon: Icons.fact_check_outlined,
           title: '质检废料',
           subtitle: '质检 / 废料 / 返修',
           onTap: () => _pushSection(WorkshopHubSection.qcScrap),
-        ),
-        HubEntryTile(
-          icon: Icons.account_tree_outlined,
-          title: '工序',
-          subtitle: '工序定义一览',
-          onTap: () => _pushSection(WorkshopHubSection.process),
-        ),
-        HubEntryTile(
-          icon: Icons.inventory_2_outlined,
-          title: '库存',
-          subtitle: '库存结存查询',
-          onTap: () => _pushSection(WorkshopHubSection.stock),
         ),
         HubEntryTile(
           icon: Icons.undo_outlined,
@@ -352,6 +313,50 @@ class _WorkshopPageState extends State<WorkshopPage> {
             );
             if (mounted) await _refresh();
           },
+        ),
+        const SizedBox(height: 8),
+        ExpansionTile(
+          title: const Text('更多（派工 / 任务）'),
+          subtitle: const Text('小厂默认隐藏，需要时展开'),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          children: [
+            HubEntryTile(
+              icon: Icons.dashboard_outlined,
+              title: '概览',
+              subtitle: '任务/派工/图纸/流转',
+              onTap: () => _pushSection(WorkshopHubSection.overview),
+            ),
+            HubEntryTile(
+              icon: Icons.assignment_outlined,
+              title: '任务',
+              subtitle: '生产任务列表，点选当前任务',
+              onTap: () => _pushSection(WorkshopHubSection.tasks),
+            ),
+            HubEntryTile(
+              icon: Icons.handshake_outlined,
+              title: '派工',
+              subtitle: '接收派工单',
+              onTap: () => _pushSection(WorkshopHubSection.dispatch),
+            ),
+            HubEntryTile(
+              icon: Icons.swap_horiz,
+              title: '灵活派发',
+              subtitle: '按任务/工序派工人',
+              onTap: () => _pushSection(WorkshopHubSection.flex),
+            ),
+            HubEntryTile(
+              icon: Icons.account_tree_outlined,
+              title: '工序',
+              subtitle: '工序定义一览',
+              onTap: () => _pushSection(WorkshopHubSection.process),
+            ),
+            HubEntryTile(
+              icon: Icons.inventory_2_outlined,
+              title: '库存',
+              subtitle: '库存结存查询',
+              onTap: () => _pushSection(WorkshopHubSection.stock),
+            ),
+          ],
         ),
       ],
     );

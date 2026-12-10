@@ -9,6 +9,7 @@ import (
 	"erp/internal/api"
 	"erp/internal/config"
 	"erp/internal/middleware"
+	"erp/internal/saas"
 	"erp/internal/security"
 )
 
@@ -29,6 +30,7 @@ func Register(r *gin.RouterGroup, h *Handler) {
 }
 
 type loginReq struct {
+	TenantCode string `json:"tenant_code"`
 	LoginName  string `json:"login_name"`
 	Password   string `json:"password"`
 	ClientType string `json:"client_type"`
@@ -40,17 +42,42 @@ func (h *Handler) Login(c *gin.Context) {
 		api.FailJSON(c, "INVALID_REQUEST")
 		return
 	}
+	baseDomain, defaultTenant := "", "demo"
+	if h.Cfg != nil {
+		baseDomain = h.Cfg.SaaS.BaseDomain
+		if h.Cfg.SaaS.DefaultTenant != "" {
+			defaultTenant = h.Cfg.SaaS.DefaultTenant
+		}
+	}
+	tenantCode := saas.ResolveTenantCode(c, req.TenantCode, baseDomain)
+	if tenantCode == "" {
+		tenantCode = defaultTenant
+	}
+	if tenantCode == "" {
+		api.FailJSON(c, "TENANT_REQUIRED")
+		return
+	}
+	tenant, err := saas.FindTenantByCode(h.DB, tenantCode)
+	if err != nil || tenant == nil {
+		api.FailJSON(c, "TENANT_NOT_FOUND")
+		return
+	}
+	if msg := saas.EnforceSubscription(h.DB, tenant); msg != "" {
+		api.FailJSON(c, msg)
+		return
+	}
 	clientType := security.NormalizeClientType(req.ClientType)
 	var id int64
 	var hash, userType, status, name, customerName string
 	var empID, customerID sql.NullInt64
-	err := h.DB.QueryRow(`
+	err = h.DB.QueryRow(`
 		SELECT u.id, u.password_hash, u.user_type, u.status, u.employee_id, COALESCE(u.customer_id,0),
 			COALESCE(NULLIF(cu.name,''), COALESCE(e.name,'')), COALESCE(cu.name,'')
 		FROM iam_user u
 		LEFT JOIN hr_employee e ON e.id = u.employee_id
 		LEFT JOIN crm_customer cu ON cu.id = u.customer_id
-		WHERE u.login_name = ? AND u.is_deleted = 0`, req.LoginName).
+		WHERE u.login_name = ? AND u.is_deleted = 0
+		  AND COALESCE(u.tenant_id, 1) = ?`, req.LoginName, tenant.ID).
 		Scan(&id, &hash, &userType, &status, &empID, &customerID, &name, &customerName)
 	if err == sql.ErrNoRows || !security.CheckPassword(hash, req.Password) {
 		api.FailJSON(c, "INVALID_CREDENTIAL")
@@ -79,6 +106,9 @@ func (h *Handler) Login(c *gin.Context) {
 		LoginName:  req.LoginName,
 		UserType:   userType,
 		ClientType: clientType,
+		TenantID:   tenant.ID,
+		TenantCode: tenant.Code,
+		TenantPlan: tenant.Plan,
 		Roles:      roles,
 	})
 	access, err := security.IssueToken(h.Cfg.JWT.Secret, h.Cfg.JWT.AccessTTLMin, claims)
@@ -94,6 +124,12 @@ func (h *Handler) Login(c *gin.Context) {
 		"refresh_token": refresh,
 		"expires_in":    h.Cfg.JWT.AccessTTLMin * 60,
 		"client_type":   clientType,
+		"tenant": gin.H{
+			"id":   tenant.ID,
+			"code": tenant.Code,
+			"name": tenant.Name,
+			"plan": tenant.Plan,
+		},
 		"user": gin.H{
 			"id":            id,
 			"login_name":    req.LoginName,
@@ -103,6 +139,9 @@ func (h *Handler) Login(c *gin.Context) {
 			"customer_name": customerName,
 			"name":          name,
 			"status":        status,
+			"tenant_id":     tenant.ID,
+			"tenant_code":   tenant.Code,
+			"tenant_plan":   tenant.Plan,
 		},
 		"roles":       roles,
 		"permissions": perms,
@@ -130,6 +169,9 @@ func (h *Handler) Refresh(c *gin.Context) {
 		LoginName:  claims.LoginName,
 		UserType:   claims.UserType,
 		ClientType: claims.ClientType,
+		TenantID:   claims.TenantID,
+		TenantCode: claims.TenantCode,
+		TenantPlan: claims.TenantPlan,
 		Roles:      roles,
 	})
 	access, err := security.IssueToken(h.Cfg.JWT.Secret, h.Cfg.JWT.AccessTTLMin, slim)
@@ -200,6 +242,12 @@ func (h *Handler) Me(c *gin.Context) {
 	if displayName == "" {
 		displayName = empName
 	}
+	plan := claims.TenantPlan
+	if plan == "" && claims.TenantID > 0 {
+		if t, err := saas.FindTenantByID(h.DB, claims.TenantID); err == nil && t != nil {
+			plan = t.Plan
+		}
+	}
 	api.OK(c, gin.H{
 		"user": gin.H{
 			"id":            claims.UserID,
@@ -212,6 +260,14 @@ func (h *Handler) Me(c *gin.Context) {
 			"employee_name": empName,
 			"emp_no":        empNo,
 			"badge_code":    badgeCode,
+			"tenant_id":     claims.TenantID,
+			"tenant_code":   claims.TenantCode,
+			"tenant_plan":   plan,
+		},
+		"tenant": gin.H{
+			"id":   claims.TenantID,
+			"code": claims.TenantCode,
+			"plan": plan,
 		},
 		"client_type":    claims.ClientType,
 		"roles":          roles,

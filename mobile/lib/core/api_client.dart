@@ -26,17 +26,17 @@ String humanizeApiError(String raw, {String? url}) {
   if (msg.isEmpty) return '请求失败';
   final lower = msg.toLowerCase();
   if (msg.contains('WRONG_SERVICE') || lower.contains('wrong_service')) {
-    return '接口打到了错误的服务（ERP/MES）。请确认已启动 mes-api，或检查 MES 地址配置。';
+    return '接口打到了错误的服务。单端口模式下请只配置 API_BASE（默认 :18080）。';
+  }
+  if (msg.contains('TENANT_') || lower.contains('tenant_')) {
+    return '租户无效或未开通，请检查租户编码。';
   }
   if (lower.contains('socketexception') ||
       lower.contains('connection refused') ||
       lower.contains('failed host lookup') ||
       lower.contains('timed out') ||
       lower.contains('timeout')) {
-    final hint = (url != null && url.contains(':18081'))
-        ? '无法连接 MES（常见 :18081）。请确认 mes-api 已启动，或设置 MES_BASE。'
-        : '无法连接服务器。请检查 ERP/MES 地址与网络。';
-    return hint;
+    return '无法连接服务器。请检查 API_BASE 地址与网络（默认单端口 :18080）。';
   }
   return msg;
 }
@@ -180,8 +180,9 @@ class ApiClient {
     '/integration/reconcile',
   ];
 
-  /// 登录仍用 [baseUrl]（erp-api）。现场执行改打 [mesBaseUrl]（mes-api）。
+  /// 单端口默认：全部走 [baseUrl]。仅当显式配置 MES_BASE 时才分流。
   String rootFor(String path) {
+    if (!hasExplicitMesBase) return baseUrl;
     if (path.startsWith('/auth/')) return baseUrl;
     for (final pre in erpProductionExceptions) {
       if (path == pre || path.startsWith('$pre/') || path.startsWith('$pre?')) return baseUrl;
@@ -194,7 +195,7 @@ class ApiClient {
 
   bool usesMes(String path) => rootFor(path) == mesBaseUrl && mesBaseUrl != baseUrl;
 
-  /// 显式配置优先，否则由 ERP 地址推导（18080→18081，否则 port+1）。
+  /// 显式 MES_BASE 优先；否则与 API_BASE 相同（单端口）。
   String get mesBaseUrl {
     final override = (_mesBaseOverride ?? '').trim();
     if (override.isNotEmpty) return normalizeApiBase(override);
@@ -204,13 +205,8 @@ class ApiClient {
   /// 是否配置了独立 MES 地址（非自动推导）。
   bool get hasExplicitMesBase => (_mesBaseOverride ?? '').trim().isNotEmpty;
 
-  static String deriveMesBaseUrl(String erpBase) {
-    final u = Uri.tryParse(erpBase);
-    if (u == null || u.host.isEmpty) return erpBase;
-    if (!u.hasPort) return erpBase;
-    final mesPort = u.port == 18080 ? 18081 : u.port + 1;
-    return u.replace(port: mesPort).toString();
-  }
+  /// 单端口：默认 MES 与 ERP 同址；显式 MES_BASE 仍可拆分联调。
+  static String deriveMesBaseUrl(String erpBase) => erpBase;
 
   static String? _normalizeOptionalMes(String? raw) {
     final s = (raw ?? '').trim();

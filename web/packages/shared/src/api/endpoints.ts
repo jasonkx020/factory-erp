@@ -2,13 +2,19 @@ import { api, getAccessToken, getApiBase } from './client'
 import type { ApiEnvelope, LoginData, MeData, PageData } from '../types'
 
 export const authApi = {
-  login: (login_name: string, password: string, client_type = 'admin') =>
-    api.post<LoginData>('/auth/login', { login_name, password, client_type }),
+  login: (login_name: string, password: string, client_type = 'admin', tenant_code = 'demo') =>
+    api.post<LoginData>('/auth/login', { login_name, password, client_type, tenant_code }),
   refresh: (refresh_token: string) =>
     api.post<LoginData>('/auth/refresh', { refresh_token }),
   me: () => api.get<MeData>('/auth/me'),
   changePassword: (old_password: string, new_password: string) =>
     api.post('/auth/password/change', { old_password, new_password }),
+}
+
+export const opsAssistApi = {
+  health: () => api.get('/ops/health'),
+  alerts: () => api.get('/ops/alerts'),
+  dailyBrief: () => api.get('/ops/daily-brief'),
 }
 
 export const productApi = {

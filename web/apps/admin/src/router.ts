@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import {
   getAccessToken,
+  getPlatformAccessToken,
   adminSpecialPath,
   adminModuleForPath,
   systemPermCode,
@@ -12,6 +13,26 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    {
+      path: '/platform/login',
+      name: 'platform-login',
+      component: () => import('./views/platform/PlatformLoginView.vue'),
+      meta: { public: true, platform: true },
+    },
+    {
+      path: '/platform',
+      component: () => import('./views/platform/PlatformLayout.vue'),
+      meta: { platform: true },
+      children: [
+        { path: '', redirect: '/platform/tenants' },
+        {
+          path: 'tenants',
+          name: 'platform-tenants',
+          component: () => import('./views/platform/TenantConsoleView.vue'),
+          meta: { platform: true },
+        },
+      ],
+    },
     {
       path: '/',
       component: () => import('./layouts/AdminLayout.vue'),
@@ -146,10 +167,31 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  if (to.meta.public) return true
+  const isPlatform = Boolean(to.meta.platform || to.path.startsWith('/platform'))
+
+  if (to.meta.public) {
+    // 已登录平台用户进登录页则跳控制台
+    if (isPlatform && to.path === '/platform/login' && getPlatformAccessToken()) {
+      return { path: '/platform/tenants' }
+    }
+    return true
+  }
+
+  if (isPlatform) {
+    if (!getPlatformAccessToken()) {
+      return { path: '/platform/login', query: { redirect: to.fullPath } }
+    }
+    // 厂内 token 不能冒充平台区（平台使用独立 token）
+    return true
+  }
+
   if (!getAccessToken()) return { path: '/login', query: { redirect: to.fullPath } }
 
   const auth = useAuthStore()
+  if (auth.user?.user_type === 'platform') {
+    ElMessage.warning('平台账号请使用平台控制台')
+    return { path: '/platform/tenants' }
+  }
   if (auth.accessToken && !auth.roles.length && !auth.permissions.length) {
     await auth.fetchMe()
   }

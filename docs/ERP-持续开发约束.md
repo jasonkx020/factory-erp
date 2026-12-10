@@ -38,8 +38,15 @@
 - [ ] `go build ./...` 通过
 - [ ] 冒烟：`scripts/smoke_api.ps1`（health + login + 抽样写读）
 
-## 四、明确不做
+## 四、多租户约定（摘要）
 
-- MQTT / 设备双平面 / tenant-platform 隔离
+- 业务表带 `tenant_id`；厂内 JWT 必含 `tenant_id`；平台超管走 `/api/v1/platform/*`
+- 菜单按租户 `plan`（lean/full）过滤，见 `deliveryOnline.ts`
+- 运维手册：[SaaS多租户运维.md](./SaaS多租户运维.md)
+
+## 五、明确不做
+
+- MQTT / 设备双平面作为默认交付
+- 支付网关对接（订阅仅为台账字段）
 - oapi-codegen 全量生成强制
 - 强制本机安装非 PostgreSQL 数据库（开发可用 Docker Postgres）

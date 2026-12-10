@@ -1,20 +1,28 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore, portalHomeUrl } from '@erp/shared'
+import { useAuthStore, portalHomeUrl, tenantCodeFromHostname } from '@erp/shared'
 import { ElMessage } from 'element-plus'
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
-const form = reactive({ login_name: 'cust01', password: 'admin123' })
+const hostTenant = tenantCodeFromHostname()
+const form = reactive({
+  tenant_code: hostTenant || 'demo',
+  login_name: 'cust01',
+  password: 'admin123',
+})
 const loading = ref(false)
 const portalUrl = portalHomeUrl()
+onMounted(() => {
+  if (hostTenant) form.tenant_code = hostTenant
+})
 
 async function onSubmit() {
   loading.value = true
   try {
-    const ok = await auth.login(form.login_name, form.password, 'customer')
+    const ok = await auth.login(form.login_name, form.password, 'customer', form.tenant_code)
     if (!ok) return ElMessage.error(auth.error || '登录失败')
     const redirect = String(route.query.redirect || '/shop')
     router.replace(redirect.startsWith('/shop') ? redirect : '/shop')
@@ -29,8 +37,9 @@ async function onSubmit() {
     <el-card class="card">
       <a :href="portalUrl" class="back">← 返回入口</a>
       <h2>客户自助登录</h2>
-      <p class="hint">账号由工厂开户，数据仅可见本客户单据。演示 <code>cust01</code> / <code>admin123</code></p>
+      <p class="hint">多租户 · 演示租户 <code>demo</code> / <code>cust01</code> / <code>admin123</code></p>
       <el-form @submit.prevent="onSubmit">
+        <el-form-item label="租户"><el-input v-model="form.tenant_code" autocomplete="organization" /></el-form-item>
         <el-form-item label="用户"><el-input v-model="form.login_name" autocomplete="username" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="form.password" type="password" show-password autocomplete="current-password" /></el-form-item>
         <el-button type="primary" native-type="submit" :loading="loading" style="width:100%">登录</el-button>

@@ -106,6 +106,13 @@ func HydrateClaimsRolesPerms(db *sql.DB, claims *Claims) {
 	if claims == nil || claims.UserID <= 0 {
 		return
 	}
+	if claims.UserType == UserTypePlatform {
+		if len(claims.Roles) == 0 {
+			claims.Roles = []string{"platform_admin"}
+		}
+		claims.Permissions = []string{"*:*:*"}
+		return
+	}
 	roles, perms := CachedUserRolesPerms(db, claims.UserID)
 	claims.Roles = roles
 	claims.Permissions = perms

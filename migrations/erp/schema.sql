@@ -18,6 +18,47 @@ CREATE TABLE IF NOT EXISTS schema_meta (
   value TEXT NOT NULL
 );
 
+-- SaaS multi-tenant control plane
+CREATE TABLE IF NOT EXISTS saas_tenant (
+  id BIGSERIAL PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  plan TEXT NOT NULL DEFAULT 'lean',
+  status TEXT NOT NULL DEFAULT 'active',
+  owner_user_id BIGINT,
+  remark TEXT,
+  seat_limit INTEGER NOT NULL DEFAULT 50,
+  billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+  subscribed_at TEXT,
+  expires_at TEXT,
+  auto_suspend INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT NOW(),
+  updated_at TEXT NOT NULL DEFAULT NOW(),
+  is_deleted INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS saas_platform_user (
+  id BIGSERIAL PRIMARY KEY,
+  login_name TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL DEFAULT NOW(),
+  updated_at TEXT NOT NULL DEFAULT NOW(),
+  is_deleted INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS saas_tenant_feature (
+  id BIGSERIAL PRIMARY KEY,
+  tenant_id BIGINT NOT NULL,
+  feature_key TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT NOW(),
+  UNIQUE(tenant_id, feature_key)
+);
+
 CREATE TABLE IF NOT EXISTS sys_organization (
   id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
@@ -146,7 +187,8 @@ CREATE TABLE IF NOT EXISTS hr_employee (
 
 CREATE TABLE IF NOT EXISTS iam_user (
   id BIGSERIAL PRIMARY KEY,
-  login_name TEXT NOT NULL UNIQUE,
+  tenant_id BIGINT NOT NULL DEFAULT 1,
+  login_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   employee_id INTEGER,
   customer_id INTEGER,
@@ -163,6 +205,7 @@ CREATE TABLE IF NOT EXISTS iam_user (
   updated_at TEXT NOT NULL DEFAULT NOW(),
   is_deleted INTEGER NOT NULL DEFAULT 0,
   version INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(tenant_id, login_name),
   FOREIGN KEY(employee_id) REFERENCES hr_employee(id)
 );
 

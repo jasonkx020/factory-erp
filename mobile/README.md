@@ -147,36 +147,33 @@ Android SDK 可用 Android Studio 或命令行 `cmdline-tools`；设置 `ANDROID
 | `flutter doctor` 无红色阻塞项 | 是 | 是 |
 | 真机 USB 调试 / 无线调试 | 开启开发者选项 | 同左 |
 | 本仓库 Android 已预置 | 腾讯云 Gradle、阿里云 Maven、desugaring | 同左 |
-| ERP API 已启动且手机能访问 | `go run ./cmd/erp-api` → `:18080` | 同左 |
-| MES API 已启动（过站/过磅） | `go run ./cmd/mes-api` → `:18081` | 同左 |
-| 防火墙放行 18080 / 18081 | Windows 防火墙入站 | `ufw`/安全组按需 |
+| ERP API（单端口 combined）已启动且手机能访问 | `go run ./cmd/erp-api` → `:18080` | 同左 |
+| 防火墙放行 18080 | Windows 防火墙入站 | `ufw`/安全组按需 |
 
 可选：Clash 等代理仅给浏览器用时，**不要**假设 Gradle/Java 自动走代理；优先靠 `FLUTTER_STORAGE_BASE_URL`，详见下文踩坑 §5。
 
 ### 运行本 App
 
-现场接口走 **MES**，登录/工资/台账走 **ERP**。默认把 ERP `:18080` 推导为 MES `:18081`；也可用 `MES_BASE` 显式指定。
+默认**单端口**：登录、过磅、过站、工资均走同一 `API_BASE`（`:18080`）。登录需租户编码（演示 `demo`）。仅联调拆分进程时才设 `MES_BASE`。
 
 ```powershell
-# Windows：须同时起 erp-api 与 mes-api
-cd D:\workplace\ycwl-erp-master\mobile
+# Windows：只起 erp-api（combined）
+cd D:\workplace\source\factory-erp\mobile
 flutter pub get
 flutter devices
 flutter run -d <设备ID> `
-  --dart-define=API_BASE=http://192.168.x.x:18080/api/v1 `
-  --dart-define=MES_BASE=http://192.168.x.x:18081/api/v1
+  --dart-define=API_BASE=http://192.168.x.x:18080/api/v1
 ```
 
 ```bash
 # Linux
-cd /path/to/ycwl-erp-master/mobile
+cd /path/to/factory-erp/mobile
 flutter pub get
 flutter run -d <设备ID> \
-  --dart-define=API_BASE=http://192.168.x.x:18080/api/v1 \
-  --dart-define=MES_BASE=http://192.168.x.x:18081/api/v1
+  --dart-define=API_BASE=http://192.168.x.x:18080/api/v1
 ```
 
-登录页也可只填 ERP 地址（自动推导 MES），或关闭「自动推导」后手填 MES 主机/端口。
+登录页填服务器主机/端口 + 租户编码 + 账号即可。
 
 查看完整编译过程：
 
@@ -187,11 +184,13 @@ cd android
 .\gradlew.bat assembleDebug --info --stacktrace   # Linux: ./gradlew
 ```
 
-## 模块（一二三期已齐，可交付）
+## 模块（小厂精简 · 可交付）
+
+详见 [`DELIVERY.md`](DELIVERY.md)。默认入口：过站、过磅、仓管、班组（质检废料/退库）、我的（工牌/打卡/工资）。
 
 | 模块 | 能力 |
 |------|------|
-| 车间工作台 | 扫码报工、概览、派工接收、灵活派发、质检/废料/返修、图纸 |
+| 班组管理 | 默认质检废料、剩余料退库；派工/灵活派发收入「更多」 |
 | 工人报工 | 双扫、今日核对、联动领料过账 |
 | 过磅收货 | 过磅/质检/出码推仓、采购任务 |
 | 仓管作业 | 待入库、库存预警、箱码、盘点、扫码出入库 |

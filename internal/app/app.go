@@ -18,10 +18,14 @@ import (
 	"erp/internal/auth"
 	"erp/internal/biz"
 	"erp/internal/config"
+	"erp/internal/mes"
+	"erp/internal/mes/cassava"
 	"erp/internal/middleware"
 	erpmqtt "erp/internal/mqtt"
 	"erp/internal/notify"
+	"erp/internal/opsassist"
 	"erp/internal/persistence"
+	"erp/internal/saas"
 	"erp/internal/security"
 	"erp/internal/server/health"
 	"erp/internal/webui"
@@ -60,6 +64,7 @@ func New(cfgPath string) (*App, error) {
 		"/api/v1/auth/login",
 		"/api/v1/auth/refresh",
 		"/api/v1/auth/oauth/token",
+		"/api/v1/platform/auth/login",
 		"/api/v1/mqtt/auth",
 		"/api/v1/mqtt/superuser",
 		"/api/v1/mqtt/acl",
@@ -75,6 +80,10 @@ func New(cfgPath string) (*App, error) {
 	}
 	eng.Use(middleware.Metrics())
 	role := strings.ToLower(strings.TrimSpace(cfg.Runtime.Role))
+	// Default / empty / combined = single-port ERP+MES. Dual-process mes role remains optional.
+	if role == "" {
+		role = "combined"
+	}
 	var hydrate func(*security.Claims, string)
 	if role == "mes" && cfg.Integration.PeerBase != "" {
 		hydrate = hydrateFromPeer(cfg.Integration.PeerBase)
@@ -84,9 +93,14 @@ func New(cfgPath string) (*App, error) {
 	} else {
 		eng.Use(middleware.JWT(cfg.JWT.Secret, db.SQL, permit, webui.IsStaticPath))
 	}
+	eng.Use(saas.TenantFromClaims(db.SQL, db.Driver, permit, webui.IsStaticPath))
 	eng.Use(middleware.Audit(db.SQL))
 	_ = os.MkdirAll(filepath.Join("data", "uploads"), 0o755)
 	eng.Static("/files", "data")
+
+	saas.EnsureSchema(db.SQL, db.Driver)
+	saas.EnsurePlatformAdmin(db.SQL)
+	saas.AttachDemoOwner(db.SQL)
 
 	if role != "mes" {
 		biz.EnsureDomainPermissions(db.SQL)
@@ -96,6 +110,7 @@ func New(cfgPath string) (*App, error) {
 			biz.EnsureDemoData(db.SQL)
 		}
 		biz.EnsureFounderSuperuser(db.SQL)
+		saas.AttachDemoOwner(db.SQL)
 	}
 
 	hub := erpmqtt.NewHub(cfg)
@@ -108,6 +123,8 @@ func New(cfgPath string) (*App, error) {
 	middleware.RegisterMetrics(v1)
 	if role != "mes" {
 		auth.Register(v1, &auth.Handler{DB: db.SQL, Cfg: cfg})
+		saas.RegisterPlatform(v1, &saas.PlatformHandler{DB: db.SQL, Cfg: cfg})
+		opsassist.Register(v1, &opsassist.Handler{DB: db.SQL})
 	}
 
 	engine := apigen.NewEngine(db.SQL, db.Driver)
@@ -146,6 +163,12 @@ func New(cfgPath string) (*App, error) {
 	apigen.RegisterWorkflowExtra(v1, h)
 	apigen.RegisterPlantingExtra(v1, h)
 	apigen.RegisterIntegration(v1, h)
+
+	// MES module (interfaces + cassava) on same port when combined/erp/empty.
+	if role == "combined" || role == "erp" || role == "mes" {
+		mesMod := cassava.NewModule(engine.Biz)
+		mes.Mount(v1, mesMod)
+	}
 
 	stop := make(chan struct{})
 	go notifySvc.StartPublisher(stop)

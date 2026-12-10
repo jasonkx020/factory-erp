@@ -6,6 +6,7 @@ import {
   usePermStore,
   approvalApi,
   reportApi,
+  opsAssistApi,
   adminSpecialPath,
   ERP_HOME_SHORTCUTS,
   MES_HOME_SHORTCUTS,
@@ -14,6 +15,7 @@ import {
   filterModulesByOwner,
   capabilityMode,
   setCapabilityMode,
+  isMenuVisibleForPlan,
 } from '@erp/shared'
 
 type Row = Record<string, unknown>
@@ -30,6 +32,9 @@ const bossKpis = ref<Kpi[]>([])
 const productionKpis = ref<Kpi[]>([])
 const dailyKpis = ref<Kpi[]>([])
 const pendingApproval = ref(0)
+const opsAlerts = ref<Array<{ code?: string; level?: string; title?: string; hint?: string }>>([])
+const opsBrief = ref('')
+const opsMetrics = ref<Record<string, unknown>>({})
 
 const greeting = computed(() => {
   const name = auth.user?.name || auth.user?.login_name || '管理员'
@@ -46,8 +51,15 @@ const allowed = computed(() => {
   return set
 })
 
+const tenantPlan = computed(() => auth.user?.tenant_plan || 'lean')
+
 function visibleShortcuts(list: Shortcut[]) {
-  return list.filter((s) => allowed.value.has(`${s.domain}::${s.module}`))
+  const plan = tenantPlan.value
+  return list.filter(
+    (s) =>
+      isMenuVisibleForPlan(s.domain, s.module, plan) &&
+      allowed.value.has(`${s.domain}::${s.module}`),
+  )
 }
 
 const erpShortcuts = computed(() => visibleShortcuts(ERP_HOME_SHORTCUTS))
@@ -60,7 +72,9 @@ const domainCards = computed(() =>
   perm.visibleMenus
     .map((d) => ({
       domain: d.domain,
-      modules: filterModulesByOwner(d.modules, capabilityMode.value),
+      modules: filterModulesByOwner(d.modules, capabilityMode.value).filter((m) =>
+        isMenuVisibleForPlan(d.domain, m, tenantPlan.value),
+      ),
     }))
     .filter((d) => d.modules.length > 0),
 )
@@ -93,12 +107,24 @@ async function loadDashboard() {
   loading.value = true
   try {
     const today = new Date().toISOString().slice(0, 10)
-    const [bossRes, prodRes, dailyRes, apprRes] = await Promise.allSettled([
+    const [bossRes, prodRes, dailyRes, apprRes, healthRes, alertRes, briefRes] = await Promise.allSettled([
       reportApi.boss(),
       reportApi.production(),
       reportApi.daily(today),
       approvalApi.tasks(),
+      opsAssistApi.health(),
+      opsAssistApi.alerts(),
+      opsAssistApi.dailyBrief(),
     ])
+    if (healthRes.status === 'fulfilled' && healthRes.value.code === 1) {
+      opsMetrics.value = (healthRes.value.data as { metrics?: Record<string, unknown> })?.metrics || {}
+    }
+    if (alertRes.status === 'fulfilled' && alertRes.value.code === 1) {
+      opsAlerts.value = ((alertRes.value.data as { alerts?: typeof opsAlerts.value })?.alerts) || []
+    }
+    if (briefRes.status === 'fulfilled' && briefRes.value.code === 1) {
+      opsBrief.value = String((briefRes.value.data as { summary?: string })?.summary || '')
+    }
 
     if (bossRes.status === 'fulfilled' && bossRes.value.code === 1) {
       const data = (bossRes.value.data as Row) || {}
@@ -170,8 +196,8 @@ onMounted(loadDashboard)
       <div>
         <h2 class="title">工作台</h2>
         <p class="greeting">{{ greeting }}</p>
-        <p class="lead">经营看 ERP，现场看 MES；顶栏可随时切换能力视图。</p>
-        <p v-if="asOf" class="as-of">数据截止：{{ asOf }}</p>
+        <p class="lead">小厂闭环：过磅 → 过站 → 入库 → 计件 → 发薪 → 基本账；顶栏可切换 ERP / MES。</p>
+        <p v-if="asOf" class="as-of">数据截止：{{ asOf }} · 套餐 {{ tenantPlan }}</p>
       </div>
       <div class="head-actions">
         <el-button @click="goReport('boss')">老板驾驶舱</el-button>
@@ -179,6 +205,23 @@ onMounted(loadDashboard)
         <el-button :loading="loading" @click="loadDashboard">刷新</el-button>
       </div>
     </header>
+
+    <section v-if="opsBrief || opsAlerts.length" class="ops-assist">
+      <h3 class="ops-title">运营助手（只读建议）</h3>
+      <p v-if="opsBrief" class="ops-brief">{{ opsBrief }}</p>
+      <ul v-if="opsAlerts.length" class="ops-alerts">
+        <li v-for="(a, i) in opsAlerts" :key="a.code || i" :class="a.level || 'info'">
+          <strong>{{ a.title }}</strong>
+          <span v-if="a.hint"> — {{ a.hint }}</span>
+        </li>
+      </ul>
+      <p v-if="Object.keys(opsMetrics).length" class="ops-metrics">
+        待入库 {{ opsMetrics.pending_inbound ?? '—' }} ·
+        未闭环过磅 {{ opsMetrics.open_weigh_tickets ?? '—' }} ·
+        今日日结 {{ opsMetrics.piecework_day_today ?? '—' }} ·
+        待同步发薪 {{ opsMetrics.unsynced_piecework ?? '—' }}
+      </p>
+    </section>
 
     <section class="cap-lanes">
       <article v-if="showErpLane" class="cap-lane erp">
@@ -356,6 +399,36 @@ onMounted(loadDashboard)
   margin: 4px 0 0;
   font-size: 12px;
   color: #8a9aa3;
+}
+.ops-assist {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f4f8f7;
+  border: 1px solid #d5e6e2;
+}
+.ops-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: #1a2b34;
+}
+.ops-brief {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #3d4f57;
+  line-height: 1.5;
+}
+.ops-alerts {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #3d4f57;
+}
+.ops-alerts .warn { color: #b45309; }
+.ops-metrics {
+  margin: 0;
+  font-size: 12px;
+  color: #6b7c86;
 }
 .head-actions {
   display: flex;

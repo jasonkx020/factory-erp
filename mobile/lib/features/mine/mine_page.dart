@@ -212,23 +212,23 @@ class _MinePageState extends State<MinePage> {
             _entry(Icons.fingerprint, '打卡', '上下班打卡 / 今日计件核对', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PunchPage()));
             }),
+            _entry(Icons.account_balance_wallet, '工资', '产量计件与工资单，只读', () {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PayPage()));
+            }),
+          ]),
+          const SizedBox(height: 16),
+          _sectionTitle('更多'),
+          const SizedBox(height: 8),
+          _sectionCard([
             _entry(Icons.event_busy, '假勤', '请假 / 加班补卡', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _LeaveOtPage()));
             }),
             _entry(Icons.fact_check, '审批', '审批待办', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ApprovalPage()));
             }),
-            _entry(Icons.account_balance_wallet, '工资', '产量计件（MES）与工资单（ERP），只读', () {
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PayPage()));
-            }),
             _entry(Icons.edit_note, '日志备忘', '员工日志与个人备忘录', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _NotesPage()));
             }),
-          ]),
-          const SizedBox(height: 16),
-          _sectionTitle('业务与工具'),
-          const SizedBox(height: 8),
-          _sectionCard([
             _entry(Icons.apps_outlined, '业务模块', '车间 / 仓管 / 收货等（按权限）', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _ModulesPage()));
             }),

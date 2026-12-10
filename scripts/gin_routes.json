@@ -1597,6 +1597,18 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/mes/module"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/mes/cassava/profile"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/metrics"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/notify/mqtt-connect"
   },
   {
@@ -1606,10 +1618,6 @@
   {
     "method": "GET",
     "path": "/api/v1/live"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/metrics"
   },
   {
     "method": "GET",

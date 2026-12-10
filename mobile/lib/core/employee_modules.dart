@@ -79,21 +79,11 @@ bool canAccessEmployeeModule(EmployeeModule module, List<String> permissions, Li
           roles.contains('fixed') ||
           roles.contains('计件工') ||
           roles.contains('固定工');
+    // 小厂精简：销售/资产/收款协同已移出产品面（路由已删）
     case EmployeeModule.sales:
-      return roles.contains('sales') ||
-          roles.contains('销售员') ||
-          _matchAny(permissions, ['销售管理', '客户', '询价', '订单', 'sales', 'crm', 'CRM']);
     case EmployeeModule.assets:
-      return _matchAny(permissions, ['固定资产', 'asset', 'fixed']) ||
-          roles.contains('warehouse') ||
-          roles.contains('仓管员') ||
-          roles.contains('foreman');
     case EmployeeModule.collab:
-      return roles.contains('sales') ||
-          roles.contains('销售员') ||
-          roles.contains('finance') ||
-          roles.contains('财务') ||
-          _matchAny(permissions, ['财务', '认款', '收款', 'finance', 'sales']);
+      return false;
     case EmployeeModule.knowledge:
       return true;
     case EmployeeModule.mine:

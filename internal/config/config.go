@@ -21,6 +21,13 @@ type Config struct {
 	OCR         OCRConfig         `yaml:"ocr"`
 	Runtime     RuntimeConfig     `yaml:"runtime"`
 	Integration IntegrationConfig `yaml:"integration"`
+	SaaS        SaaSConfig        `yaml:"saas"`
+}
+
+// SaaSConfig multi-tenant host / default tenant.
+type SaaSConfig struct {
+	BaseDomain    string `yaml:"base_domain"`    // e.g. example.com — subdomain → tenant_code
+	DefaultTenant string `yaml:"default_tenant"` // empty tenant_code fallback (dev: demo)
 }
 
 // RuntimeConfig selects which process this binary is.
@@ -141,6 +148,9 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Runtime.Role == "" {
 		c.Runtime.Role = "combined"
+	}
+	if c.SaaS.DefaultTenant == "" && c.Seed.DemoEnabled() {
+		c.SaaS.DefaultTenant = "demo"
 	}
 	if c.Integration.ServiceToken == "" {
 		c.Integration.ServiceToken = "dev-integration-token"
@@ -279,5 +289,11 @@ func applyEnv(c *Config) {
 	}
 	if v := os.Getenv("ERP_INTEGRATION_ERP_DSN"); v != "" {
 		c.Integration.ErpDSN = v
+	}
+	if v := os.Getenv("ERP_SAAS_BASE_DOMAIN"); v != "" {
+		c.SaaS.BaseDomain = v
+	}
+	if v := os.Getenv("ERP_SAAS_DEFAULT_TENANT"); v != "" {
+		c.SaaS.DefaultTenant = v
 	}
 }

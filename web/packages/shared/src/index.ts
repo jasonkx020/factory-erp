@@ -1,6 +1,7 @@
 export * from './types'
 export * from './api/client'
 export * from './api/endpoints'
+export * from './api/platform'
 export * from './stores/auth'
 export * from './stores/perm'
 export * from './stores/notify'

@@ -12,11 +12,16 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+const UserTypePlatform = "platform"
+
 type Claims struct {
 	UserID      int64    `json:"user_id"`
 	LoginName   string   `json:"login_name"`
 	UserType    string   `json:"user_type"`
 	ClientType  string   `json:"client_type"`
+	TenantID    int64    `json:"tenant_id,omitempty"`
+	TenantCode  string   `json:"tenant_code,omitempty"`
+	TenantPlan  string   `json:"tenant_plan,omitempty"`
 	Roles       []string `json:"roles,omitempty"`
 	Permissions []string `json:"permissions,omitempty"` // runtime-hydrated; omitted from new JWTs
 	jwt.RegisteredClaims

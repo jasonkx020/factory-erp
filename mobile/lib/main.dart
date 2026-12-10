@@ -8,9 +8,7 @@ import 'core/auth_state.dart';
 import 'core/carrier_code_labels.dart';
 import 'core/notify_service.dart';
 import 'core/role_codes.dart';
-import 'features/assets/assets_page.dart';
 import 'features/auth/login_page.dart';
-import 'features/collab/collab_finance_page.dart';
 import 'features/hr/hr_onboard_page.dart';
 import 'features/hr/ticket_create_page.dart';
 import 'features/hr/tickets_page.dart';
@@ -20,9 +18,7 @@ import 'features/mine/account_center_page.dart';
 import 'features/mine/mine_page.dart';
 import 'features/notify/inbox_page.dart';
 import 'features/receiving/receiving_page.dart';
-import 'features/sales/sales_page.dart';
 import 'features/shell/factory_shell.dart';
-import 'features/shell/main_shell.dart';
 import 'features/shell/qc_shell.dart';
 import 'features/station/station_pass_page.dart';
 import 'features/station/trace_production_page.dart';
@@ -124,9 +120,6 @@ class ErpEmployeeApp extends StatelessWidget {
           '/trace-production': (_) => const TraceProductionPage(),
           '/receiving': (_) => const ReceivingPage(),
           '/warehouse': (_) => const WarehousePage(),
-          '/sales': (_) => const SalesPage(),
-          '/assets': (_) => const AssetsPage(),
-          '/collab': (_) => const CollabFinancePage(),
           '/knowledge': (_) => const KnowledgePage(),
           '/mine': (_) => const MinePage(),
           '/account': (_) => const AccountCenterPage(),
@@ -166,9 +159,7 @@ class _ShellWithLaunchLinkState extends State<_ShellWithLaunchLink> {
     if (auth.preferQcShell || auth.primaryRole == WorkbenchRole.qc) {
       return const QcShell();
     }
-    if (auth.primaryRole == WorkbenchRole.collab) {
-      return const MainShell();
-    }
+    // collab/财务角色也走工厂壳（小厂精简：无独立收款协同入口）
     return const FactoryShell();
   }
 }

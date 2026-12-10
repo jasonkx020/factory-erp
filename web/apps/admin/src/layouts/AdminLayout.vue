@@ -10,6 +10,7 @@ import {
   isAdminModuleActive,
   buildSidebarGroups,
   isDeliveryOnlineModule,
+  isMenuVisibleForPlan,
   OFFLINE_MENU_BADGE,
   moduleOwner,
   moduleOwnerBadge,
@@ -81,12 +82,17 @@ onUnmounted(() => {
   menusRo = null
 })
 
+const tenantPlan = computed(() => auth.user?.tenant_plan || 'lean')
+
 const menus = computed(() => {
   const mode = capabilityMode.value
+  const plan = tenantPlan.value
   return perm.visibleMenus
     .map((d) => ({
       domain: d.domain,
-      modules: filterModulesByOwner(d.modules, mode),
+      modules: filterModulesByOwner(d.modules, mode).filter((m) =>
+        isMenuVisibleForPlan(d.domain, m, plan),
+      ),
     }))
     .filter((d) => d.modules.length > 0 && domainHasOwner(d.modules, mode))
 })
@@ -248,8 +254,9 @@ function goHome() {
 
 function goModule(domain: string, module: string) {
   activeDomain.value = domain
-  if (!isDeliveryOnlineModule(domain, module)) {
-    ElMessage.warning(`${module} 尚未纳入本版本交付范围（${OFFLINE_MENU_BADGE}）`)
+  if (!isMenuVisibleForPlan(domain, module, tenantPlan.value)) {
+    ElMessage.warning(`${module} 不在当前套餐（${tenantPlan.value}）范围内`)
+    return
   }
   const special = adminSpecialPath(domain, module)
   if (special) {
@@ -260,7 +267,8 @@ function goModule(domain: string, module: string) {
 }
 
 function moduleOffline(domain: string, module: string) {
-  return !isDeliveryOnlineModule(domain, module)
+  // lean 已在 menus 中过滤；full 下对未开放项仍可提示
+  return tenantPlan.value === 'full' && !isDeliveryOnlineModule(domain, module, 'full')
 }
 
 function ownerBadge(domain: string, module: string) {

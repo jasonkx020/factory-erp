@@ -9,12 +9,16 @@ database:
   schema_path: migrations/erp/schema.sql
   data_path: migrations/erp/data-dev.sql
 runtime:
-  role: erp
+  # combined = 单端口 ERP+MES（默认）；mes 进程形态仅作可选拆分
+  role: combined
 integration:
-  peer_base: "http://127.0.0.1:18081/api/v1"
+  peer_base: ""
   service_token: "dev-integration-token"
 seed:
   demo: true
+saas:
+  base_domain: ""
+  default_tenant: "demo"
 jwt:
   secret: "Kn6x2i0jU7TMutRZLqYQ"
   access_ttl_min: 120

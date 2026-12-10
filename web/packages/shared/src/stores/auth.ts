@@ -16,18 +16,23 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isLoggedIn = computed(() => !!accessToken.value)
 
-  async function login(loginName: string, password: string, clientType = 'admin') {
+  async function login(loginName: string, password: string, clientType = 'admin', tenantCode = 'demo') {
     loading.value = true
     error.value = ''
     try {
-      const r = await authApi.login(loginName, password, clientType)
+      const r = await authApi.login(loginName, password, clientType, tenantCode)
       if (r.code !== 1 || !r.data) {
         error.value = r.msg || 'LOGIN_FAILED'
         return false
       }
       setTokens(r.data.access_token, r.data.refresh_token)
       accessToken.value = r.data.access_token
-      user.value = r.data.user || null
+      user.value = {
+        ...(r.data.user || null),
+        tenant_id: r.data.tenant?.id ?? r.data.user?.tenant_id,
+        tenant_code: r.data.tenant?.code ?? r.data.user?.tenant_code,
+        tenant_plan: r.data.tenant?.plan ?? r.data.user?.tenant_plan ?? 'lean',
+      } as LoginUser
       roles.value = r.data.roles || []
       permissions.value = r.data.permissions || []
       await fetchMe()
@@ -43,7 +48,13 @@ export const useAuthStore = defineStore('auth', () => {
       if (r.msg === 'UNAUTHORIZED') logout()
       return false
     }
-    user.value = { ...user.value, ...r.data.user }
+    user.value = {
+      ...user.value,
+      ...r.data.user,
+      tenant_id: r.data.tenant?.id ?? r.data.user?.tenant_id ?? user.value?.tenant_id,
+      tenant_code: r.data.tenant?.code ?? r.data.user?.tenant_code ?? user.value?.tenant_code,
+      tenant_plan: r.data.tenant?.plan ?? r.data.user?.tenant_plan ?? user.value?.tenant_plan ?? 'lean',
+    }
     roles.value = r.data.roles || []
     permissions.value = r.data.permissions || []
     menus.value = r.data.menus || []

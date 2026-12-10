@@ -647,12 +647,6 @@ class _StationPassPageState extends State<StationPassPage> {
           onTap: () => _openMode(StationPassMode.self),
         ),
         HubEntryTile(
-          icon: Icons.group_outlined,
-          title: '代人领料',
-          subtitle: '扫他人工牌后代领（须生管角色）',
-          onTap: () => _openMode(StationPassMode.proxy),
-        ),
-        HubEntryTile(
           icon: Icons.history,
           title: '领料历史 / 退库',
           subtitle: '查看已领、待仓管确认、申请退库',
@@ -664,13 +658,26 @@ class _StationPassPageState extends State<StationPassPage> {
           subtitle: '独立建单，须溯源+工序，仓管过磅后过账',
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProcessStockInApplyPage())),
         ),
-        if (_canForeman)
-          HubEntryTile(
-            icon: Icons.qr_code_2_outlined,
-            title: '溯源生产台',
-            subtitle: '库中/生产中/已结束；进入/结束生产',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TraceProductionPage())),
-          ),
+        ExpansionTile(
+          title: const Text('更多'),
+          subtitle: const Text('代人领料 / 溯源生产台'),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          children: [
+            HubEntryTile(
+              icon: Icons.group_outlined,
+              title: '代人领料',
+              subtitle: '扫他人工牌后代领（须生管角色）',
+              onTap: () => _openMode(StationPassMode.proxy),
+            ),
+            if (_canForeman)
+              HubEntryTile(
+                icon: Icons.qr_code_2_outlined,
+                title: '溯源生产台',
+                subtitle: '库中/生产中/已结束；进入/结束生产',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TraceProductionPage())),
+              ),
+          ],
+        ),
       ],
     );
   }

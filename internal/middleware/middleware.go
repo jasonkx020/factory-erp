@@ -27,7 +27,7 @@ func CORS(origins []string) gin.HandlerFunc {
 				}
 			}
 		}
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Trace-Id")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Trace-Id, X-Tenant-Code")
 		c.Header("Access-Control-Expose-Headers", "X-Trace-Id")
 		c.Header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 		if c.Request.Method == http.MethodOptions {

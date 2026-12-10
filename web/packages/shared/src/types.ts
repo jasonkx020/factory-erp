@@ -25,6 +25,16 @@ export interface LoginUser {
   employee_name?: string
   badge_code?: string
   status?: string
+  tenant_id?: number
+  tenant_code?: string
+  tenant_plan?: string
+}
+
+export interface TenantInfo {
+  id: number
+  code: string
+  name?: string
+  plan?: string
 }
 
 export interface LoginData {
@@ -32,12 +42,14 @@ export interface LoginData {
   refresh_token: string
   expires_in: number
   user?: LoginUser
+  tenant?: TenantInfo
   roles: string[]
   permissions: string[]
 }
 
 export interface MeData {
   user: LoginUser
+  tenant?: TenantInfo
   roles: string[]
   permissions: string[]
   menus: Array<{

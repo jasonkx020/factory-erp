@@ -7,6 +7,8 @@
 | 文档 | 说明 |
 |------|------|
 | [docs/用户使用手册.md](docs/用户使用手册.md) | **业务与现场用户使用手册（推荐先读）** |
+| [docs/ADMIN_DELIVERY.md](docs/ADMIN_DELIVERY.md) | 管理端交付边界（lean 菜单 / 单端口） |
+| [docs/SaaS多租户运维.md](docs/SaaS多租户运维.md) | **运维：平台控制台、订阅台账、子域解析** |
 | [docs/系统框架设计.md](docs/系统框架设计.md) | 架构与包结构 |
 | [docs/木薯粗加工需求澄清与现状差距分析.md](docs/木薯粗加工需求澄清与现状差距分析.md) | 需求澄清与现状差距 |
 | [docs/ERP-持续开发约束.md](docs/ERP-持续开发约束.md) | 工程约束与门禁 |
@@ -17,6 +19,7 @@
 | [migrations/erp/upgrades/README.md](migrations/erp/upgrades/README.md) | DB 增量升级约定 |
 | [docs/PostgreSQL运维手册.md](docs/PostgreSQL运维手册.md) | **运维：安装、初始化、备份升级** |
 | [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md) | **运维：MES 启动、与 ERP 同步、死信、对账** |
+| [mobile/DELIVERY.md](mobile/DELIVERY.md) | 员工 App 交付与单端口冒烟 |
 
 ## 环境要求
 
