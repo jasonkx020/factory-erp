@@ -549,7 +549,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 0, 4, 6),
           child: Text(
-            '先填农户与产地，再绑定或生成溯源码并选择品种；溯源与农户强绑定，输入已有码可自动带回档案',
+            '搜手机/姓名选用档案；新农户填姓名后确认过磅时自动建档。再绑定或生成溯源码并选品种（溯源与农户强绑定）',
             style: TextStyle(fontSize: 13, color: Colors.black54),
           ),
         ),
@@ -785,7 +785,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       if (typed && !widget.searchingFarmer && widget.farmerHits.isEmpty && widget.farmerId == null)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 6),
-          child: Text('未找到档案，提交入厂单时将自动建档', style: TextStyle(color: Colors.black45, fontSize: 13)),
+          child: Text('未找到档案：新农户确认过磅时将自动建档，无需先开 Admin', style: TextStyle(color: Colors.black45, fontSize: 13)),
         ),
       if (widget.farmerId != null)
         FormRow(
@@ -1029,7 +1029,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
         const Text('请核对单据，有误请点「修改」或底栏「上一步」', style: TextStyle(fontSize: 12, color: Colors.black54)),
         const SizedBox(height: 8),
         _previewSection('农户', 0, [
-          _previewRow('农户ID', widget.farmerId == null ? '提交时自动建档' : '#${widget.farmerId}'),
+          _previewRow('农户ID', widget.farmerId == null ? '确认过磅时自动建档' : '#${widget.farmerId}'),
           _previewRow('姓名', widget.partyName.text.trim().isEmpty ? '-' : widget.partyName.text.trim()),
           _previewRow('电话', widget.partyMobile.text.trim().isEmpty ? '-' : widget.partyMobile.text.trim()),
           _previewRow('产地', widget.origin.text.trim().isEmpty ? '-' : widget.origin.text.trim()),

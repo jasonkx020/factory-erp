@@ -71,7 +71,22 @@ const pageTitle = computed(() => {
     case 'weigh': return '过磅收货'
     case 'settlements': return '农户结算'
     case 'trace': return '原料溯源'
-    default: return '农户采购闭环'
+    default: return '原料收购 · 档案与结算'
+  }
+})
+
+const pageHint = computed(() => {
+  switch (props.section) {
+    case 'farmers':
+      return '现场过磅自动建档；此处查询、补全与去重。原料收购为同产品能力包，非独立过磅采购系统。'
+    case 'weigh':
+      return '日常建单在 App；管理端审核、查询与补单。到货质检 → 过磅确认出码 → 仓管入库 → 农户结算。'
+    case 'settlements':
+      return '核价与支付在后台完成；现场不改账。'
+    case 'trace':
+      return '按过磅单 / 溯源码倒查原料链路。'
+    default:
+      return '到货拍照质检定级 → 过磅确认出码 → 仓管扫码入库 → 财务转账关单。业务可查可改不可删。'
   }
 })
 
@@ -637,7 +652,7 @@ watch(
       <div>
         <h2 class="page-title">{{ pageTitle }}</h2>
         <p class="hint">
-          到货拍照质检定级 → 过磅图+自动预填 → 对照原图确认出码贴标 → 仓管扫码入库 → 财务转账回单关单。业务可查可改不可删。
+          {{ pageHint }}
         </p>
       </div>
       <div v-if="headStats.length" class="head-stats">
@@ -647,6 +662,8 @@ watch(
         </div>
       </div>
     </section>
+    <el-alert v-if="showFarmers && props.section === 'farmers'" type="info" show-icon :closable="false" class="mb" style="margin-bottom:12px"
+      title="散户建档以 App 过磅现场为主（搜手机/姓名，未命中则确认过磅时自动建档）。此处用于查询、补全资料与去重；勿当作排队建档窗口。" />
     <el-alert v-if="showWeigh" type="warning" show-icon :closable="false" class="mb" style="margin-bottom:12px"
       title="日常过磅收货请优先使用 Flutter App「过磅收货」。管理端用于审核、查询与补单。" />
 
@@ -806,9 +823,9 @@ watch(
         <div class="card-head card-head-row">
           <div>
             <span>农户列表</span>
-            <small>快速查看建档状态与默认单价</small>
+            <small>现场过磅自动建档；此处查询与补全</small>
           </div>
-          <el-button type="primary" plain size="small" @click="openFarmerDialog">新建农户</el-button>
+          <el-button type="primary" plain size="small" @click="openFarmerDialog">补建档案</el-button>
         </div>
       </template>
       <TableOrCards :data="farmers" :loading="loading" :columns="farmerCols">
@@ -1075,7 +1092,7 @@ watch(
         <el-button type="warning" @click="doCorrect">提交纠错</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="onsiteFarmerDlg" title="现场录入农户（平台共享）" width="480px">
+    <el-dialog v-model="onsiteFarmerDlg" title="补建农户（优先 App 过磅自动建档）" width="480px">
       <el-form label-width="90px">
         <el-form-item label="姓名" required><el-input v-model="onsiteFarmer.name" /></el-form-item>
         <el-form-item label="手机号"><el-input v-model="onsiteFarmer.mobile" /></el-form-item>
@@ -1086,7 +1103,7 @@ watch(
         <el-button type="primary" @click="saveOnsiteFarmer">保存并关联</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="farmerDlg" title="新建农户" width="460px">
+    <el-dialog v-model="farmerDlg" title="补建农户档案（优先用 App 过磅自动建档）" width="460px">
       <el-form label-width="90px" class="stack-form">
         <el-form-item label="姓名" required><el-input v-model="farmerForm.name" /></el-form-item>
         <el-form-item label="电话"><el-input v-model="farmerForm.mobile" /></el-form-item>

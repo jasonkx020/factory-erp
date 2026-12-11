@@ -3,11 +3,19 @@
  * lean 下不渲染隐藏项。专用页只决定路由，不绕过 plan 可见性。
  */
 
-/** 现场业务录入仅 App；Admin 对应模块为查询/配置/补单 */
+/** 现场业务录入仅 App；Admin 对应模块为查询/配置/补单/结算 */
 export const FIELD_INPUT_APP_ONLY: Array<[string, string]> = [
   ['采购管理', '过磅收货'],
+  ['采购管理', '农户档案'],
   ['库存管理', '仓管待入库'],
 ]
+
+const fieldInputAppOnlySet = new Set(FIELD_INPUT_APP_ONLY.map(([d, m]) => `${d}/${m}`))
+
+/** 是否为「现场录入仅 App」模块（散户建档、过磅、仓管确认等） */
+export function isFieldInputAppOnly(domain: string, module: string): boolean {
+  return fieldInputAppOnlySet.has(`${domain}/${module}`)
+}
 
 /**
  * 小厂精简默认可见（≤35）：过磅→过站→入库→计件→发薪→基本账

@@ -88,6 +88,8 @@ Admin / Portal 登录页若检测到子域，会预填并锁定租户编码。
 
 - 侧栏可见性：[`deliveryOnline.ts`](../web/packages/shared/src/constants/deliveryOnline.ts) 的 `isMenuVisibleForPlan`（**专用页不绕过** plan）。
 - `lean`：小厂闭环白名单；`full`：白名单 + `FULL_EXTRA`。
+- **原料收购**（农户过磅闭环）与工业品供应商采购同属「采购管理」域、同一租户；**不**单独开「过磅采购」产品或独立部署。侧栏分组「原料 · 档案与结算（后台）」= 查档/结算；建档与过磅在 App。
+- `FIELD_INPUT_APP_ONLY`：过磅收货、农户档案、仓管待入库——现场主路径在 App；微信扫码农户自建档为后续路线，本期不交付。
 
 ## 7. 单端口
 
