@@ -123,6 +123,8 @@ export const inventoryApi = {
   materialToPayables: () => api.get<PageData>('/inventory/material-to-payables'),
   createMaterialToPayable: (body: Record<string, unknown>) => api.post('/inventory/material-to-payables', body),
   submitMaterialToPayable: (id: number) => api.post(`/inventory/material-to-payables/${id}/submit`, {}),
+  payMaterialToPayable: (id: number, body?: Record<string, unknown>) =>
+    api.post(`/inventory/material-to-payables/${id}/pay`, body || {}),
   purchaseReturns: () => api.get<PageData>('/inventory/purchase-returns'),
 }
 
@@ -372,6 +374,12 @@ export const hrApi = {
     api.get<PageData>(`/hr/attendance/records${params ? `?${params}` : ''}`),
   createAttendanceRecord: (body: Record<string, unknown>) => api.post('/hr/attendance/records', body),
   punch: (body: Record<string, unknown>) => api.post('/hr/attendance/records/punch', body),
+  patchAttendance: (body: Record<string, unknown>) => api.post('/hr/attendance/records/patch', body),
+  geofences: () => api.get<PageData>('/hr/attendance/geofences'),
+  getGeofence: (id: number) => api.get(`/hr/attendance/geofences/${id}`),
+  createGeofence: (body: Record<string, unknown>) => api.post('/hr/attendance/geofences', body),
+  updateGeofence: (id: number, body: Record<string, unknown>) => api.put(`/hr/attendance/geofences/${id}`, body),
+  deleteGeofence: (id: number) => api.del(`/hr/attendance/geofences/${id}`),
   leaveRequests: () => api.get<PageData>('/hr/leave-requests'),
   createLeave: (body: Record<string, unknown>) => api.post('/hr/leave-requests', body),
   cancelLeave: (id: number) => api.post(`/hr/leave-requests/${id}/cancel`, {}),
@@ -920,7 +928,7 @@ export const financeApi = {
   generateStatements: (body?: Record<string, unknown>) =>
     api.post('/finance/statements/generate', body || {}),
   exportStatement: (code: string) => api.get(`/finance/statements/${code}/export`),
-  monthCloses: () => api.get<PageData>('/finance/month-closes'),
+  monthCloses: (params?: string) => api.get<PageData>(`/finance/month-closes${params ? `?${params}` : ''}`),
   closeMonth: (body: Record<string, unknown>) => api.post('/finance/month-closes', body),
   reopenMonth: (id: number) => api.post(`/finance/month-closes/${id}/reopen`, {}),
 }

@@ -35,3 +35,39 @@ export function empTypeLabel(value: unknown): string {
   if (!key) return '—'
   return EMP_TYPE_LABEL[key] || EMP_TYPE_LABEL[key.toLowerCase()] || key
 }
+
+/** 工牌二维码配色：深色模块 + 白底，便于扫码且肉眼区分用工类型 */
+export type EmpTypeBadgeColor = {
+  /** QR 深色模块 */
+  dark: string
+  /** 边框 / 强调色 */
+  border: string
+  /** 标签浅底 */
+  labelBg: string
+}
+
+export const EMP_TYPE_BADGE_COLOR: Record<string, EmpTypeBadgeColor> = {
+  piece: { dark: '#1B7A4E', border: '#1B7A4E', labelBg: '#eef6f1' },
+  temp: { dark: '#C45C12', border: '#C45C12', labelBg: '#fff7f0' },
+  fixed: { dark: '#1A5F9E', border: '#1A5F9E', labelBg: '#eef4fb' },
+  office: { dark: '#5B4B8A', border: '#5B4B8A', labelBg: '#f3f0f8' },
+  admin: { dark: '#333333', border: '#555555', labelBg: '#f0f0f0' },
+}
+
+const DEFAULT_BADGE_COLOR: EmpTypeBadgeColor = {
+  dark: '#1B7A4E',
+  border: '#1B7A4E',
+  labelBg: '#eef6f1',
+}
+
+export function empTypeBadgeColor(value: unknown): EmpTypeBadgeColor {
+  const key = String(value ?? '').trim().toLowerCase()
+  if (!key) return DEFAULT_BADGE_COLOR
+  return EMP_TYPE_BADGE_COLOR[key] || DEFAULT_BADGE_COLOR
+}
+
+/** 图例：主可选用工类型 */
+export const EMP_TYPE_BADGE_LEGEND = EMP_TYPE_OPTIONS.map((t) => ({
+  ...t,
+  ...empTypeBadgeColor(t.value),
+}))

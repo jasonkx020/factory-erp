@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'core/api_client.dart';
 import 'core/auth_state.dart';
 import 'core/carrier_code_labels.dart';
+import 'core/debug_conn.dart';
 import 'core/notify_service.dart';
 import 'core/role_codes.dart';
 import 'features/auth/login_page.dart';
@@ -30,6 +31,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiClient();
   await api.loadToken();
+  // ignore: unawaited_futures
+  debugDumpStartupConn(api);
   final auth = AuthState(api);
   final carrier = CarrierCodeLabels(api);
   final notify = NotifyService(api);

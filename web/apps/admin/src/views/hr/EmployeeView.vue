@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { jsPDF } from 'jspdf'
-import QRCode from 'qrcode'
 import {
   DEFAULT_EMP_TYPE,
   EMP_STATUS_OPTIONS,
@@ -11,11 +9,15 @@ import {
   empTypeLabel,
   hrApi,
   iamApi,
+  systemApi,
 } from '@erp/shared'
 import { EnumSelect, TeamSelect } from '../../components/select'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
 import { downloadExcel } from '../../utils/exportExcel'
+import BadgePrintSheet from '../../components/hr/BadgePrintSheet.vue'
+import { downloadBadgeJpgs } from '../../components/hr/badgeJpg'
+import OnboardFormDialog from './OnboardFormDialog.vue'
 
 type Row = Record<string, unknown>
 
@@ -23,8 +25,7 @@ const empCols: MobileCardColumn[] = [
   { prop: 'name', label: '姓名', primary: true },
   { prop: 'emp_no', label: '工号' },
   { prop: 'login_name', label: '登录账号' },
-  { prop: 'emp_type_label', label: '用工类型' },
-  { prop: 'job_title', label: '岗位' },
+  { prop: 'emp_type_display', label: '用工类型' },
   { prop: 'mobile', label: '手机' },
   { prop: 'dept_name', label: '部门' },
   { prop: 'status_label', label: '状态' },
@@ -32,7 +33,6 @@ const empCols: MobileCardColumn[] = [
 ]
 
 const loading = ref(false)
-const exporting = ref(false)
 const list = ref<Row[]>([])
 const roles = ref<Row[]>([])
 const deptMap = ref<Record<number, string>>({})
@@ -40,15 +40,30 @@ const deptTypeMap = ref<Record<number, string>>({})
 const statusFilter = ref('')
 const typeFilter = ref('')
 const keyword = ref('')
-/** badge_code -> dataURL */
-const qrMap = ref<Record<string, string>>({})
 
 const dlg = ref(false)
-const badgeDlg = ref(false)
+const onboardDlg = ref(false)
+const editingOnboardId = ref<number | null>(null)
+const draftOnboards = ref<Row[]>([])
+const printSheetOpen = ref(false)
+const printRows = ref<Row[]>([])
+const printAuto = ref(false)
+const jpgDownloading = ref(false)
+/** 勾选后统一打印工牌（A4 每页 4 张） */
+const selectedRows = ref<Row[]>([])
+const empTableRef = ref<{ clearSelection?: () => void } | null>(null)
 const accountDlg = ref(false)
 const editingId = ref<number | null>(null)
 const current = ref<Row | null>(null)
-const badgePreviewQr = ref('')
+
+const onboardDraftCols: MobileCardColumn[] = [
+  { prop: 'name', label: '姓名', primary: true },
+  { prop: 'id', label: '单号' },
+  { prop: 'onboard_date', label: '入职日' },
+  { prop: 'emp_no', label: '工号' },
+  { prop: 'mobile', label: '手机' },
+  { prop: 'status', label: '状态' },
+]
 
 const form = reactive({
   emp_no: '',
@@ -126,11 +141,20 @@ function lookupName(map: Record<number, string>, id: unknown, apiName?: unknown)
   return ''
 }
 
+function empTypeDisplay(r: Row): string {
+  const typeLabel = empTypeLabel(r.emp_type)
+  const note = String(r.job_title || '').trim()
+  if (!note || note === typeLabel) return typeLabel
+  return `${typeLabel} · ${note}`
+}
+
 function mapEmployee(r: Row): Row {
   const deptName = String(r.dept_name || '').trim() || lookupName(deptMap.value, r.dept_id, r.dept_name)
+  const typeLabel = empTypeLabel(r.emp_type)
   return {
     ...r,
-    emp_type_label: empTypeLabel(r.emp_type),
+    emp_type_label: typeLabel,
+    emp_type_display: empTypeDisplay(r),
     status_label: empStatusLabel(r.status),
     account_label: hasAccount(r) ? '已开户' : '未开户',
     dept_name: deptName,
@@ -157,10 +181,32 @@ const filtered = computed(() => {
   return rows
 })
 
-/** 当前筛选中有工牌码的员工（批量导出用） */
+watch([statusFilter, typeFilter, keyword], () => {
+  clearEmpSelection()
+})
+
+/** 当前筛选中有工牌码的员工 */
 const exportable = computed(() =>
   filtered.value.filter((r) => String(r.badge_code || '').trim() !== ''),
 )
+
+/** 勾选中且已有工牌码 */
+const selectedPrintable = computed(() =>
+  selectedRows.value.filter((r) => String(r.badge_code || '').trim() !== ''),
+)
+
+const selectedPrintPages = computed(() =>
+  selectedPrintable.value.length ? Math.ceil(selectedPrintable.value.length / 4) : 0,
+)
+
+function onEmpSelectionChange(rows: Row[]) {
+  selectedRows.value = rows
+}
+
+function clearEmpSelection() {
+  selectedRows.value = []
+  empTableRef.value?.clearSelection?.()
+}
 
 const summary = computed(() => {
   const all = list.value
@@ -173,28 +219,14 @@ const summary = computed(() => {
   }
 })
 
-async function buildQr(code: string, force = false) {
-  const c = code.trim()
-  if (!c || (qrMap.value[c] && !force)) return
-  try {
-    const url = await QRCode.toDataURL(c, {
-      errorCorrectionLevel: 'M',
-      margin: 1,
-      width: 320,
-      color: { dark: '#000000', light: '#ffffff' },
-    })
-    qrMap.value = { ...qrMap.value, [c]: url }
-  } catch {
-    /* ignore */
+async function loadDraftOnboards() {
+  const ob = await hrApi.onboards('status=draft')
+  if (ob.code !== 1) {
+    draftOnboards.value = []
+    return
   }
-}
-
-async function refreshBadgePreview(code: string) {
-  const c = code.trim()
-  badgePreviewQr.value = ''
-  if (!c) return
-  await buildQr(c)
-  badgePreviewQr.value = qrMap.value[c] || ''
+  const data = ob.data as { list?: Row[] }
+  draftOnboards.value = data?.list || []
 }
 
 async function load() {
@@ -220,35 +252,43 @@ async function load() {
     const rows = ((e.data as { list?: Row[] })?.list) || []
     list.value = rows.map(mapEmployee)
     roles.value = ((r.data as { list?: Row[] })?.list) || []
+    await loadDraftOnboards()
   } finally {
     loading.value = false
   }
 }
 
 function openCreate() {
-  editingId.value = null
-  editingUserId.value = 0
-  extraRoleIds.value = []
-  deptBaseRoles.value = []
-  showOrgAdvanced.value = false
-  Object.assign(form, {
-    emp_no: '',
-    name: '',
-    emp_type: DEFAULT_EMP_TYPE,
-    job_title: '',
-    mobile: '',
-    id_card_no: '',
-    org_id: 1,
-    dept_id: 0,
-    dept_ids: [],
-    primary_dept_id: 0,
-    team_id: 0,
-    badge_code: '',
-    status: 'active',
-    bank_account: '',
-    tax_no: '',
-  })
-  dlg.value = true
+  editingOnboardId.value = null
+  onboardDlg.value = true
+}
+
+function openEditOnboard(row: Row) {
+  if (row.status !== 'draft') return ElMessage.warning('仅草稿可编辑')
+  editingOnboardId.value = Number(row.id)
+  onboardDlg.value = true
+}
+
+async function confirmOnboard(row: Row) {
+  await ElMessageBox.confirm(
+    row.need_account === false
+      ? '确认入职？将激活员工档案（不开户）。'
+      : '确认入职？将激活员工并开户赋权（初始密码 ChangeMe123）。',
+    '确认入职',
+  )
+  const res = await hrApi.confirmOnboard(Number(row.id))
+  if (res.code !== 1) return ElMessage.error(res.msg)
+  const data = res.data as Row
+  ElMessage.success(data?.has_account || data?.user_id ? '已入职并开户' : '已入职')
+  await load()
+}
+
+async function cancelOnboard(row: Row) {
+  await ElMessageBox.confirm('取消该入职草稿？', '提示')
+  const res = await hrApi.cancelOnboard(Number(row.id))
+  if (res.code !== 1) return ElMessage.error(res.msg)
+  ElMessage.success('已取消')
+  await load()
 }
 
 async function openEdit(row: Row) {
@@ -362,64 +402,43 @@ async function showCreatedCredentials(data: Row) {
 }
 
 async function save() {
+  if (!editingId.value) {
+    openCreate()
+    return
+  }
   if (!form.name.trim()) return ElMessage.warning('请填写姓名')
   if (!form.id_card_no.trim()) return ElMessage.warning('请填写身份证号')
   if (!form.mobile.trim()) return ElMessage.warning('请填写手机号')
-  let body: Record<string, unknown>
-  if (editingId.value) {
-    body = {
-      name: form.name.trim(),
-      id_card_no: form.id_card_no.trim(),
-      mobile: form.mobile.trim(),
-      emp_type: form.emp_type,
-      job_title: form.job_title,
-      status: form.status,
-      dept_ids: form.dept_ids,
-      primary_dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
-      dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
-      team_id: form.team_id,
-      org_id: form.org_id,
-      bank_account: form.bank_account.trim(),
-      tax_no: form.tax_no.trim(),
-    }
-  } else {
-    body = {
-      name: form.name.trim(),
-      id_card_no: form.id_card_no.trim(),
-      mobile: form.mobile.trim(),
-      emp_type: form.emp_type,
-      job_title: form.job_title,
-      dept_ids: form.dept_ids,
-      primary_dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
-      dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
-      team_id: form.team_id,
-      open_account: true,
-      bank_account: form.bank_account.trim(),
-      tax_no: form.tax_no.trim(),
-    }
+  const body: Record<string, unknown> = {
+    name: form.name.trim(),
+    id_card_no: form.id_card_no.trim(),
+    mobile: form.mobile.trim(),
+    emp_type: form.emp_type,
+    job_title: form.job_title,
+    status: form.status,
+    dept_ids: form.dept_ids,
+    primary_dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
+    dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
+    team_id: form.team_id,
+    org_id: form.org_id,
+    bank_account: form.bank_account.trim(),
+    tax_no: form.tax_no.trim(),
   }
-  let res
-  if (editingId.value) res = await hrApi.updateEmployee(editingId.value, body)
-  else res = await hrApi.createEmployee(body)
+  const res = await hrApi.updateEmployee(editingId.value, body)
   if (res.code !== 1) return ElMessage.error(errLabel[res.msg] || res.msg || '保存失败')
-  const data = (res.data || {}) as Row
   if (editingUserId.value) {
     const rr = await iamApi.setRoles(editingUserId.value, extraRoleIds.value)
     if (rr.code !== 1) ElMessage.warning(`档案已保存，个人额外角色未更新：${rr.msg || ''}`)
   }
   dlg.value = false
-  if (!editingId.value) {
-    await showCreatedCredentials(data)
-  } else {
-    ElMessage.success('已保存')
-  }
+  ElMessage.success('已保存')
   await load()
 }
 
-async function openBadge(row: Row) {
+function openBadge(row: Row) {
   current.value = row
-  badgeDlg.value = true
-  await refreshBadgePreview(String(row.badge_code || ''))
+  // 与批量打印同一套 70×100mm 预览样式（不自动弹打印框）
+  openBadgePrint([row], false)
 }
 
 async function regenerateBadge() {
@@ -429,9 +448,15 @@ async function regenerateBadge() {
   if (res.code !== 1) return ElMessage.error(res.msg || '失败')
   const code = String((res.data as Row)?.badge_code || '')
   current.value = { ...current.value, badge_code: code }
-  await refreshBadgePreview(code)
+  printRows.value = [{ ...current.value }]
   ElMessage.success(`工牌已重新生成：${code}`)
   await load()
+  // 列表刷新后保持当前预览行最新
+  const hit = list.value.find((r) => Number(r.id) === Number(current.value?.id))
+  if (hit) {
+    current.value = hit
+    printRows.value = [hit]
+  }
 }
 
 function openAccount(row: Row) {
@@ -476,7 +501,7 @@ function exportEmployeesExcel() {
   if (!rows.length) return ElMessage.warning('当前筛选无员工可导出')
   const aoa: (string | number)[][] = [
     ['员工档案'],
-    ['工号', '姓名', '登录账号', '用工类型', '岗位', '手机', '身份证', '部门', '银行卡', '税号', '工牌码', '状态', '账号'],
+    ['工号', '姓名', '登录账号', '用工类型', '工种备注', '手机', '身份证', '部门', '银行卡', '税号', '工牌码', '状态', '账号'],
   ]
   for (const r of rows) {
     aoa.push([
@@ -500,86 +525,68 @@ function exportEmployeesExcel() {
   ElMessage.success(`已导出 Excel（${rows.length} 人）`)
 }
 
-/** A4 批量 PDF：4 列 × 5 行 / 页，姓名 + 二维码 + 工牌码 + 工号 */
-async function exportBadgePdf() {
-  const rows = exportable.value
-  const skipped = filtered.value.length - rows.length
-  if (!rows.length) {
-    return ElMessage.warning(skipped > 0 ? `当前筛选 ${skipped} 人均无工牌码，无法导出` : '无员工可导出')
+/** A4 完整工牌模板：厂名 + 姓名/类型/部门/工号 + 彩色二维码，可直接打印裁切 */
+function openBadgePrint(rows: Row[], autoPrint = false) {
+  if (!rows.length) return ElMessage.warning('无员工可预览')
+  const withCode = rows.filter((r) => String(r.badge_code || '').trim() !== '')
+  // 批量直打：必须有码；单人预览：无码也可打开以便重新生成
+  if (autoPrint && !withCode.length) {
+    return ElMessage.warning('所选人员均无工牌码，无法打印')
   }
-  if (skipped > 0) {
-    ElMessage.info(`已跳过 ${skipped} 名无工牌码员工`)
+  if (autoPrint && withCode.length < rows.length) {
+    ElMessage.info(`已跳过 ${rows.length - withCode.length} 名无工牌码员工`)
+    printRows.value = withCode
+  } else {
+    printRows.value = rows
   }
-  exporting.value = true
+  printAuto.value = autoPrint
+  printSheetOpen.value = true
+}
+
+/** 打印勾选人员（优先）；A4 每页 4 张 70×100mm */
+function printSelectedBadges() {
+  if (!selectedPrintable.value.length) {
+    const picked = selectedRows.value.length
+    if (picked > 0) return ElMessage.warning('所选人员均无工牌码，请先生成工牌')
+    return ElMessage.warning('请先勾选要打印的员工（有工牌码）')
+  }
+  const skipped = selectedRows.value.length - selectedPrintable.value.length
+  if (skipped > 0) ElMessage.info(`已跳过 ${skipped} 名无工牌码员工`)
+  openBadgePrint(selectedPrintable.value, true)
+}
+
+/** 打印当前筛选下全部可打工牌 */
+function printAllFilteredBadges() {
+  openBadgePrint(exportable.value, true)
+}
+
+async function loadCompanyNameForJpg() {
   try {
-    await Promise.all(rows.map((r) => buildQr(String(r.badge_code || '').trim(), true)))
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
-    const pageW = doc.internal.pageSize.getWidth()
-    const pageH = doc.internal.pageSize.getHeight()
-    const marginX = 10
-    const marginY = 12
-    const cols = 4
-    const rowCount = 5
-    const gapX = 4
-    const gapY = 4
-    const cellW = (pageW - marginX * 2 - gapX * (cols - 1)) / cols
-    const cellH = (pageH - marginY * 2 - gapY * (rowCount - 1) - 8) / rowCount
-    const qrSize = Math.min(cellW - 6, cellH - 18)
-    const perPage = cols * rowCount
-    const today = new Date().toISOString().slice(0, 10)
-    const title = `员工工牌  ${today}  共 ${rows.length} 人`
-    const fname = `employee-badges_${today}_${rows.length}.pdf`
+    const res = await systemApi.settings()
+    const data = (res.data || {}) as { list?: Record<string, unknown>[] }
+    const row = data.list?.[0] || (res.data as Record<string, unknown>) || {}
+    const name = String(row.company_name || '').trim()
+    return name || '加工厂'
+  } catch {
+    return '加工厂'
+  }
+}
 
-    rows.forEach((emp, i) => {
-      const code = String(emp.badge_code || '').trim()
-      const name = String(emp.name || '-')
-      const empNo = String(emp.emp_no || '')
-      const pageIdx = Math.floor(i / perPage)
-      const onPage = i % perPage
-      if (onPage === 0) {
-        if (pageIdx > 0) doc.addPage()
-        doc.setFontSize(10)
-        doc.setTextColor(60)
-        doc.text(title, marginX, 8)
-        doc.setFontSize(8)
-        doc.text(`第 ${pageIdx + 1} 页`, pageW - marginX, 8, { align: 'right' })
-      }
-      const col = onPage % cols
-      const row = Math.floor(onPage / cols)
-      const x = marginX + col * (cellW + gapX)
-      const y = marginY + row * (cellH + gapY)
-
-      doc.setDrawColor(180)
-      doc.setLineWidth(0.2)
-      doc.roundedRect(x, y, cellW, cellH, 1.5, 1.5, 'S')
-
-      doc.setTextColor(0)
-      doc.setFontSize(8)
-      doc.text(name, x + cellW / 2, y + 4, { align: 'center', baseline: 'top' })
-
-      const img = qrMap.value[code]
-      const imgX = x + (cellW - qrSize) / 2
-      const imgY = y + 9
-      if (img) {
-        doc.addImage(img, 'PNG', imgX, imgY, qrSize, qrSize)
-      }
-
-      doc.setFontSize(7)
-      const textY = imgY + qrSize + 2.5
-      doc.text(code, x + cellW / 2, textY, { align: 'center', baseline: 'top' })
-      if (empNo) {
-        doc.setTextColor(80)
-        doc.setFontSize(6.5)
-        doc.text(empNo, x + cellW / 2, textY + 3.5, { align: 'center', baseline: 'top' })
-      }
-    })
-
-    doc.save(fname)
-    ElMessage.success(`已导出 PDF：${fname}（A4 · 每页 4×5 · ${rows.length} 人）`)
+/** 下载勾选人员工牌 JPG（70×100mm @300dpi） */
+async function downloadSelectedJpgs() {
+  if (!selectedPrintable.value.length) {
+    return ElMessage.warning('请先勾选有工牌码的员工')
+  }
+  if (jpgDownloading.value) return
+  jpgDownloading.value = true
+  try {
+    const company = await loadCompanyNameForJpg()
+    const n = await downloadBadgeJpgs(selectedPrintable.value, company)
+    ElMessage.success(n === 1 ? '已下载工牌 JPG' : `已下载 ${n} 张工牌 JPG`)
   } catch (e) {
-    ElMessage.error(`导出失败：${e instanceof Error ? e.message : e}`)
+    ElMessage.error(e instanceof Error ? e.message : '下载失败')
   } finally {
-    exporting.value = false
+    jpgDownloading.value = false
   }
 }
 
@@ -587,12 +594,12 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-loading="loading || exporting" class="emp" :element-loading-text="exporting ? '正在生成 PDF…' : ''">
+  <div v-loading="loading" class="emp">
     <header class="page-head">
       <div>
         <h2 class="title">员工档案</h2>
         <p class="desc">
-          快速建档只需姓名、身份证、手机；工号与工牌自动生成。部门与车间统一在「人事管理 → 公司架构」维护（车间为带类型的组织节点）。
+          新人用「新建员工」填写完整入职信息（建档+入职日+角色），保存草稿后确认入职即可开户。用工类型决定权限与计件；工种备注选填。本页亦可查改档案、工牌与补开户。
         </p>
       </div>
       <div class="head-meta">
@@ -611,18 +618,89 @@ onMounted(load)
     <div class="row">
       <el-button type="primary" @click="openCreate">新建员工</el-button>
       <el-button type="success" plain :disabled="!filtered.length" @click="exportEmployeesExcel">导出 Excel</el-button>
-      <el-button type="success" :disabled="!exportable.length" @click="exportBadgePdf">批量导出工牌 PDF</el-button>
+      <el-button
+        type="success"
+        :disabled="!selectedPrintable.length"
+        :title="selectedPrintable.length ? `A4 每页 4 张，约 ${selectedPrintPages} 页` : '请先勾选有工牌码的员工'"
+        @click="printSelectedBadges"
+      >
+        打印选中{{ selectedPrintable.length ? `（${selectedPrintable.length}）` : '' }}
+      </el-button>
+      <el-button
+        type="success"
+        plain
+        :disabled="!exportable.length"
+        :title="exportable.length ? `当前筛选可打 ${exportable.length} 张` : ''"
+        @click="printAllFilteredBadges"
+      >
+        打印全部可打
+      </el-button>
+      <el-button
+        plain
+        :disabled="!selectedPrintable.length || jpgDownloading"
+        :title="selectedPrintable.length ? '下载 70×100mm 工牌 JPG' : '请先勾选有工牌码的员工'"
+        @click="downloadSelectedJpgs"
+      >
+        {{ jpgDownloading ? '下载中…' : `下载 JPG${selectedPrintable.length ? `（${selectedPrintable.length}）` : ''}` }}
+      </el-button>
+      <el-button v-if="selectedRows.length" @click="clearEmpSelection">取消勾选</el-button>
       <el-button @click="load">刷新</el-button>
-      <el-input v-model="keyword" clearable placeholder="工号/姓名/手机/身份证/工牌/银行卡" style="width:280px" />
+      <el-input v-model="keyword" clearable placeholder="工号/姓名/手机/身份证/工牌/银行卡" class="search-input" />
       <EnumSelect v-model="statusFilter" :options="EMP_STATUS_OPTIONS" clearable placeholder="状态" style="width:120px" />
       <el-select v-model="typeFilter" clearable placeholder="用工类型" style="width:130px">
         <el-option v-for="t in EMP_TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value" />
       </el-select>
-      <span class="hint">工牌可导出 {{ exportable.length }} / 筛选 {{ filtered.length }}</span>
     </div>
 
-    <TableOrCards :data="filtered" :loading="loading" :columns="empCols" empty-text="暂无员工，请点击「新建员工」">
-      <el-table :data="filtered" border stripe class="emp-table" empty-text="暂无员工">
+    <el-card v-if="draftOnboards.length" class="draft-card" shadow="never">
+      <template #header>
+        <div class="draft-head">
+          <span>待确认入职（{{ draftOnboards.length }}）</span>
+          <small>保存草稿后在此确认，方可登录与计件</small>
+        </div>
+      </template>
+      <TableOrCards :data="draftOnboards" :loading="loading" :columns="onboardDraftCols">
+        <el-table :data="draftOnboards" size="small" border>
+          <el-table-column prop="id" label="单号" width="70" />
+          <el-table-column prop="onboard_date" label="入职日" width="110" />
+          <el-table-column prop="emp_no" label="工号" width="120" />
+          <el-table-column prop="name" label="姓名" width="100" />
+          <el-table-column prop="mobile" label="手机" width="120" />
+          <el-table-column label="开户" width="80">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.need_account === false ? 'info' : 'warning'">
+                {{ row.need_account === false ? '不开' : '待开' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEditOnboard(row)">编辑</el-button>
+              <el-button link type="success" @click="confirmOnboard(row)">确认入职</el-button>
+              <el-button link type="danger" @click="cancelOnboard(row)">取消</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <template #actions="{ row }">
+          <el-button link type="primary" @click="openEditOnboard(row)">编辑</el-button>
+          <el-button link type="success" @click="confirmOnboard(row)">确认入职</el-button>
+          <el-button link type="danger" @click="cancelOnboard(row)">取消</el-button>
+        </template>
+      </TableOrCards>
+    </el-card>
+
+    <TableOrCards :data="filtered" :loading="loading" :columns="empCols" empty-text="暂无在册员工，请点击「新建员工」办理入职">
+      <el-table
+        ref="empTableRef"
+        :data="filtered"
+        border
+        stripe
+        class="emp-table"
+        empty-text="暂无员工"
+        row-key="id"
+        @selection-change="onEmpSelectionChange"
+      >
+        <el-table-column type="selection" width="48" :selectable="(row: Row) => !!String(row.badge_code || '').trim()" />
         <el-table-column prop="emp_no" label="工号" width="110" />
         <el-table-column prop="name" label="姓名" min-width="110">
           <template #default="{ row }">
@@ -637,14 +715,9 @@ onMounted(load)
             <span :class="{ muted: !row.login_name }">{{ row.login_name || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="用工类型" width="110" align="center">
+        <el-table-column label="用工类型" min-width="140" align="center">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain" :type="empTypeTagType(row.emp_type)">{{ row.emp_type_label || empTypeLabel(row.emp_type) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="job_title" label="岗位" width="110">
-          <template #default="{ row }">
-            <span :class="{ muted: !row.job_title }">{{ row.job_title || '—' }}</span>
+            <el-tag size="small" effect="plain" :type="empTypeTagType(row.emp_type)">{{ row.emp_type_display || empTypeDisplay(row) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="mobile" label="手机" width="120" />
@@ -677,8 +750,8 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
-      <template #field-emp_type_label="{ row }">
-        <el-tag size="small" effect="plain" :type="empTypeTagType(row.emp_type)">{{ row.emp_type_label }}</el-tag>
+      <template #field-emp_type_display="{ row }">
+        <el-tag size="small" effect="plain" :type="empTypeTagType(row.emp_type)">{{ row.emp_type_display }}</el-tag>
       </template>
       <template #field-status_label="{ row }">
         <el-tag size="small" :type="empStatusTagType(row.status)">{{ row.status_label }}</el-tag>
@@ -694,12 +767,15 @@ onMounted(load)
       </template>
     </TableOrCards>
 
-    <el-dialog v-model="dlg" :title="editingId ? '编辑员工' : '新建员工'" width="540px" destroy-on-close>
-      <p v-if="!editingId" class="form-tip">
-        只需填写姓名、身份证、手机。系统将自动生成工号、工牌，并开通 App 账号（登录名=手机号，初始密码=身份证后 6 位）。
-      </p>
+    <OnboardFormDialog
+      v-model="onboardDlg"
+      :onboard-id="editingOnboardId"
+      @saved="load"
+    />
+
+    <el-dialog v-model="dlg" title="编辑员工" width="540px" destroy-on-close>
       <el-form label-width="100px">
-        <el-form-item v-if="editingId" label="工号">
+        <el-form-item label="工号">
           <span class="badge-readonly">{{ form.emp_no }}</span>
         </el-form-item>
         <el-form-item label="姓名" required>
@@ -713,9 +789,7 @@ onMounted(load)
         </el-form-item>
         <el-form-item label="用工类型">
           <EnumSelect v-model="form.emp_type" :options="EMP_TYPE_OPTIONS" :clearable="false" style="width:100%" />
-        </el-form-item>
-        <el-form-item label="岗位">
-          <el-input v-model="form.job_title" placeholder="可选" />
+          <p class="form-tip-inline">影响默认角色与计件口径；日常主字段。</p>
         </el-form-item>
         <el-form-item label="所属部门">
           <el-select
@@ -763,32 +837,22 @@ onMounted(load)
         <el-form-item label="税号">
           <el-input v-model="form.tax_no" placeholder="可选" maxlength="64" />
         </el-form-item>
-        <el-form-item v-if="editingId && form.badge_code" label="工牌">
+        <el-form-item label="工种备注">
+          <el-input v-model="form.job_title" placeholder="选填，如 去皮工；不影响权限与计件" />
+        </el-form-item>
+        <el-form-item v-if="form.badge_code" label="工牌">
           <span class="badge-readonly">{{ form.badge_code }}</span>
           <el-button link type="primary" style="margin-left:8px" @click="openBadge({ id: editingId, ...form })">预览</el-button>
         </el-form-item>
-        <el-form-item v-if="editingId" label="状态">
+        <el-form-item label="状态">
           <EnumSelect v-model="form.status" :options="EMP_STATUS_OPTIONS" :clearable="false" style="width:100%" />
         </el-form-item>
-        <template v-if="editingId">
-          <el-divider content-position="left">
-            <el-button link type="primary" @click="showOrgAdvanced = !showOrgAdvanced">
-              {{ showOrgAdvanced ? '收起班组设置' : '高级：班组' }}
-            </el-button>
-          </el-divider>
-          <template v-if="showOrgAdvanced">
-            <el-form-item label="班组">
-              <TeamSelect
-                v-model="form.team_id"
-                :dept-id="formWorkshopDeptId"
-                allow-zero
-                zero-label="未设置"
-                style="width:100%"
-              />
-            </el-form-item>
-          </template>
-        </template>
-        <template v-else>
+        <el-divider content-position="left">
+          <el-button link type="primary" @click="showOrgAdvanced = !showOrgAdvanced">
+            {{ showOrgAdvanced ? '收起班组设置' : '高级：班组' }}
+          </el-button>
+        </el-divider>
+        <template v-if="showOrgAdvanced">
           <el-form-item label="班组">
             <TeamSelect
               v-model="form.team_id"
@@ -802,23 +866,17 @@ onMounted(load)
       </el-form>
       <template #footer>
         <el-button @click="dlg = false">取消</el-button>
-        <el-button type="primary" @click="save">{{ editingId ? '保存' : '建档' }}</el-button>
+        <el-button type="primary" @click="save">保存</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="badgeDlg" title="工牌二维码" width="420px" destroy-on-close>
-      <div v-if="badgePreviewQr || current?.badge_code" class="preview-box">
-        <img v-if="badgePreviewQr" :src="badgePreviewQr" alt="badge qr" class="qr-lg" />
-        <div class="preview-meta">{{ current?.badge_code }}</div>
-        <div class="preview-sub">{{ current?.name }} · {{ current?.emp_no }}</div>
-        <p class="hint center">工牌码由系统自动生成，过站扫此码即可识别员工</p>
-      </div>
-      <p v-else class="muted center">暂无工牌，可点击重新生成</p>
-      <template #footer>
-        <el-button @click="badgeDlg = false">关闭</el-button>
-        <el-button type="warning" @click="regenerateBadge">重新生成</el-button>
-      </template>
-    </el-dialog>
+    <BadgePrintSheet
+      v-model="printSheetOpen"
+      :employees="printRows"
+      :auto-print="printAuto"
+      :allow-regenerate="printRows.length === 1"
+      @regenerate="regenerateBadge"
+    />
 
     <el-dialog v-model="accountDlg" title="开通登录账号" width="480px" destroy-on-close>
       <el-form label-width="100px">
@@ -856,7 +914,7 @@ onMounted(load)
   font-weight: 500;
 }
 .row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
-.hint { font-size: 12px; color: #5c6b75; }
+.search-input { width: 260px; max-width: 100%; }
 .stats { display: grid; grid-template-columns: repeat(5, minmax(96px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .stat { background: #f6f8fa; border: 1px solid #e8eef2; border-radius: 8px; padding: 10px 12px; }
 .stat.ok { background: #eef6f1; border-color: #d5eade; }
@@ -869,14 +927,13 @@ onMounted(load)
 .name { font-weight: 500; color: #1f2a33; }
 .id-hint { font-size: 12px; color: #98a2a8; }
 .emp-table :deep(.el-table__header th) { background: #f6f8fa; color: #4a5a66; font-weight: 600; }
-.preview-box { text-align: center; padding: 8px 0 4px; }
-.qr-lg { width: 220px; height: 220px; display: block; margin: 0 auto 10px; border: 1px solid #e2e8ec; border-radius: 8px; }
-.preview-meta { font-size: 14px; font-weight: 600; letter-spacing: 0.02em; margin-top: 4px; word-break: break-all; }
-.preview-sub { font-size: 12px; color: #5c6b75; margin-top: 4px; }
 .badge-readonly { font-size: 13px; font-weight: 600; }
 .form-tip { margin: 0 0 12px; font-size: 13px; color: #5c6b75; background: #f6f8fa; padding: 8px 10px; border-radius: 6px; }
 .form-tip-inline { margin: 6px 0 0; font-size: 12px; color: #8a9aa3; line-height: 1.5; }
 .role-readonly { display: flex; flex-wrap: wrap; gap: 6px; }
+.draft-card { margin-bottom: 14px; border: 1px solid #e8eef2; }
+.draft-head { display: flex; flex-direction: column; gap: 2px; }
+.draft-head small { font-size: 12px; color: #8a9aa3; font-weight: 400; }
 @media (max-width: 720px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

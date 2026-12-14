@@ -68,10 +68,10 @@ start-nanomq.bat
 |------|----------|------|
 | NanoMQ MQTT | 1883 | 设备/Hub 连接 |
 | NanoMQ MQTTS | 8883 | 生产 TLS（需配置证书） |
-| NanoMQ http_server | 8081 | 本机运维 REST，**非**业务下行 |
-| tenant-api | 8443 | HTTP 认证回调 |
+| NanoMQ http_server | 8082 | 本机运维 REST，**非**业务下行 |
+| erp-api | 18080 | HTTP 认证回调（`config.ini` → `TenantAPI.base_url`） |
 
-业务下行仍由 tenant-api **Hub 长连接**发布 `ycwl/.../down/*`，不经过 NanoMQ `http_server`。
+认证回调 URL 由 `config.ini` 的 `base_url` + `auth_path` 等拼出，经 `render-nanomq-conf.ps1` 写入 `etc/nanomq.conf`。改地址后请重新渲染并重启 NanoMQ。
 
 ## 与 EMQX 切换
 

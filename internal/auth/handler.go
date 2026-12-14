@@ -230,15 +230,17 @@ func (h *Handler) Me(c *gin.Context) {
 	menus := h.loadMenus(claims.UserID)
 	fields := h.loadFieldPolicies(claims.UserID)
 	var empID, customerID sql.NullInt64
-	var empName, empNo, badgeCode, customerName, displayName string
+	var empName, empNo, badgeCode, empType, jobTitle, deptName, customerName, displayName string
 	_ = h.DB.QueryRow(`SELECT u.employee_id, COALESCE(u.customer_id,0),
-		COALESCE(e.name,''), COALESCE(e.emp_no,''), COALESCE(e.badge_code,''), COALESCE(cu.name,''),
+		COALESCE(e.name,''), COALESCE(e.emp_no,''), COALESCE(e.badge_code,''), COALESCE(e.emp_type,''),
+		COALESCE(e.job_title,''), COALESCE(d.name,''), COALESCE(cu.name,''),
 		COALESCE(NULLIF(cu.name,''), COALESCE(e.name,''))
 		FROM iam_user u
 		LEFT JOIN hr_employee e ON e.id=u.employee_id
+		LEFT JOIN sys_department d ON d.id=e.dept_id
 		LEFT JOIN crm_customer cu ON cu.id=u.customer_id
 		WHERE u.id=?`, claims.UserID).
-		Scan(&empID, &customerID, &empName, &empNo, &badgeCode, &customerName, &displayName)
+		Scan(&empID, &customerID, &empName, &empNo, &badgeCode, &empType, &jobTitle, &deptName, &customerName, &displayName)
 	if displayName == "" {
 		displayName = empName
 	}
@@ -260,6 +262,9 @@ func (h *Handler) Me(c *gin.Context) {
 			"employee_name": empName,
 			"emp_no":        empNo,
 			"badge_code":    badgeCode,
+			"emp_type":      empType,
+			"job_title":     jobTitle,
+			"dept_name":     deptName,
 			"tenant_id":     claims.TenantID,
 			"tenant_code":   claims.TenantCode,
 			"tenant_plan":   plan,

@@ -50,5 +50,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用于考勤打卡时校验是否在厂区可打卡范围内</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>用于考勤打卡时校验是否在厂区可打卡范围内</string>
 </dict>
 </plist>

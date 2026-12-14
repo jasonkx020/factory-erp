@@ -521,6 +521,14 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/platform/tenants"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/platform/tenants/:id"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/system/doc-approve-switches"
   },
   {
@@ -1205,6 +1213,34 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/hr/attendance/rules"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/attendance/rules/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/attendance/records"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/attendance/geofences"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/attendance/geofences/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/attendance/month-stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/attendance-perf-summaries"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/hr/offboards"
   },
   {
@@ -1226,26 +1262,6 @@
   {
     "method": "GET",
     "path": "/api/v1/hr/overtime-patches/stats"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/hr/attendance/rules"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/hr/attendance/rules/:id"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/hr/attendance/records"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/hr/attendance/month-stats"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/hr/attendance-perf-summaries"
   },
   {
     "method": "GET",
@@ -1501,6 +1517,14 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/auth/oauth/bindings"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/me"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/crm/customers"
   },
   {
@@ -1597,6 +1621,18 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/ops/health"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ops/alerts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/ops/daily-brief"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/mes/module"
   },
   {
@@ -1622,6 +1658,10 @@
   {
     "method": "GET",
     "path": "/api/v1/biz/evidences"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/_debug/routes"
   },
   {
     "method": "GET",
@@ -2089,6 +2129,54 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/platform/tenants"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/platform/tenants/:id/suspend"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/platform/tenants/:id/activate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/platform/tenants/:id/renew"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/platform/auth/login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/platform/seed/demo"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/harvest-plans"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/harvest-plans/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/harvest-plans/:id/to-arrival"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/plots"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/contracts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/field-logs"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/payroll/sheets"
   },
   {
@@ -2130,30 +2218,6 @@
   {
     "method": "POST",
     "path": "/api/v1/payroll/worker-profiles"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/planting/harvest-plans"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/planting/harvest-plans/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/planting/harvest-plans/:id/to-arrival"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/planting/plots"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/planting/contracts"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/planting/field-logs"
   },
   {
     "method": "POST",
@@ -2461,6 +2525,18 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/inventory/material-to-payables"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/material-to-payables/:id/submit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/material-to-payables/:id/pay"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/inventory/assemble-splits"
   },
   {
@@ -2474,14 +2550,6 @@
   {
     "method": "POST",
     "path": "/api/v1/inventory/consumes/:id/post"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/inventory/material-to-payables"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/inventory/material-to-payables/:id/submit"
   },
   {
     "method": "POST",
@@ -2565,6 +2633,158 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/approval/inquiry-finance"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/inquiry-finance/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/inquiry-finance/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/inquiry-lines"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/inquiry-lines/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/inquiry-lines/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/purchases"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/purchases/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/purchases/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/purchase-plans"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/purchase-plans/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/purchase-plans/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/affairs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/affairs/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/affairs/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/attendance"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/attendance/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/attendance/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/expense-finance"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/expense-finance/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/expense-finance/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/expense-requests"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/expense-requests/:id/submit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/tasks"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/tasks/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/tasks/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/doc-reviews"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/doc-reviews/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/approval/doc-reviews/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/oauth/token"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/oauth/bind"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/password/change"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/asset/transfers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/asset/transfers/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/asset/categories"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/asset/fixed-assets"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/hr/overtime-patches"
   },
   {
@@ -2618,6 +2838,10 @@
   {
     "method": "POST",
     "path": "/api/v1/hr/attendance/month-stats/recalc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/attendance/geofences"
   },
   {
     "method": "POST",
@@ -2845,138 +3069,6 @@
   },
   {
     "method": "POST",
-    "path": "/api/v1/approval/inquiry-finance"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/inquiry-finance/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/inquiry-finance/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/inquiry-lines"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/inquiry-lines/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/inquiry-lines/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/purchases"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/purchases/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/purchases/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/purchase-plans"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/purchase-plans/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/purchase-plans/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/affairs"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/affairs/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/affairs/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/attendance"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/attendance/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/attendance/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/expense-finance"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/expense-finance/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/expense-finance/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/expense-requests"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/expense-requests/:id/submit"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/tasks"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/tasks/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/tasks/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/doc-reviews"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/doc-reviews/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/approval/doc-reviews/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/asset/transfers"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/asset/transfers/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/asset/categories"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/asset/fixed-assets"
-  },
-  {
-    "method": "POST",
     "path": "/api/v1/crm/customers"
   },
   {
@@ -3066,6 +3158,202 @@
   {
     "method": "POST",
     "path": "/api/v1/notify/inbox/:id/read"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/boms/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/drawing-links/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/flow-graphs/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/processes/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/routings/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/shifts/:id/members/:memberId"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/product/products/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/product/specs/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/plots/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/contracts/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/field-logs/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/harvest-plans/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/purchase/farmers/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/purchase/suppliers/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/purchase/weigh-varieties/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/payroll/commission-rules/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/payroll/wage-rates/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/announcements/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/approval-flows/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/documents/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/drawings/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/courses/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/formulas/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/knowledge/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/logistics/carriers/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/memos/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/print-templates/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/system/reminders/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sales/contracts/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sales/price-locks/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/attendance/geofences/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/attendance/rules/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/departments/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/employees/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/memos/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/performance/schemes/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/hr/shifts/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/crm/customers/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/crm/customers/:id/hide"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/crm/customers/:id/lock"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/crm/protect-rules/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/crm/task-reminders/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/asset/categories/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/asset/fixed-assets/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/auth/oauth/bind/:provider"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/finance/account-subjects/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/finance/fund-accounts/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/finance/invoices/:id"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/iam/users/:id/bind-employee"
   },
   {
     "method": "PUT",
@@ -3238,6 +3526,10 @@
   {
     "method": "PUT",
     "path": "/api/v1/planting/harvest-plans/:id"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/platform/tenants/:id"
   },
   {
     "method": "PUT",
@@ -3553,6 +3845,14 @@
   },
   {
     "method": "PUT",
+    "path": "/api/v1/hr/attendance/geofences/:id"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/hr/attendance/rules/:id"
+  },
+  {
+    "method": "PUT",
     "path": "/api/v1/hr/employees/:id"
   },
   {
@@ -3566,10 +3866,6 @@
   {
     "method": "PUT",
     "path": "/api/v1/hr/onboards/:id"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/hr/attendance/rules/:id"
   },
   {
     "method": "PUT",
@@ -3646,193 +3942,5 @@
   {
     "method": "PUT",
     "path": "/api/v1/report/dashboards/boss/widgets"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/production/boms/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/production/drawing-links/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/production/flow-graphs/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/production/processes/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/production/routings/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/production/shifts/:id/members/:memberId"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/product/products/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/product/specs/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/planting/plots/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/planting/contracts/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/planting/field-logs/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/planting/harvest-plans/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/purchase/farmers/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/purchase/suppliers/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/purchase/weigh-varieties/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/payroll/commission-rules/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/payroll/wage-rates/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/announcements/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/approval-flows/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/documents/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/drawings/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/courses/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/formulas/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/knowledge/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/logistics/carriers/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/memos/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/print-templates/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/system/reminders/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/sales/contracts/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/sales/price-locks/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/hr/attendance/rules/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/hr/departments/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/hr/employees/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/hr/memos/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/hr/performance/schemes/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/hr/shifts/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/crm/customers/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/crm/customers/:id/hide"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/crm/customers/:id/lock"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/crm/protect-rules/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/crm/task-reminders/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/finance/account-subjects/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/finance/fund-accounts/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/finance/invoices/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/asset/categories/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/asset/fixed-assets/:id"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/iam/users/:id/bind-employee"
   }
 ]

@@ -21,6 +21,7 @@ type postCashReq struct {
 	Remark       string
 	BizDate      string
 	Category     string
+	SkipVoucher  bool // 调拨等由调用方单独生成一张凭证
 }
 
 func (s *Services) ensureFinanceCashColumns() {
@@ -131,7 +132,209 @@ func (s *Services) postCash(req postCashReq) (int64, error) {
 	}
 	_, _ = s.DB.Exec(`INSERT INTO fin_income_expense_detail(entry_id, category, amount, remark) VALUES(?,?,?,?)`,
 		id, cat, req.Amount, req.Remark)
+	if !req.SkipVoucher {
+		_ = s.postSimpleVoucherFromCash(req, accountID)
+	}
 	return id, nil
+}
+
+func (s *Services) ensureFinVoucherSourceColumns() {
+	_, _ = s.DB.Exec(`ALTER TABLE fin_voucher ADD COLUMN IF NOT EXISTS source_doc_type TEXT`)
+	_, _ = s.DB.Exec(`ALTER TABLE fin_voucher ADD COLUMN IF NOT EXISTS source_doc_id INTEGER`)
+	_, _ = s.DB.Exec(`ALTER TABLE fin_voucher ADD COLUMN IF NOT EXISTS auto_generated INTEGER NOT NULL DEFAULT 0`)
+}
+
+func (s *Services) subjectIDByCode(code string) int64 {
+	var id int64
+	_ = s.DB.QueryRow(`SELECT id FROM fin_account_subject WHERE code=? ORDER BY id LIMIT 1`, code).Scan(&id)
+	return id
+}
+
+func (s *Services) cashSubjectIDForFund(accountID int64) int64 {
+	var code string
+	_ = s.DB.QueryRow(`SELECT COALESCE(code,'') FROM fin_fund_account WHERE id=?`, accountID).Scan(&code)
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "BANK" || strings.Contains(code, "BANK") {
+		if id := s.subjectIDByCode("1002"); id > 0 {
+			return id
+		}
+	}
+	if id := s.subjectIDByCode("1001"); id > 0 {
+		return id
+	}
+	return s.subjectIDByCode("1002")
+}
+
+func (s *Services) existingAutoVoucherID(sourceType string, sourceID int64) int64 {
+	if sourceType == "" || sourceID <= 0 {
+		return 0
+	}
+	s.ensureFinVoucherSourceColumns()
+	var id int64
+	_ = s.DB.QueryRow(`SELECT id FROM fin_voucher WHERE source_doc_type=? AND source_doc_id=? AND COALESCE(auto_generated,0)=1 ORDER BY id LIMIT 1`,
+		sourceType, sourceID).Scan(&id)
+	return id
+}
+
+// insertPostedSimpleVoucher 写入已过账简易凭证（借贷各一行），幂等由调用方保证。
+func (s *Services) insertPostedSimpleVoucher(bizDate, summary, sourceType string, sourceID, debitSID, creditSID int64, amount float64, lineRemark string) (int64, error) {
+	if amount <= 0.0001 || debitSID <= 0 || creditSID <= 0 || debitSID == creditSID {
+		return 0, api.Fail("VOUCHER_INVALID")
+	}
+	s.ensureFinVoucherSourceColumns()
+	if sourceType != "" && sourceID > 0 {
+		if exist := s.existingAutoVoucherID(sourceType, sourceID); exist > 0 {
+			return exist, nil
+		}
+	}
+	if bizDate == "" {
+		bizDate = time.Now().Format("2006-01-02")
+	}
+	period := bizDate
+	if len(period) >= 7 {
+		period = period[:7]
+	}
+	docNo := finDocNo("AV")
+	res, err := s.DB.Exec(`INSERT INTO fin_voucher(doc_no, period, biz_date, status, summary, source_doc_type, source_doc_id, auto_generated)
+		VALUES(?,?,?,'posted',?,?,?,1)`, docNo, period, bizDate, summary, nullStr(sourceType), nullInt(sourceID))
+	if err != nil {
+		return 0, err
+	}
+	vid, _ := res.LastInsertId()
+	_, _ = s.DB.Exec(`INSERT INTO fin_voucher_line(voucher_id, subject_id, debit, credit, remark) VALUES(?,?,?,?,?)`,
+		vid, debitSID, amount, 0, lineRemark)
+	_, _ = s.DB.Exec(`INSERT INTO fin_voucher_line(voucher_id, subject_id, debit, credit, remark) VALUES(?,?,?,?,?)`,
+		vid, creditSID, 0, amount, lineRemark)
+	return vid, nil
+}
+
+func (s *Services) postSimpleVoucherFromCash(req postCashReq, accountID int64) error {
+	src := strings.TrimSpace(req.SourceType)
+	// 调拨入账侧跳过，由出账侧或专用函数生成一张凭证
+	if src == "fund_transfer_in" {
+		return nil
+	}
+	cashSID := s.cashSubjectIDForFund(accountID)
+	if cashSID <= 0 {
+		return nil
+	}
+	var debitSID, creditSID int64
+	summary := strings.TrimSpace(req.Remark)
+	if summary == "" {
+		summary = req.Category
+	}
+	switch {
+	case src == "receipt_writeoff" || src == "payment_recognition" || (src == "" && req.Direction == "in" && req.Category == "经营收入"):
+		ar := s.subjectIDByCode("1122")
+		inc := s.subjectIDByCode("5001")
+		creditSID = ar
+		if creditSID <= 0 {
+			creditSID = inc
+		}
+		debitSID = cashSID
+		if summary == "" {
+			summary = "收款入账"
+		}
+	case src == "farmer_settlement":
+		cost := s.subjectIDByCode("5401")
+		ap := s.subjectIDByCode("2202")
+		debitSID = cost
+		if debitSID <= 0 {
+			debitSID = ap
+		}
+		creditSID = cashSID
+		if summary == "" {
+			summary = "农户货款"
+		}
+	case src == "prepay_in" || (src == "prepay_prepaid" && req.Direction == "in"):
+		ap := s.subjectIDByCode("2202")
+		debitSID = cashSID
+		creditSID = ap
+		if summary == "" {
+			summary = "预收"
+		}
+	case src == "prepay_out" || (src == "prepay_prepaid" && req.Direction == "out"):
+		ap := s.subjectIDByCode("1122")
+		if ap <= 0 {
+			ap = s.subjectIDByCode("2202")
+		}
+		debitSID = ap
+		creditSID = cashSID
+		if summary == "" {
+			summary = "预付"
+		}
+	case src == "sales_return_finance":
+		inc := s.subjectIDByCode("5001")
+		debitSID = inc
+		creditSID = cashSID
+		if summary == "" {
+			summary = "销售退货退款"
+		}
+	case src == "material_to_payable_pay":
+		ap := s.subjectIDByCode("2202")
+		debitSID = ap
+		creditSID = cashSID
+		if summary == "" {
+			summary = "物料应付付款"
+		}
+	case src == "fund_transfer_out":
+		// 单边无法完成；由 postFundTransferVoucher 处理
+		return nil
+	case req.Direction == "in":
+		inc := s.subjectIDByCode("5001")
+		debitSID = cashSID
+		creditSID = inc
+		if summary == "" {
+			summary = "现金收入"
+		}
+	default:
+		exp := s.subjectIDByCode("5601")
+		if exp <= 0 {
+			exp = s.subjectIDByCode("5401")
+		}
+		debitSID = exp
+		creditSID = cashSID
+		if summary == "" {
+			summary = "现金支出"
+		}
+	}
+	if debitSID <= 0 || creditSID <= 0 || debitSID == creditSID {
+		return nil
+	}
+	cp := strings.TrimSpace(req.Counterparty)
+	lineRemark := summary
+	if cp != "" {
+		lineRemark = summary + " · " + cp
+	}
+	_, err := s.insertPostedSimpleVoucher(req.BizDate, summary, src, req.SourceID, debitSID, creditSID, req.Amount, lineRemark)
+	return err
+}
+
+func (s *Services) postFundTransferVoucher(transferID, fromID, toID int64, amount float64, bizDate string) error {
+	fromSID := s.cashSubjectIDForFund(fromID)
+	toSID := s.cashSubjectIDForFund(toID)
+	if fromSID <= 0 || toSID <= 0 || fromSID == toSID {
+		return nil
+	}
+	_, err := s.insertPostedSimpleVoucher(bizDate, "资金调拨", "fund_transfer", transferID, toSID, fromSID, amount, "资金调拨")
+	return err
+}
+
+func (s *Services) postMaterialPayableRecognizeVoucher(docID int64, amount float64, bizDate, remark string) error {
+	cost := s.subjectIDByCode("5401")
+	if cost <= 0 {
+		cost = s.subjectIDByCode("5601")
+	}
+	ap := s.subjectIDByCode("2202")
+	if cost <= 0 || ap <= 0 {
+		return api.Fail("SUBJECT_REQUIRED")
+	}
+	sum := remark
+	if sum == "" {
+		sum = "物料转应付"
+	}
+	_, err := s.insertPostedSimpleVoucher(bizDate, sum, "material_to_payable", docID, cost, ap, amount, sum)
+	return err
 }
 
 func (s *Services) insertLedgerDated(accountID, subjectID int64, dir string, amount float64, counterparty, srcType string, srcID int64, remark, bizDate string) (int64, error) {

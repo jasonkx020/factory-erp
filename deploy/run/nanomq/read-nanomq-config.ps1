@@ -125,7 +125,8 @@ $allowAnonymous = Get-IniBool $ini "NanoMQ" "allow_anonymous" $false
 $logLevel = Get-IniValue $ini "NanoMQ" "log_level" "info"
 $addFirewall = Get-IniBool $ini "NanoMQ" "add_firewall_rules" $true
 
-$tenantApiBase = (Get-IniValue $ini "TenantAPI" "base_url" "http://127.0.0.1:8443").TrimEnd('/')
+# 默认对齐 erp-api :18080（旧 tenant-api 8443 已废弃）
+$tenantApiBase = (Get-IniValue $ini "TenantAPI" "base_url" "http://127.0.0.1:18080").TrimEnd('/')
 $healthPath = Get-IniValue $ini "TenantAPI" "health_path" "/api/v1/health"
 $authPath = Get-IniValue $ini "TenantAPI" "auth_path" "/api/v1/mqtt/auth"
 $superPath = Get-IniValue $ini "TenantAPI" "superuser_path" "/api/v1/mqtt/superuser"

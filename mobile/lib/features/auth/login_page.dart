@@ -110,7 +110,10 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _submit() async {
+    // 登录成功后 AuthState 会切走登录页并 dispose，异步后勿再读 context
     final auth = context.read<AuthState>();
+    final labels = context.read<CarrierCodeLabels>();
+    final notify = context.read<NotifyService>();
     await _persistServers();
     if (!mounted) return;
     setState(() {
@@ -122,16 +125,15 @@ class _LoginPageState extends State<LoginPage> {
       _password.text,
       tenantCode: _tenant.text.trim().isEmpty ? 'demo' : _tenant.text.trim(),
     );
-    if (!ok && mounted) {
+    if (!mounted) return;
+    if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(humanizeApiError(auth.error, url: auth.api.baseUrl))),
       );
       return;
     }
-    if (ok && mounted) {
-      await context.read<CarrierCodeLabels>().load(force: true);
-      await context.read<NotifyService>().start();
-    }
+    await labels.load(force: true);
+    await notify.start();
   }
 
   Future<void> _loginAsDemo(DebugDemoAccount acc) async {
@@ -141,6 +143,8 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _oauthStub() async {
     final auth = context.read<AuthState>();
+    final labels = context.read<CarrierCodeLabels>();
+    final notify = context.read<NotifyService>();
     await _persistServers();
     if (!mounted) return;
     final ok = await auth.loginWithOAuth(provider: 'wechat', code: 'stub');
@@ -152,8 +156,8 @@ class _LoginPageState extends State<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       return;
     }
-    await context.read<CarrierCodeLabels>().load(force: true);
-    await context.read<NotifyService>().start();
+    await labels.load(force: true);
+    await notify.start();
   }
 
   @override

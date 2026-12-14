@@ -1199,8 +1199,14 @@ func (s *Services) handleSalesPeelReturns(c *gin.Context, method, action string)
 	return true
 }
 
+func (s *Services) ensureMaterialPayablePayColumns() {
+	_, _ = s.DB.Exec(`ALTER TABLE inv_material_to_payable ADD COLUMN IF NOT EXISTS fund_account_id INTEGER`)
+	_, _ = s.DB.Exec(`ALTER TABLE inv_material_to_payable ADD COLUMN IF NOT EXISTS paid_at TEXT`)
+}
+
 func (s *Services) handleMaterialToPayables(c *gin.Context, method, action string) bool {
 	_ = method
+	s.ensureMaterialPayablePayColumns()
 	switch action {
 	case "list":
 		return s.listDocTable(c, `SELECT * FROM inv_material_to_payable`)
@@ -1227,8 +1233,89 @@ func (s *Services) handleMaterialToPayables(c *gin.Context, method, action strin
 			WHERE id=? AND status='draft'`, nullFloat(body["amount"]), strOr(body["remark"]), id)
 		return s.getSimpleRow(c, `SELECT * FROM inv_material_to_payable WHERE id=?`, id)
 	case "action:submit":
+		// 提交=确认入账：生成应付凭证（不动现金）
 		id := paramID(c)
-		_, _ = s.DB.Exec(`UPDATE inv_material_to_payable SET status='submitted' WHERE id=? AND status='draft'`, id)
+		var status, remark string
+		var amt float64
+		err := s.DB.QueryRow(`SELECT status, amount, COALESCE(remark,'') FROM inv_material_to_payable WHERE id=?`, id).
+			Scan(&status, &amt, &remark)
+		if err == sql.ErrNoRows {
+			api.FailJSON(c, "NOT_FOUND")
+			return true
+		}
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if status == "posted" || status == "paid" {
+			return s.getSimpleRow(c, `SELECT * FROM inv_material_to_payable WHERE id=?`, id)
+		}
+		if status != "draft" && status != "submitted" {
+			api.FailJSON(c, "INVALID_STATUS")
+			return true
+		}
+		if amt <= 0.0001 {
+			api.FailJSON(c, "AMOUNT_REQUIRED")
+			return true
+		}
+		bizDate := time.Now().Format("2006-01-02")
+		if err := s.requireOpenFinPeriod(bizDate); err != nil {
+			return failToJSON(c, err)
+		}
+		if err := s.postMaterialPayableRecognizeVoucher(id, amt, bizDate, remark); err != nil {
+			return failToJSON(c, err)
+		}
+		_, _ = s.DB.Exec(`UPDATE inv_material_to_payable SET status='posted' WHERE id=?`, id)
+		return s.getSimpleRow(c, `SELECT * FROM inv_material_to_payable WHERE id=?`, id)
+	case "action:pay":
+		id := paramID(c)
+		body := bindBody(c)
+		var status string
+		var amt float64
+		err := s.DB.QueryRow(`SELECT status, amount FROM inv_material_to_payable WHERE id=?`, id).Scan(&status, &amt)
+		if err == sql.ErrNoRows {
+			api.FailJSON(c, "NOT_FOUND")
+			return true
+		}
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if status == "paid" {
+			return s.getSimpleRow(c, `SELECT * FROM inv_material_to_payable WHERE id=?`, id)
+		}
+		if status != "posted" && status != "submitted" {
+			api.FailJSON(c, "CONFIRM_FIRST")
+			return true
+		}
+		// 若仍是 submitted 未确认，先确认入账
+		if status == "submitted" {
+			bizDate := time.Now().Format("2006-01-02")
+			if err := s.requireOpenFinPeriod(bizDate); err != nil {
+				return failToJSON(c, err)
+			}
+			if err := s.postMaterialPayableRecognizeVoucher(id, amt, bizDate, "物料转应付"); err != nil {
+				return failToJSON(c, err)
+			}
+			_, _ = s.DB.Exec(`UPDATE inv_material_to_payable SET status='posted' WHERE id=?`, id)
+		}
+		fundID, _ := asInt64(body["fund_account_id"])
+		_, err = s.postCash(postCashReq{
+			AccountID:    fundID,
+			Direction:    "out",
+			Amount:       amt,
+			Counterparty: fmt.Sprintf("mtp:%d", id),
+			SourceType:   "material_to_payable_pay",
+			SourceID:     id,
+			Remark:       "物料应付付款",
+			Category:     "物料应付",
+		})
+		if err != nil {
+			return failToJSON(c, err)
+		}
+		acc, _ := s.resolveFundAccountID(fundID)
+		_, _ = s.DB.Exec(`UPDATE inv_material_to_payable SET status='paid', fund_account_id=?, paid_at=? WHERE id=?`,
+			acc, time.Now().Format("2006-01-02 15:04:05"), id)
 		return s.getSimpleRow(c, `SELECT * FROM inv_material_to_payable WHERE id=?`, id)
 	}
 	return true

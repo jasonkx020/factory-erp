@@ -167,6 +167,8 @@ func (s *Services) handleHROps(c *gin.Context, method, openapiPath, action strin
 		return s.handleShifts(c, method, action)
 	case strings.HasPrefix(openapiPath, "/api/v1/hr/attendance/rules"):
 		return s.handleAttendanceRules(c, method, action)
+	case strings.Contains(openapiPath, "/attendance/geofences"):
+		return s.handleAttendanceGeofences(c, method, action)
 	case strings.Contains(openapiPath, "/attendance/records"):
 		return s.handleAttendanceRecords(c, method, action, openapiPath)
 	case strings.HasPrefix(openapiPath, "/api/v1/hr/leave-requests"):
@@ -191,10 +193,210 @@ func (s *Services) handleHROps(c *gin.Context, method, openapiPath, action strin
 	return false
 }
 
+func ensureShiftSlotColumns(db *sql.DB) {
+	if db == nil {
+		return
+	}
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS am_start TEXT`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS am_end TEXT`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS rest_start TEXT`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS rest_end TEXT`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS pm_start TEXT`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS pm_end TEXT`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS require_geofence INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS late_minutes INTEGER NOT NULL DEFAULT 10`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS early_minutes INTEGER NOT NULL DEFAULT 10`)
+	_, _ = db.Exec(`ALTER TABLE hr_shift ADD COLUMN IF NOT EXISTS is_default INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE hr_attendance_month_stat ADD COLUMN IF NOT EXISTS early_times INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`UPDATE hr_shift SET am_start = start_time WHERE COALESCE(am_start, '') = '' AND COALESCE(start_time, '') <> ''`)
+	_, _ = db.Exec(`UPDATE hr_shift SET am_end = end_time WHERE COALESCE(am_end, '') = '' AND COALESCE(end_time, '') <> ''`)
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS hr_shift_geofence (
+  shift_id BIGINT NOT NULL,
+  geofence_id BIGINT NOT NULL,
+  PRIMARY KEY (shift_id, geofence_id)
+)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_hr_shift_geofence_fence ON hr_shift_geofence(geofence_id)`)
+	// ensure one default punch shift
+	var defN int
+	_ = db.QueryRow(`SELECT COUNT(1) FROM hr_shift WHERE COALESCE(is_default,0)=1`).Scan(&defN)
+	if defN == 0 {
+		_, _ = db.Exec(`UPDATE hr_shift SET is_default=1 WHERE id=(SELECT id FROM hr_shift WHERE status='active' ORDER BY id LIMIT 1)`)
+	}
+}
+
+func parseGeofenceIDs(body map[string]interface{}) []int64 {
+	raw, ok := body["geofence_ids"]
+	if !ok || raw == nil {
+		// also accept single geofence_id
+		if id, ok := asInt64(body["geofence_id"]); ok && id > 0 {
+			return []int64{id}
+		}
+		return nil
+	}
+	out := []int64{}
+	switch t := raw.(type) {
+	case []interface{}:
+		for _, v := range t {
+			if id, ok := asInt64(v); ok && id > 0 {
+				out = append(out, id)
+			}
+		}
+	case []float64:
+		for _, v := range t {
+			if v > 0 {
+				out = append(out, int64(v))
+			}
+		}
+	}
+	return out
+}
+
+func (s *Services) loadShiftGeofenceLinks(shiftID int64) (ids []int64, names []string) {
+	rows, err := s.DB.Query(`SELECT g.id, g.name FROM hr_shift_geofence sg
+		INNER JOIN hr_attendance_geofence g ON g.id=sg.geofence_id
+		WHERE sg.shift_id=? ORDER BY g.id`, shiftID)
+	if err != nil {
+		return nil, nil
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		if rows.Scan(&id, &name) == nil {
+			ids = append(ids, id)
+			names = append(names, name)
+		}
+	}
+	return ids, names
+}
+
+func (s *Services) replaceShiftGeofences(shiftID int64, fenceIDs []int64) {
+	_, _ = s.DB.Exec(`DELETE FROM hr_shift_geofence WHERE shift_id=?`, shiftID)
+	for _, fid := range fenceIDs {
+		_, _ = s.DB.Exec(`INSERT INTO hr_shift_geofence(shift_id, geofence_id) VALUES(?,?)
+			ON CONFLICT DO NOTHING`, shiftID, fid)
+	}
+}
+
+func (s *Services) enrichShiftGeofences(row gin.H, shiftID int64) {
+	ids, names := s.loadShiftGeofenceLinks(shiftID)
+	if ids == nil {
+		ids = []int64{}
+	}
+	if names == nil {
+		names = []string{}
+	}
+	row["geofence_ids"] = ids
+	row["geofence_names"] = names
+	row["geofence_label"] = strings.Join(names, "、")
+}
+
+func normalizeHHMM(v string, def string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return def
+	}
+	if len(v) >= 5 {
+		return v[:5]
+	}
+	return v
+}
+
+// resolveShiftSlots: am required; rest/pm optional; sync legacy start_time/end_time.
+func resolveShiftSlots(body map[string]interface{}) (amStart, amEnd, restStart, restEnd, pmStart, pmEnd, startTime, endTime string) {
+	amStart = normalizeHHMM(strOr(body["am_start"]), "")
+	amEnd = normalizeHHMM(strOr(body["am_end"]), "")
+	if amStart == "" {
+		amStart = normalizeHHMM(strOr(body["start_time"]), "08:00")
+	}
+	if amEnd == "" {
+		amEnd = normalizeHHMM(strOr(body["end_time"]), "12:00")
+	}
+	restStart = normalizeHHMM(strOr(body["rest_start"]), "")
+	restEnd = normalizeHHMM(strOr(body["rest_end"]), "")
+	pmStart = normalizeHHMM(strOr(body["pm_start"]), "")
+	pmEnd = normalizeHHMM(strOr(body["pm_end"]), "")
+	startTime = amStart
+	if pmEnd != "" {
+		endTime = pmEnd
+	} else {
+		endTime = amEnd
+	}
+	return
+}
+
+func shiftRowJSON(id int64, code, name, st, et, amS, amE, restS, restE, pmS, pmE string, wid int64, status string, requireGeofence bool, lateMin, earlyMin int, isDefault bool) gin.H {
+	if amS == "" {
+		amS = st
+	}
+	if amE == "" {
+		amE = et
+	}
+	return gin.H{
+		"id": id, "code": code, "name": name,
+		"start_time": st, "end_time": et,
+		"am_start": amS, "am_end": amE,
+		"rest_start": restS, "rest_end": restE,
+		"pm_start": pmS, "pm_end": pmE,
+		"require_geofence": requireGeofence,
+		"require_geofence_label": map[bool]string{true: "已开启", false: "未开启"}[requireGeofence],
+		"late_minutes": lateMin, "early_minutes": earlyMin,
+		"is_default": isDefault,
+		"workshop_dept_id": wid, "status": status,
+	}
+}
+
+func bodyLateEarly(body map[string]interface{}, defLate, defEarly int) (late, early int) {
+	late, early = defLate, defEarly
+	if v, ok := asInt64(body["late_minutes"]); ok {
+		late = int(v)
+	}
+	if v, ok := asInt64(body["early_minutes"]); ok {
+		early = int(v)
+	}
+	if late < 0 {
+		late = 0
+	}
+	if early < 0 {
+		early = 0
+	}
+	return
+}
+
+func (s *Services) setShiftDefault(id int64, wantDefault bool) error {
+	if !wantDefault {
+		var n int
+		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_shift WHERE COALESCE(is_default,0)=1 AND id<>?`, id).Scan(&n)
+		var cur int
+		_ = s.DB.QueryRow(`SELECT COALESCE(is_default,0) FROM hr_shift WHERE id=?`, id).Scan(&cur)
+		if cur == 1 && n == 0 {
+			return fmt.Errorf("LAST_DEFAULT_SHIFT")
+		}
+		_, err := s.DB.Exec(`UPDATE hr_shift SET is_default=0 WHERE id=?`, id)
+		return err
+	}
+	_, _ = s.DB.Exec(`UPDATE hr_shift SET is_default=0 WHERE id<>?`, id)
+	_, err := s.DB.Exec(`UPDATE hr_shift SET is_default=1 WHERE id=?`, id)
+	return err
+}
+
+func bodyRequireGeofence(body map[string]interface{}, def bool) bool {
+	if _, ok := body["require_geofence"]; !ok {
+		return def
+	}
+	return asBool(body["require_geofence"])
+}
+
 func (s *Services) handleShifts(c *gin.Context, method, action string) bool {
+	ensureShiftSlotColumns(s.DB)
 	switch action {
 	case "list":
-		rows, err := s.DB.Query(`SELECT id, code, name, start_time, end_time, COALESCE(workshop_dept_id,0), status FROM hr_shift ORDER BY id`)
+		ensureAttendanceGeofenceSchema(s.DB)
+		rows, err := s.DB.Query(`SELECT id, code, name, start_time, end_time,
+			COALESCE(am_start,''), COALESCE(am_end,''), COALESCE(rest_start,''), COALESCE(rest_end,''),
+			COALESCE(pm_start,''), COALESCE(pm_end,''), COALESCE(workshop_dept_id,0), status,
+			COALESCE(require_geofence,0), COALESCE(late_minutes,10), COALESCE(early_minutes,10), COALESCE(is_default,0)
+			FROM hr_shift ORDER BY id`)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
@@ -203,52 +405,142 @@ func (s *Services) handleShifts(c *gin.Context, method, action string) bool {
 		list := []gin.H{}
 		for rows.Next() {
 			var id, wid int64
-			var code, name, st, et, status string
-			_ = rows.Scan(&id, &code, &name, &st, &et, &wid, &status)
-			list = append(list, gin.H{"id": id, "code": code, "name": name, "start_time": st, "end_time": et, "workshop_dept_id": wid, "status": status})
+			var reqFence, lateMin, earlyMin, isDef int
+			var code, name, st, et, amS, amE, restS, restE, pmS, pmE, status string
+			_ = rows.Scan(&id, &code, &name, &st, &et, &amS, &amE, &restS, &restE, &pmS, &pmE, &wid, &status, &reqFence, &lateMin, &earlyMin, &isDef)
+			row := shiftRowJSON(id, code, name, st, et, amS, amE, restS, restE, pmS, pmE, wid, status, reqFence == 1, lateMin, earlyMin, isDef == 1)
+			s.enrichShiftGeofences(row, id)
+			list = append(list, row)
 		}
 		api.OK(c, gin.H{"list": list, "total": len(list)})
 		return true
 	case "create":
+		ensureAttendanceGeofenceSchema(s.DB)
 		body := bindBody(c)
 		code, name := strOr(body["code"]), strOr(body["name"])
 		if code == "" || name == "" {
 			api.FailJSON(c, "CODE_NAME_REQUIRED")
 			return true
 		}
-		st := strOrDef(body["start_time"], "08:00")
-		et := strOrDef(body["end_time"], "17:00")
+		amS, amE, restS, restE, pmS, pmE, st, et := resolveShiftSlots(body)
 		wid := s.resolveWorkshopDeptID(body, false)
-		res, err := s.DB.Exec(`INSERT INTO hr_shift(code, name, start_time, end_time, workshop_dept_id, status) VALUES(?,?,?,?,?,'active')`,
-			code, name, st, et, nullIf0(wid))
+		reqFence := bodyRequireGeofence(body, false)
+		reqInt := 0
+		if reqFence {
+			reqInt = 1
+		}
+		lateMin, earlyMin := bodyLateEarly(body, 10, 10)
+		wantDef := asBool(body["is_default"])
+		var defCount int
+		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_shift WHERE COALESCE(is_default,0)=1`).Scan(&defCount)
+		if defCount == 0 {
+			wantDef = true
+		}
+		defInt := 0
+		if wantDef {
+			defInt = 1
+			_, _ = s.DB.Exec(`UPDATE hr_shift SET is_default=0`)
+		}
+		res, err := s.DB.Exec(`INSERT INTO hr_shift(code, name, start_time, end_time, am_start, am_end, rest_start, rest_end, pm_start, pm_end, require_geofence, late_minutes, early_minutes, is_default, workshop_dept_id, status)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'active')`,
+			code, name, st, et, nullStr(amS), nullStr(amE), nullStr(restS), nullStr(restE), nullStr(pmS), nullStr(pmE), reqInt, lateMin, earlyMin, defInt, nullIf0(wid))
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
 		id, _ := res.LastInsertId()
-		api.OK(c, gin.H{"id": id, "code": code, "name": name, "start_time": st, "end_time": et, "workshop_dept_id": wid, "status": "active"})
+		if _, has := body["geofence_ids"]; has {
+			s.replaceShiftGeofences(id, parseGeofenceIDs(body))
+		} else if _, has := body["geofence_id"]; has {
+			s.replaceShiftGeofences(id, parseGeofenceIDs(body))
+		}
+		row := shiftRowJSON(id, code, name, st, et, amS, amE, restS, restE, pmS, pmE, wid, "active", reqFence, lateMin, earlyMin, wantDef)
+		s.enrichShiftGeofences(row, id)
+		api.OK(c, row)
 		return true
 	case "get":
+		ensureAttendanceGeofenceSchema(s.DB)
 		id := paramID(c)
-		var code, name, st, et, status string
+		var code, name, st, et, amS, amE, restS, restE, pmS, pmE, status string
 		var wid int64
-		err := s.DB.QueryRow(`SELECT code, name, start_time, end_time, COALESCE(workshop_dept_id,0), status FROM hr_shift WHERE id=?`, id).
-			Scan(&code, &name, &st, &et, &wid, &status)
+		var reqFence, lateMin, earlyMin, isDef int
+		err := s.DB.QueryRow(`SELECT code, name, start_time, end_time,
+			COALESCE(am_start,''), COALESCE(am_end,''), COALESCE(rest_start,''), COALESCE(rest_end,''),
+			COALESCE(pm_start,''), COALESCE(pm_end,''), COALESCE(workshop_dept_id,0), status,
+			COALESCE(require_geofence,0), COALESCE(late_minutes,10), COALESCE(early_minutes,10), COALESCE(is_default,0)
+			FROM hr_shift WHERE id=?`, id).
+			Scan(&code, &name, &st, &et, &amS, &amE, &restS, &restE, &pmS, &pmE, &wid, &status, &reqFence, &lateMin, &earlyMin, &isDef)
 		if err != nil {
 			api.FailJSON(c, "NOT_FOUND")
 			return true
 		}
-		api.OK(c, gin.H{"id": id, "code": code, "name": name, "start_time": st, "end_time": et, "workshop_dept_id": wid, "status": status})
+		row := shiftRowJSON(id, code, name, st, et, amS, amE, restS, restE, pmS, pmE, wid, status, reqFence == 1, lateMin, earlyMin, isDef == 1)
+		s.enrichShiftGeofences(row, id)
+		api.OK(c, row)
 		return true
 	case "update":
+		ensureAttendanceGeofenceSchema(s.DB)
 		id := paramID(c)
 		body := bindBody(c)
-		_, err := s.DB.Exec(`UPDATE hr_shift SET name=COALESCE(NULLIF(?,''),name), start_time=COALESCE(NULLIF(?,''),start_time),
-			end_time=COALESCE(NULLIF(?,''),end_time), workshop_dept_id=COALESCE(?,workshop_dept_id), status=COALESCE(NULLIF(?,''),status) WHERE id=?`,
-			strOr(body["name"]), strOr(body["start_time"]), strOr(body["end_time"]), nullIf0(hrInt(body["workshop_dept_id"])), strOr(body["status"]), id)
-		if err != nil {
-			api.FailJSON(c, "DB_ERROR:"+err.Error())
-			return true
+		amS, amE, restS, restE, pmS, pmE, st, et := resolveShiftSlots(body)
+		hasSlot := body["am_start"] != nil || body["am_end"] != nil || body["rest_start"] != nil || body["rest_end"] != nil ||
+			body["pm_start"] != nil || body["pm_end"] != nil || body["start_time"] != nil || body["end_time"] != nil
+		hasReq := body["require_geofence"] != nil
+		reqInt := 0
+		if bodyRequireGeofence(body, false) {
+			reqInt = 1
+		}
+		lateMin, earlyMin := bodyLateEarly(body, 10, 10)
+		hasThresh := body["late_minutes"] != nil || body["early_minutes"] != nil
+		if hasSlot {
+			q := `UPDATE hr_shift SET name=COALESCE(NULLIF(?,''),name),
+				start_time=?, end_time=?, am_start=?, am_end=?, rest_start=?, rest_end=?, pm_start=?, pm_end=?,
+				workshop_dept_id=COALESCE(?,workshop_dept_id), status=COALESCE(NULLIF(?,''),status)`
+			args := []interface{}{strOr(body["name"]), st, et, nullStr(amS), nullStr(amE), nullStr(restS), nullStr(restE), nullStr(pmS), nullStr(pmE),
+				nullIf0(hrInt(body["workshop_dept_id"])), strOr(body["status"])}
+			if hasReq {
+				q += `, require_geofence=?`
+				args = append(args, reqInt)
+			}
+			if hasThresh {
+				q += `, late_minutes=?, early_minutes=?`
+				args = append(args, lateMin, earlyMin)
+			}
+			q += ` WHERE id=?`
+			args = append(args, id)
+			if _, err := s.DB.Exec(q, args...); err != nil {
+				api.FailJSON(c, "DB_ERROR:"+err.Error())
+				return true
+			}
+		} else {
+			q := `UPDATE hr_shift SET name=COALESCE(NULLIF(?,''),name),
+				workshop_dept_id=COALESCE(?,workshop_dept_id), status=COALESCE(NULLIF(?,''),status)`
+			args := []interface{}{strOr(body["name"]), nullIf0(hrInt(body["workshop_dept_id"])), strOr(body["status"])}
+			if hasReq {
+				q += `, require_geofence=?`
+				args = append(args, reqInt)
+			}
+			if hasThresh {
+				q += `, late_minutes=?, early_minutes=?`
+				args = append(args, lateMin, earlyMin)
+			}
+			q += ` WHERE id=?`
+			args = append(args, id)
+			if _, err := s.DB.Exec(q, args...); err != nil {
+				api.FailJSON(c, "DB_ERROR:"+err.Error())
+				return true
+			}
+		}
+		if body["is_default"] != nil {
+			if err := s.setShiftDefault(id, asBool(body["is_default"])); err != nil {
+				api.FailJSON(c, err.Error())
+				return true
+			}
+		}
+		if _, has := body["geofence_ids"]; has {
+			s.replaceShiftGeofences(id, parseGeofenceIDs(body))
+		} else if _, has := body["geofence_id"]; has {
+			s.replaceShiftGeofences(id, parseGeofenceIDs(body))
 		}
 		api.OK(c, gin.H{"id": id})
 		return true
@@ -267,69 +559,135 @@ func hrInt(v interface{}) int64 {
 }
 
 func (s *Services) handleAttendanceRules(c *gin.Context, method, action string) bool {
+	// 已废弃：阈值与默认班次改在班次管理；保留 list/get 只读兼容
 	switch action {
 	case "list":
-		rows, _ := s.DB.Query(`SELECT id, name, COALESCE(shift_id,0), late_minutes, early_minutes, COALESCE(rule_json,''), status FROM hr_attendance_rule ORDER BY id`)
-		list := []gin.H{}
-		if rows != nil {
-			defer rows.Close()
-			for rows.Next() {
-				var id, sid int64
-				var name, rj, status string
-				var late, early int
-				_ = rows.Scan(&id, &name, &sid, &late, &early, &rj, &status)
-				list = append(list, gin.H{"id": id, "name": name, "shift_id": sid, "late_minutes": late, "early_minutes": early, "rule_json": rj, "status": status})
-			}
-		}
-		api.OK(c, gin.H{"list": list, "total": len(list)})
-		return true
-	case "create":
-		body := bindBody(c)
-		name := strOr(body["name"])
-		if name == "" {
-			api.FailJSON(c, "NAME_REQUIRED")
-			return true
-		}
-		sid, _ := asInt64(body["shift_id"])
-		late, _ := asInt64(body["late_minutes"])
-		early, _ := asInt64(body["early_minutes"])
-		res, err := s.DB.Exec(`INSERT INTO hr_attendance_rule(name, shift_id, late_minutes, early_minutes, rule_json, status) VALUES(?,?,?,?,?,'active')`,
-			name, nullIf0(sid), late, early, strOrDef(body["rule_json"], "{}"))
-		if err != nil {
-			api.FailJSON(c, "DB_ERROR:"+err.Error())
-			return true
-		}
-		id, _ := res.LastInsertId()
-		api.OK(c, gin.H{"id": id, "name": name, "shift_id": sid, "late_minutes": late, "early_minutes": early, "status": "active"})
+		api.OK(c, gin.H{"list": []gin.H{}, "total": 0, "deprecated": true, "hint": "请在班次管理配置迟到/早退阈值与默认班次"})
 		return true
 	case "get":
-		id := paramID(c)
-		var name, rj, status string
-		var sid int64
-		var late, early int
-		err := s.DB.QueryRow(`SELECT name, COALESCE(shift_id,0), late_minutes, early_minutes, COALESCE(rule_json,''), status FROM hr_attendance_rule WHERE id=?`, id).
-			Scan(&name, &sid, &late, &early, &rj, &status)
-		if err != nil {
-			api.FailJSON(c, "NOT_FOUND")
-			return true
-		}
-		api.OK(c, gin.H{"id": id, "name": name, "shift_id": sid, "late_minutes": late, "early_minutes": early, "rule_json": rj, "status": status})
+		api.FailJSON(c, "ATTENDANCE_RULE_DEPRECATED:请在班次管理配置")
 		return true
-	case "update":
-		id := paramID(c)
-		body := bindBody(c)
-		_, _ = s.DB.Exec(`UPDATE hr_attendance_rule SET name=COALESCE(NULLIF(?,''),name), shift_id=COALESCE(?,shift_id),
-			late_minutes=COALESCE(?,late_minutes), early_minutes=COALESCE(?,early_minutes), status=COALESCE(NULLIF(?,''),status) WHERE id=?`,
-			strOr(body["name"]), nullIf0(hrInt(body["shift_id"])), hrInt(body["late_minutes"]), hrInt(body["early_minutes"]), strOr(body["status"]), id)
-		api.OK(c, gin.H{"id": id})
-		return true
-	case "delete":
-		id := paramID(c)
-		_, _ = s.DB.Exec(`UPDATE hr_attendance_rule SET status='inactive' WHERE id=?`, id)
-		api.OK(c, gin.H{"id": id})
+	case "create", "update", "delete":
+		api.FailJSON(c, "ATTENDANCE_RULE_DEPRECATED:请在班次管理配置迟到/早退阈值与默认班次")
 		return true
 	}
 	return true
+}
+
+type shiftAttMeta struct {
+	AmStart     string
+	PmEnd       string
+	LateMinutes int
+	EarlyMinutes int
+}
+
+func (s *Services) loadShiftAttMeta(shiftID int64) shiftAttMeta {
+	ensureShiftSlotColumns(s.DB)
+	if shiftID <= 0 {
+		shiftID = s.defaultAttendanceShiftID()
+	}
+	meta := shiftAttMeta{AmStart: "08:00", PmEnd: "18:00", LateMinutes: 10, EarlyMinutes: 10}
+	if shiftID <= 0 {
+		return meta
+	}
+	var am, pm, st, et string
+	var late, early int
+	err := s.DB.QueryRow(`SELECT COALESCE(NULLIF(am_start,''), start_time, '08:00'),
+		COALESCE(NULLIF(pm_end,''), NULLIF(end_time,''), NULLIF(am_end,''), '18:00'),
+		COALESCE(start_time,''), COALESCE(end_time,''),
+		COALESCE(late_minutes,10), COALESCE(early_minutes,10)
+		FROM hr_shift WHERE id=?`, shiftID).Scan(&am, &pm, &st, &et, &late, &early)
+	if err != nil {
+		return meta
+	}
+	meta.AmStart = normalizeHHMM(am, "08:00")
+	meta.PmEnd = normalizeHHMM(pm, "18:00")
+	meta.LateMinutes = late
+	meta.EarlyMinutes = early
+	return meta
+}
+
+func enrichAttendanceException(row gin.H, cin, cout, bizDate string, meta shiftAttMeta) {
+	missingIn := strings.TrimSpace(cin) == ""
+	missingOut := strings.TrimSpace(cout) == ""
+	isLate, isEarly := false, false
+	if !missingIn {
+		cutoff := addMinutesHHMM(meta.AmStart, meta.LateMinutes)
+		isLate = cin > (bizDate + " " + cutoff + ":00")
+	}
+	if !missingOut {
+		earlyCutoff := addMinutesHHMM(meta.PmEnd, -meta.EarlyMinutes)
+		isEarly = cout < (bizDate + " " + earlyCutoff + ":00")
+	}
+	labels := []string{}
+	if missingIn {
+		labels = append(labels, "缺上班")
+	}
+	if missingOut {
+		labels = append(labels, "缺下班")
+	}
+	if isLate {
+		labels = append(labels, "迟到")
+	}
+	if isEarly {
+		labels = append(labels, "早退")
+	}
+	row["is_late"] = isLate
+	row["is_early"] = isEarly
+	row["missing_in"] = missingIn
+	row["missing_out"] = missingOut
+	row["exception_label"] = strings.Join(labels, "、")
+}
+
+func leaveCalendarDays(startAt, endAt string) float64 {
+	startDay := strings.TrimSpace(startAt)
+	endDay := strings.TrimSpace(endAt)
+	if len(startDay) >= 10 {
+		startDay = startDay[:10]
+	}
+	if len(endDay) >= 10 {
+		endDay = endDay[:10]
+	}
+	if startDay == "" || endDay == "" {
+		return 0
+	}
+	s, err1 := time.ParseInLocation("2006-01-02", startDay, time.Local)
+	e, err2 := time.ParseInLocation("2006-01-02", endDay, time.Local)
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+	if e.Before(s) {
+		return 0
+	}
+	return float64(int(e.Sub(s).Hours()/24) + 1)
+}
+
+func leaveDaysInMonth(startAt, endAt string, year, month int64) float64 {
+	startDay := strings.TrimSpace(startAt)
+	endDay := strings.TrimSpace(endAt)
+	if len(startDay) >= 10 {
+		startDay = startDay[:10]
+	}
+	if len(endDay) >= 10 {
+		endDay = endDay[:10]
+	}
+	s, err1 := time.ParseInLocation("2006-01-02", startDay, time.Local)
+	e, err2 := time.ParseInLocation("2006-01-02", endDay, time.Local)
+	if err1 != nil || err2 != nil || e.Before(s) {
+		return 0
+	}
+	monthStart := time.Date(int(year), time.Month(month), 1, 0, 0, 0, 0, time.Local)
+	monthEnd := monthStart.AddDate(0, 1, -1)
+	if s.Before(monthStart) {
+		s = monthStart
+	}
+	if e.After(monthEnd) {
+		e = monthEnd
+	}
+	if e.Before(s) {
+		return 0
+	}
+	return float64(int(e.Sub(s).Hours()/24) + 1)
 }
 
 func (s *Services) handleAttendanceRecords(c *gin.Context, method, action, path string) bool {
@@ -367,14 +725,26 @@ func (s *Services) handleAttendanceRecords(c *gin.Context, method, action, path 
 		}
 		defer rows.Close()
 		list := []gin.H{}
+		metaCache := map[int64]shiftAttMeta{}
 		for rows.Next() {
 			var id, eid, sid int64
 			var empNo, name, date, cin, cout, src string
 			_ = rows.Scan(&id, &eid, &empNo, &name, &date, &cin, &cout, &sid, &src)
-			list = append(list, gin.H{
+			key := sid
+			if key <= 0 {
+				key = 0
+			}
+			meta, ok := metaCache[key]
+			if !ok {
+				meta = s.loadShiftAttMeta(sid)
+				metaCache[key] = meta
+			}
+			row := gin.H{
 				"id": id, "employee_id": eid, "emp_no": empNo, "name": name, "biz_date": date,
 				"check_in_at": cin, "check_out_at": cout, "shift_id": sid, "source": src,
-			})
+			}
+			enrichAttendanceException(row, cin, cout, date, meta)
+			list = append(list, row)
 		}
 		api.OK(c, gin.H{"list": list, "total": len(list)})
 		return true
@@ -420,6 +790,7 @@ func nullStr(s string) interface{} {
 }
 
 func (s *Services) punchAttendance(c *gin.Context, source string) bool {
+	ensureAttendanceGeofenceSchema(s.DB)
 	body := bindBody(c)
 	eid, _ := asInt64(body["employee_id"])
 	if eid == 0 {
@@ -434,27 +805,103 @@ func (s *Services) punchAttendance(c *gin.Context, source string) bool {
 	date := strOrDef(body["biz_date"], time.Now().Format("2006-01-02"))
 	now := time.Now().Format("2006-01-02 15:04:05")
 	punchType := strOrDef(body["punch_type"], "in") // in/out
+
+	lat, hasLat := bodyFloat(body, "lat")
+	lng, hasLng := bodyFloat(body, "lng")
+	acc, _ := bodyFloat(body, "accuracy_m")
+	var fenceID interface{}
+	var fenceName string
+
+	shiftID, _ := asInt64(body["shift_id"])
+	if shiftID <= 0 {
+		shiftID = s.defaultAttendanceShiftID()
+	}
+	requireFence := source == "punch" && s.shiftRequireGeofence(shiftID)
+	if requireFence {
+		fences, err := s.loadEnabledGeofencesForShift(shiftID)
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if len(fences) == 0 {
+			// 班次未关联围栏时，再看全局启用围栏
+			fences, err = s.loadEnabledGeofences()
+			if err != nil {
+				api.FailJSON(c, "DB_ERROR:"+err.Error())
+				return true
+			}
+		}
+		if len(fences) == 0 {
+			api.FailJSON(c, "GEOFENCE_NOT_CONFIGURED")
+			return true
+		}
+		if !hasLat || !hasLng {
+			api.FailJSON(c, "LOCATION_REQUIRED")
+			return true
+		}
+		hit, ok := s.matchGeofenceInShift(lng, lat, shiftID)
+		if !ok {
+			api.FailJSON(c, "OUT_OF_GEOFENCE")
+			return true
+		}
+		fenceID = hit.ID
+		fenceName = hit.Name
+	} else if hasLat && hasLng {
+		if hit, ok := s.matchGeofenceInShift(lng, lat, shiftID); ok {
+			fenceID = hit.ID
+			fenceName = hit.Name
+		}
+	}
+
+	var latPtr, lngPtr, accPtr interface{}
+	if hasLat && hasLng {
+		latPtr, lngPtr = lat, lng
+		if acc > 0 {
+			accPtr = acc
+		}
+	}
+
 	var exists int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_attendance_record WHERE employee_id=? AND biz_date=?`, eid, date).Scan(&exists)
 	if exists == 0 {
 		cin, cout := "", ""
+		var inLat, inLng, outLat, outLng interface{}
 		if punchType == "out" {
 			cout = now
+			outLat, outLng = latPtr, lngPtr
 		} else {
 			cin = now
+			inLat, inLng = latPtr, lngPtr
 		}
-		_, err := s.DB.Exec(`INSERT INTO hr_attendance_record(employee_id, biz_date, check_in_at, check_out_at, source) VALUES(?,?,?,?,?)`,
-			eid, date, nullStr(cin), nullStr(cout), source)
+		_, err := s.DB.Exec(`INSERT INTO hr_attendance_record(
+			employee_id, biz_date, check_in_at, check_out_at, shift_id, source,
+			check_in_lat, check_in_lng, check_out_lat, check_out_lng, punch_accuracy_m, geofence_id)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			eid, date, nullStr(cin), nullStr(cout), nullIf0(shiftID), source,
+			inLat, inLng, outLat, outLng, accPtr, fenceID)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
 	} else if punchType == "out" {
-		_, _ = s.DB.Exec(`UPDATE hr_attendance_record SET check_out_at=?, source=? WHERE employee_id=? AND biz_date=?`, now, source, eid, date)
+		_, _ = s.DB.Exec(`UPDATE hr_attendance_record SET check_out_at=?, source=?,
+			shift_id=COALESCE(NULLIF(?,0),shift_id),
+			check_out_lat=COALESCE(?,check_out_lat), check_out_lng=COALESCE(?,check_out_lng),
+			punch_accuracy_m=COALESCE(?,punch_accuracy_m), geofence_id=COALESCE(?,geofence_id)
+			WHERE employee_id=? AND biz_date=?`,
+			now, source, shiftID, latPtr, lngPtr, accPtr, fenceID, eid, date)
 	} else {
-		_, _ = s.DB.Exec(`UPDATE hr_attendance_record SET check_in_at=COALESCE(check_in_at,?), source=? WHERE employee_id=? AND biz_date=?`, now, source, eid, date)
+		_, _ = s.DB.Exec(`UPDATE hr_attendance_record SET check_in_at=COALESCE(check_in_at,?), source=?,
+			shift_id=COALESCE(NULLIF(?,0),shift_id),
+			check_in_lat=COALESCE(check_in_lat,?), check_in_lng=COALESCE(check_in_lng,?),
+			punch_accuracy_m=COALESCE(?,punch_accuracy_m), geofence_id=COALESCE(?,geofence_id)
+			WHERE employee_id=? AND biz_date=?`,
+			now, source, shiftID, latPtr, lngPtr, accPtr, fenceID, eid, date)
 	}
-	api.OK(c, gin.H{"employee_id": eid, "biz_date": date, "punch_type": punchType, "at": now, "source": source})
+	api.OK(c, gin.H{
+		"employee_id": eid, "biz_date": date, "punch_type": punchType, "at": now, "source": source,
+		"shift_id": nullIf0(shiftID), "lat": latPtr, "lng": lngPtr, "geofence_id": fenceID, "geofence_name": fenceName,
+	})
 	return true
 }
 
@@ -474,6 +921,7 @@ func (s *Services) handleLeaveRequests(c *gin.Context, method, action string) bo
 				list = append(list, gin.H{
 					"id": id, "doc_no": no, "employee_id": eid, "emp_no": empNo, "name": name,
 					"leave_type": typ, "start_at": start, "end_at": end, "status": st, "remark": remark, "created_at": created,
+					"days": leaveCalendarDays(start, end),
 				})
 			}
 		}
@@ -492,6 +940,10 @@ func (s *Services) handleLeaveRequests(c *gin.Context, method, action string) bo
 			api.FailJSON(c, "TIME_REQUIRED")
 			return true
 		}
+		if leaveCalendarDays(start, end) <= 0 {
+			api.FailJSON(c, "INVALID_LEAVE_RANGE")
+			return true
+		}
 		docNo := strOr(body["doc_no"])
 		if docNo == "" {
 			docNo = fmt.Sprintf("LV%s%d", time.Now().Format("20060102"), time.Now().Unix()%100000)
@@ -503,7 +955,7 @@ func (s *Services) handleLeaveRequests(c *gin.Context, method, action string) bo
 			return true
 		}
 		id, _ := res.LastInsertId()
-		api.OK(c, gin.H{"id": id, "doc_no": docNo, "employee_id": eid, "leave_type": typ, "status": "pending"})
+		api.OK(c, gin.H{"id": id, "doc_no": docNo, "employee_id": eid, "leave_type": typ, "status": "pending", "days": leaveCalendarDays(start, end)})
 		return true
 	case "get":
 		id := paramID(c)
@@ -515,7 +967,7 @@ func (s *Services) handleLeaveRequests(c *gin.Context, method, action string) bo
 			api.FailJSON(c, "NOT_FOUND")
 			return true
 		}
-		api.OK(c, gin.H{"id": id, "doc_no": no, "employee_id": eid, "leave_type": typ, "start_at": start, "end_at": end, "status": st, "remark": remark, "created_at": created})
+		api.OK(c, gin.H{"id": id, "doc_no": no, "employee_id": eid, "leave_type": typ, "start_at": start, "end_at": end, "status": st, "remark": remark, "created_at": created, "days": leaveCalendarDays(start, end)})
 		return true
 	case "update":
 		id := paramID(c)
@@ -656,33 +1108,44 @@ func (s *Services) handleOvertimePatches(c *gin.Context, method, action, path st
 
 func (s *Services) overtimeStats(c *gin.Context) bool {
 	from, to := c.Query("from"), c.Query("to")
-	q := `SELECT biz_type, COUNT(1), COALESCE(SUM(minutes),0) FROM hr_overtime_patch WHERE status IN ('approved','pending')`
+	base := ` FROM hr_overtime_patch WHERE 1=1`
 	args := []interface{}{}
 	if from != "" {
-		q += ` AND biz_date>=?`
+		base += ` AND biz_date>=?`
 		args = append(args, from)
 	}
 	if to != "" {
-		q += ` AND biz_date<=?`
+		base += ` AND biz_date<=?`
 		args = append(args, to)
 	}
-	q += ` GROUP BY biz_type`
+	sumByStatus := func(status string) (cnt, mins int64) {
+		q := `SELECT COUNT(1), COALESCE(SUM(minutes),0)` + base + ` AND status=?`
+		a := append([]interface{}{}, args...)
+		a = append(a, status)
+		_ = s.DB.QueryRow(q, a...).Scan(&cnt, &mins)
+		return
+	}
+	apCnt, apMin := sumByStatus("approved")
+	peCnt, peMin := sumByStatus("pending")
+	q := `SELECT biz_type, status, COUNT(1), COALESCE(SUM(minutes),0)` + base + ` AND status IN ('approved','pending') GROUP BY biz_type, status`
 	rows, err := s.DB.Query(q, args...)
-	if err != nil {
-		api.FailJSON(c, "DB_ERROR:"+err.Error())
-		return true
-	}
-	defer rows.Close()
 	list := []gin.H{}
-	var totalMin int64
-	for rows.Next() {
-		var typ string
-		var cnt, mins int64
-		_ = rows.Scan(&typ, &cnt, &mins)
-		totalMin += mins
-		list = append(list, gin.H{"biz_type": typ, "count": cnt, "minutes": mins, "hours": float64(mins) / 60.0})
+	if err == nil && rows != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var typ, st string
+			var cnt, mins int64
+			_ = rows.Scan(&typ, &st, &cnt, &mins)
+			list = append(list, gin.H{"biz_type": typ, "status": st, "count": cnt, "minutes": mins, "hours": float64(mins) / 60.0})
+		}
 	}
-	api.OK(c, gin.H{"list": list, "total_minutes": totalMin, "total_hours": float64(totalMin) / 60.0})
+	api.OK(c, gin.H{
+		"list": list,
+		"approved_count": apCnt, "approved_minutes": apMin, "approved_hours": float64(apMin) / 60.0,
+		"pending_count": peCnt, "pending_minutes": peMin, "pending_hours": float64(peMin) / 60.0,
+		// 兼容旧字段：仅已批准合计（计入月统）
+		"total_minutes": apMin, "total_hours": float64(apMin) / 60.0,
+	})
 	return true
 }
 
@@ -692,7 +1155,9 @@ func (s *Services) handleMonthStats(c *gin.Context, method, action, path string)
 	}
 	year := c.Query("year")
 	month := c.Query("month")
-	q := `SELECT s.id, s.employee_id, COALESCE(e.emp_no,''), COALESCE(e.name,''), s.year, s.month, s.work_days, s.late_times, s.ot_hours, s.leave_days
+	ensureShiftSlotColumns(s.DB)
+	q := `SELECT s.id, s.employee_id, COALESCE(e.emp_no,''), COALESCE(e.name,''), s.year, s.month, s.work_days, s.late_times,
+		COALESCE(s.early_times,0), s.ot_hours, s.leave_days
 		FROM hr_attendance_month_stat s LEFT JOIN hr_employee e ON e.id=s.employee_id WHERE 1=1`
 	args := []interface{}{}
 	if year != "" {
@@ -711,18 +1176,39 @@ func (s *Services) handleMonthStats(c *gin.Context, method, action, path string)
 	}
 	defer rows.Close()
 	list := []gin.H{}
+	var sumWork, sumOt, sumLeave float64
+	var sumLate, sumEarly, sumMissing int
 	for rows.Next() {
 		var id, eid int64
-		var y, m, late int
+		var y, m, late, early int
 		var work, ot, leave float64
 		var empNo, name string
-		_ = rows.Scan(&id, &eid, &empNo, &name, &y, &m, &work, &late, &ot, &leave)
+		_ = rows.Scan(&id, &eid, &empNo, &name, &y, &m, &work, &late, &early, &ot, &leave)
 		list = append(list, gin.H{
 			"id": id, "employee_id": eid, "emp_no": empNo, "name": name,
-			"year": y, "month": m, "work_days": work, "late_times": late, "ot_hours": ot, "leave_days": leave,
+			"year": y, "month": m, "work_days": work, "late_times": late, "early_times": early, "ot_hours": ot, "leave_days": leave,
 		})
+		sumWork += work
+		sumLate += late
+		sumEarly += early
+		sumOt += ot
+		sumLeave += leave
 	}
-	api.OK(c, gin.H{"list": list, "total": len(list)})
+	// missing punch days for filtered month (best-effort when year+month given)
+	if year != "" && month != "" {
+		y64, _ := asInt64(year)
+		m64, _ := asInt64(month)
+		prefix := fmt.Sprintf("%04d-%02d", y64, m64)
+		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_attendance_record WHERE biz_date LIKE ? AND (
+			COALESCE(check_in_at,'')='' OR COALESCE(check_out_at,'')='')`, prefix+"%").Scan(&sumMissing)
+	}
+	api.OK(c, gin.H{
+		"list": list, "total": len(list),
+		"summary": gin.H{
+			"work_days": sumWork, "late_times": sumLate, "early_times": sumEarly,
+			"ot_hours": sumOt, "leave_days": sumLeave, "missing_punch_days": sumMissing,
+		},
+	})
 	return true
 }
 
@@ -736,17 +1222,9 @@ func (s *Services) recalcMonthStats(c *gin.Context) bool {
 	}
 	prefix := fmt.Sprintf("%04d-%02d", year, month)
 
-	// load default rule + shift for late threshold
-	var lateMin int = 10
-	var shiftStart = "08:00"
-	_ = s.DB.QueryRow(`SELECT COALESCE(r.late_minutes,10), COALESCE(sh.start_time,'08:00')
-		FROM hr_attendance_rule r LEFT JOIN hr_shift sh ON sh.id=r.shift_id
-		WHERE r.status='active' ORDER BY r.id LIMIT 1`).Scan(&lateMin, &shiftStart)
-	if len(shiftStart) >= 5 {
-		shiftStart = shiftStart[:5]
-	}
-	// late cutoff = shift start + late_minutes
-	cutoffHM := addMinutesHHMM(shiftStart, lateMin)
+	ensureShiftSlotColumns(s.DB)
+	defMeta := s.loadShiftAttMeta(0)
+	metaCache := map[int64]shiftAttMeta{0: defMeta}
 
 	empRows, err := s.DB.Query(`SELECT id FROM hr_employee WHERE COALESCE(is_deleted,0)=0 AND status IN ('active','pending')`)
 	if err != nil {
@@ -761,36 +1239,88 @@ func (s *Services) recalcMonthStats(c *gin.Context) bool {
 	}
 	empRows.Close()
 	updated := 0
+	var sumWork, sumOt, sumLeave float64
+	var sumLate, sumEarly, sumMissing int
 	for _, eid := range eids {
-		var workDays, lateTimes int
+		recRows, rerr := s.DB.Query(`SELECT biz_date, COALESCE(check_in_at,''), COALESCE(check_out_at,''), COALESCE(shift_id,0)
+			FROM hr_attendance_record WHERE employee_id=? AND biz_date LIKE ?`, eid, prefix+"%")
+		workDays, lateTimes, earlyTimes, missing := 0, 0, 0, 0
+		if rerr == nil && recRows != nil {
+			for recRows.Next() {
+				var date, cin, cout string
+				var sid int64
+				_ = recRows.Scan(&date, &cin, &cout, &sid)
+				key := sid
+				if key <= 0 {
+					key = 0
+				}
+				meta, ok := metaCache[key]
+				if !ok {
+					meta = s.loadShiftAttMeta(sid)
+					metaCache[key] = meta
+				}
+				if strings.TrimSpace(cin) != "" {
+					workDays++
+					cutoff := addMinutesHHMM(meta.AmStart, meta.LateMinutes)
+					if cin > (date + " " + cutoff + ":00") {
+						lateTimes++
+					}
+				}
+				if strings.TrimSpace(cout) != "" {
+					earlyCutoff := addMinutesHHMM(meta.PmEnd, -meta.EarlyMinutes)
+					if cout < (date + " " + earlyCutoff + ":00") {
+						earlyTimes++
+					}
+				}
+				if strings.TrimSpace(cin) == "" || strings.TrimSpace(cout) == "" {
+					missing++
+				}
+			}
+			recRows.Close()
+		}
 		var otHours, leaveDays float64
-		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_attendance_record WHERE employee_id=? AND biz_date LIKE ? AND check_in_at IS NOT NULL AND check_in_at!=''`,
-			eid, prefix+"%").Scan(&workDays)
-		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_attendance_record WHERE employee_id=? AND biz_date LIKE ? AND check_in_at > (biz_date || ' ' || ? || ':00')`,
-			eid, prefix+"%", cutoffHM).Scan(&lateTimes)
 		var otMin int64
 		_ = s.DB.QueryRow(`SELECT COALESCE(SUM(minutes),0) FROM hr_overtime_patch WHERE employee_id=? AND biz_type='overtime' AND biz_date LIKE ? AND status='approved'`,
 			eid, prefix+"%").Scan(&otMin)
 		otHours = float64(otMin) / 60.0
-		_ = s.DB.QueryRow(`SELECT COUNT(1)*1.0 FROM hr_leave_request WHERE employee_id=? AND status='approved' AND start_at LIKE ?`,
-			eid, prefix+"%").Scan(&leaveDays)
+		lrows, _ := s.DB.Query(`SELECT start_at, end_at FROM hr_leave_request WHERE employee_id=? AND status='approved'`, eid)
+		if lrows != nil {
+			for lrows.Next() {
+				var start, end string
+				_ = lrows.Scan(&start, &end)
+				leaveDays += leaveDaysInMonth(start, end, year, month)
+			}
+			lrows.Close()
+		}
 		var n int
 		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM hr_attendance_month_stat WHERE employee_id=? AND year=? AND month=?`, eid, year, month).Scan(&n)
 		var execErr error
 		if n == 0 {
-			_, execErr = s.DB.Exec(`INSERT INTO hr_attendance_month_stat(employee_id, year, month, work_days, late_times, ot_hours, leave_days) VALUES(?,?,?,?,?,?,?)`,
-				eid, year, month, workDays, lateTimes, otHours, leaveDays)
+			_, execErr = s.DB.Exec(`INSERT INTO hr_attendance_month_stat(employee_id, year, month, work_days, late_times, early_times, ot_hours, leave_days) VALUES(?,?,?,?,?,?,?,?)`,
+				eid, year, month, workDays, lateTimes, earlyTimes, otHours, leaveDays)
 		} else {
-			_, execErr = s.DB.Exec(`UPDATE hr_attendance_month_stat SET work_days=?, late_times=?, ot_hours=?, leave_days=? WHERE employee_id=? AND year=? AND month=?`,
-				workDays, lateTimes, otHours, leaveDays, eid, year, month)
+			_, execErr = s.DB.Exec(`UPDATE hr_attendance_month_stat SET work_days=?, late_times=?, early_times=?, ot_hours=?, leave_days=? WHERE employee_id=? AND year=? AND month=?`,
+				workDays, lateTimes, earlyTimes, otHours, leaveDays, eid, year, month)
 		}
 		if execErr != nil {
 			api.FailJSON(c, "DB_ERROR:"+execErr.Error())
 			return true
 		}
 		updated++
+		sumWork += float64(workDays)
+		sumLate += lateTimes
+		sumEarly += earlyTimes
+		sumOt += otHours
+		sumLeave += leaveDays
+		sumMissing += missing
 	}
-	api.OK(c, gin.H{"year": year, "month": month, "updated": updated, "late_cutoff": cutoffHM, "late_minutes": lateMin})
+	api.OK(c, gin.H{
+		"year": year, "month": month, "updated": updated,
+		"summary": gin.H{
+			"work_days": sumWork, "late_times": sumLate, "early_times": sumEarly,
+			"ot_hours": sumOt, "leave_days": sumLeave, "missing_punch_days": sumMissing,
+		},
+	})
 	return true
 }
 
@@ -803,10 +1333,10 @@ func addMinutesHHMM(hhmm string, add int) string {
 	fmt.Sscanf(parts[0], "%d", &h)
 	fmt.Sscanf(parts[1], "%d", &m)
 	total := h*60 + m + add
-	if total < 0 {
-		total = 0
+	for total < 0 {
+		total += 24 * 60
 	}
-	return fmt.Sprintf("%02d:%02d", total/60%24, total%60)
+	return fmt.Sprintf("%02d:%02d", (total/60)%24, total%60)
 }
 
 func (s *Services) handlePerfSchemes(c *gin.Context, method, action string) bool {

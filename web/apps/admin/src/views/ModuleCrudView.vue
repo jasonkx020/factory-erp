@@ -16,7 +16,6 @@ import {
 import IamView from './iam/IamView.vue'
 import SupplierView from './purchase/SupplierView.vue'
 import FarmerInboundView from './purchase/FarmerInboundView.vue'
-import OnboardView from './hr/OnboardView.vue'
 import HrOpsView from './hr/HrOpsView.vue'
 import EmployeeView from './hr/EmployeeView.vue'
 import DeptView from './hr/DeptView.vue'
@@ -240,8 +239,7 @@ watch(() => route.fullPath, load)
     v-else-if="perm.isFarmerInboundModule(moduleName)"
     :section="moduleName === '农户档案' ? 'farmers' : moduleName === '农户结算' ? 'settlements' : 'weigh'"
   />
-  <OnboardView v-else-if="perm.isOnboardModule(moduleName)" />
-  <EmployeeView v-else-if="perm.isEmployeeModule(moduleName)" />
+  <EmployeeView v-else-if="perm.isOnboardModule(moduleName) || perm.isEmployeeModule(moduleName)" />
   <DeptView v-else-if="perm.isDeptModule(moduleName)" />
   <HrOpsView v-else-if="perm.isHrOpsModule(moduleName)" :module="moduleName" />
   <SystemAdminView

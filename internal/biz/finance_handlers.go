@@ -33,7 +33,9 @@ func EnsureFinanceSchema(db *sql.DB) {
   id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id INTEGER NOT NULL, category TEXT, amount REAL NOT NULL, remark TEXT)`,
 		`CREATE TABLE IF NOT EXISTS fin_voucher (
   id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, period TEXT, biz_date TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'draft', summary TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
+  status TEXT NOT NULL DEFAULT 'draft', summary TEXT,
+  source_doc_type TEXT, source_doc_id INTEGER, auto_generated INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_voucher_line (
   id INTEGER PRIMARY KEY AUTOINCREMENT, voucher_id INTEGER NOT NULL, subject_id INTEGER NOT NULL,
   debit REAL NOT NULL DEFAULT 0, credit REAL NOT NULL DEFAULT 0, remark TEXT)`,
@@ -108,6 +110,10 @@ func EnsureFinanceSchema(db *sql.DB) {
 	for _, stmt := range stmts {
 		_, _ = db.Exec(stmt)
 	}
+	_, _ = db.Exec(`ALTER TABLE fin_voucher ADD COLUMN IF NOT EXISTS source_doc_type TEXT`)
+	_, _ = db.Exec(`ALTER TABLE fin_voucher ADD COLUMN IF NOT EXISTS source_doc_id INTEGER`)
+	_, _ = db.Exec(`ALTER TABLE fin_voucher ADD COLUMN IF NOT EXISTS auto_generated INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_fin_voucher_source ON fin_voucher(source_doc_type, source_doc_id)`)
 	var n int
 	_ = db.QueryRow(`SELECT COUNT(1) FROM fin_account_subject`).Scan(&n)
 	if n == 0 {
@@ -350,15 +356,18 @@ func (s *Services) handleFinFundTransfers(c *gin.Context, method, action string)
 		if _, err := s.postCash(postCashReq{
 			AccountID: fromID, Direction: "out", Amount: amt,
 			SourceType: "fund_transfer_out", SourceID: id, Remark: "资金调出", Category: "资金调拨",
+			SkipVoucher: true,
 		}); err != nil {
 			return failToJSON(c, err)
 		}
 		if _, err := s.postCash(postCashReq{
 			AccountID: toID, Direction: "in", Amount: amt,
 			SourceType: "fund_transfer_in", SourceID: id, Remark: "资金调入", Category: "资金调拨",
+			SkipVoucher: true,
 		}); err != nil {
 			return failToJSON(c, err)
 		}
+		_ = s.postFundTransferVoucher(id, fromID, toID, amt, time.Now().Format("2006-01-02"))
 		_, _ = s.DB.Exec(`UPDATE fin_fund_transfer SET status='posted' WHERE id=?`, id)
 		return s.getSimpleRow(c, `SELECT * FROM fin_fund_transfer WHERE id=?`, id)
 	}
@@ -1682,11 +1691,41 @@ func (s *Services) handleFinStatements(c *gin.Context, method, openapiPath, acti
 	return s.listDocTable(c, `SELECT * FROM fin_statement_cache`)
 }
 
+func (s *Services) finPeriodPreview(year, month int64) gin.H {
+	if year <= 0 || month <= 0 {
+		now := time.Now()
+		year, month = int64(now.Year()), int64(now.Month())
+	}
+	prefix := fmt.Sprintf("%04d-%02d", year, month)
+	var autoVoucher, ledgerN, unpaidMTP int
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM fin_voucher WHERE period=? AND COALESCE(auto_generated,0)=1`, prefix).Scan(&autoVoucher)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM fin_ledger_entry WHERE biz_date LIKE ?`, prefix+"%").Scan(&ledgerN)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_material_to_payable WHERE status IN ('posted','submitted')`).Scan(&unpaidMTP)
+	return gin.H{
+		"year": year, "month": month, "period": prefix,
+		"auto_voucher_count": autoVoucher, "ledger_count": ledgerN, "unpaid_material_payable": unpaidMTP,
+	}
+}
+
 func (s *Services) handleFinMonthCloses(c *gin.Context, method, action string) bool {
 	_ = method
 	switch action {
 	case "list":
-		return s.listDocTable(c, `SELECT * FROM fin_month_close`)
+		rows, err := s.DB.Query(`SELECT id, year, month, status, COALESCE(closed_at,''), COALESCE(closed_by,0) FROM fin_month_close ORDER BY year DESC, month DESC`)
+		list := []gin.H{}
+		if err == nil && rows != nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, y, m, closedBy int64
+				var st, closedAt string
+				_ = rows.Scan(&id, &y, &m, &st, &closedAt, &closedBy)
+				list = append(list, gin.H{"id": id, "year": y, "month": m, "status": st, "closed_at": closedAt, "closed_by": closedBy})
+			}
+		}
+		y, _ := asInt64(c.Query("year"))
+		m, _ := asInt64(c.Query("month"))
+		api.OK(c, gin.H{"list": list, "total": len(list), "preview": s.finPeriodPreview(y, m)})
+		return true
 	case "create":
 		body := bindBody(c)
 		year, _ := asInt64(body["year"])
@@ -1698,6 +1737,7 @@ func (s *Services) handleFinMonthCloses(c *gin.Context, method, action string) b
 			month = int64(time.Now().Month())
 		}
 		now := time.Now().Format("2006-01-02 15:04:05")
+		preview := s.finPeriodPreview(year, month)
 		res, err := s.DB.Exec(`INSERT INTO fin_month_close(year, month, status, closed_at) VALUES(?,?, 'closed', ?)
 			ON CONFLICT(year, month) DO UPDATE SET status='closed', closed_at=excluded.closed_at`, year, month, now)
 		if err != nil {
@@ -1706,7 +1746,7 @@ func (s *Services) handleFinMonthCloses(c *gin.Context, method, action string) b
 			_ = s.DB.QueryRow(`SELECT id FROM fin_month_close WHERE year=? AND month=?`, year, month).Scan(&id)
 			if id > 0 {
 				_, _ = s.DB.Exec(`UPDATE fin_month_close SET status='closed', closed_at=? WHERE id=?`, now, id)
-				api.OK(c, gin.H{"id": id, "year": year, "month": month, "status": "closed"})
+				api.OK(c, gin.H{"id": id, "year": year, "month": month, "status": "closed", "preview": preview})
 				return true
 			}
 			res, err = s.DB.Exec(`INSERT INTO fin_month_close(year, month, status, closed_at) VALUES(?,?, 'closed', ?)`, year, month, now)
@@ -1716,7 +1756,7 @@ func (s *Services) handleFinMonthCloses(c *gin.Context, method, action string) b
 			}
 		}
 		id, _ := res.LastInsertId()
-		api.OK(c, gin.H{"id": id, "year": year, "month": month, "status": "closed"})
+		api.OK(c, gin.H{"id": id, "year": year, "month": month, "status": "closed", "preview": preview})
 		return true
 	case "action:reopen":
 		id := paramID(c)

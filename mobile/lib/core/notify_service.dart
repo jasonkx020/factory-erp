@@ -9,6 +9,7 @@ import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 
 import 'api_client.dart';
+import 'debug_conn.dart';
 
 /// Global navigator for local-notification deep links (cold / background tap).
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -184,8 +185,10 @@ class NotifyService extends ChangeNotifier {
       return;
     }
     mqttInfo = Map<String, dynamic>.from(mqtt);
+    debugDumpMqttConn(mqttInfo!, status: 'from /notify/mqtt-connect');
     if (mqttInfo!['enabled'] != true) {
       mqttStatus = 'closed';
+      debugConnLog('MQTT disabled by server');
       notifyListeners();
       return;
     }
@@ -193,36 +196,45 @@ class NotifyService extends ChangeNotifier {
     final hostPort = _parseBroker(brokerUrl);
     if (hostPort == null) {
       mqttStatus = 'error';
+      debugConnLog('MQTT broker_url parse failed: $brokerUrl');
       notifyListeners();
       return;
     }
     mqttStatus = 'connecting';
     notifyListeners();
     final clientId = mqttInfo!['client_id']?.toString() ?? 'erp-mobile-${DateTime.now().millisecondsSinceEpoch}';
+    debugConnLog('MQTT TCP target   : ${hostPort.$1}:${hostPort.$2} clientId=$clientId');
     final client = MqttServerClient.withPort(hostPort.$1, clientId, hostPort.$2);
-    client.logging(on: false);
+    // debug 打开 mqtt_client 底层日志，正式包保持关闭
+    client.logging(on: kDebugMode);
     client.keepAlivePeriod = (mqttInfo!['keep_alive_seconds'] as num?)?.toInt() ?? 60;
+    client.autoReconnect = true;
+    client.resubscribeOnAutoReconnect = true;
+    client.setProtocolV311();
     client.onDisconnected = () {
       mqttStatus = 'closed';
+      debugConnLog('MQTT disconnected');
       notifyListeners();
     };
     client.onConnected = () {
       mqttStatus = 'connected';
+      debugConnLog('MQTT connected OK → ${hostPort.$1}:${hostPort.$2}');
       notifyListeners();
     };
+    // 不要 withWillQos：NanoMQ 会因 will flag=0 且 qos!=0 直接拒连
+    // 日志：will qos must be set to 0 if will flag is 0 / parse CONNECT failed
     final connMess = MqttConnectMessage()
         .withClientIdentifier(clientId)
         .authenticateAs(
           mqttInfo!['username']?.toString() ?? '',
           mqttInfo!['password']?.toString() ?? '',
         )
-        .startClean()
-        .withWillQos(MqttQos.atLeastOnce);
+        .startClean();
     client.connectionMessage = connMess;
     try {
       await client.connect();
     } catch (e) {
-      if (kDebugMode) debugPrint('mqtt connect failed: $e');
+      debugConnLog('MQTT connect failed: $e');
       mqttStatus = 'error';
       try {
         client.disconnect();
@@ -232,6 +244,7 @@ class NotifyService extends ChangeNotifier {
     }
     if (client.connectionStatus?.state != MqttConnectionState.connected) {
       mqttStatus = 'error';
+      debugConnLog('MQTT not connected, state=${client.connectionStatus?.state}');
       notifyListeners();
       return;
     }
@@ -241,6 +254,7 @@ class NotifyService extends ChangeNotifier {
       final topic = t.toString();
       if (topic.isEmpty) continue;
       client.subscribe(topic, MqttQos.atLeastOnce);
+      debugConnLog('MQTT subscribed   : $topic');
     }
     client.updates?.listen((events) async {
       for (final ev in events) {

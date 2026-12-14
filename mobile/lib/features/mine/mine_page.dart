@@ -8,6 +8,7 @@ import '../../core/employee_modules.dart';
 import '../hr/hr_onboard_page.dart';
 import 'account_center_page.dart';
 import 'badge_show_page.dart';
+import 'punch_page.dart';
 
 /// 个人中心：列表入口（无页内底栏）
 class MinePage extends StatefulWidget {
@@ -209,8 +210,8 @@ class _MinePageState extends State<MinePage> {
             _entry(Icons.badge_outlined, '我的工牌', '出示工牌二维码供过站扫码', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BadgeShowPage()));
             }),
-            _entry(Icons.fingerprint, '打卡', '上下班打卡 / 今日计件核对', () {
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PunchPage()));
+            _entry(Icons.fingerprint, '打卡', '上下班打卡（须在围栏内）/ 今日计件核对', () {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PunchPage()));
             }),
             _entry(Icons.account_balance_wallet, '工资', '产量计件与工资单，只读', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PayPage()));
@@ -305,81 +306,6 @@ class _MinePageState extends State<MinePage> {
       subtitle: Text(subtitle),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
-    );
-  }
-}
-
-class _PunchPage extends StatefulWidget {
-  const _PunchPage();
-  @override
-  State<_PunchPage> createState() => _PunchPageState();
-}
-
-class _PunchPageState extends State<_PunchPage> {
-  String _msg = '';
-  Map<String, dynamic>? _lastPunch;
-  Map<String, dynamic>? _wage;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadWage());
-  }
-
-  Future<void> _loadWage() async {
-    final r = await context.read<AuthState>().api.get('/production/piecework-summaries/mine');
-    if (!mounted) return;
-    setState(() => _wage = r.data is Map ? Map<String, dynamic>.from(r.data as Map) : null);
-  }
-
-  Future<void> _punch(String type) async {
-    final auth = context.read<AuthState>();
-    final body = <String, dynamic>{'punch_type': type};
-    if (auth.employeeId > 0) body['employee_id'] = auth.employeeId;
-    final r = await auth.api.post('/hr/attendance/records/punch', body);
-    setState(() {
-      if (r.ok) {
-        _lastPunch = r.data is Map ? Map<String, dynamic>.from(r.data as Map) : null;
-        _msg = type == 'in' ? '上班打卡成功' : '下班打卡成功';
-      } else {
-        _msg = r.msg;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('打卡')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(child: FilledButton(onPressed: () => _punch('in'), child: const Text('上班打卡'))),
-              const SizedBox(width: 12),
-              Expanded(child: FilledButton.tonal(onPressed: () => _punch('out'), child: const Text('下班打卡'))),
-            ],
-          ),
-          if (_lastPunch != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('上次 ${_lastPunch!['punch_type']} @ ${_lastPunch!['at']}'),
-            ),
-          const Divider(height: 32),
-          const Text('今日计件核对', style: TextStyle(fontWeight: FontWeight.bold)),
-          ListTile(
-            title: const Text('预计工钱'),
-            trailing: Text('¥${_wage?['total_amount'] ?? 0}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          ),
-          ListTile(
-            title: const Text('完工重量'),
-            trailing: Text('${_wage?['total_output_weight'] ?? _wage?['total_qty'] ?? 0} kg'),
-          ),
-          TextButton(onPressed: _loadWage, child: const Text('刷新核对')),
-          if (_msg.isNotEmpty) Text(_msg, style: const TextStyle(color: Colors.teal)),
-        ],
-      ),
     );
   }
 }

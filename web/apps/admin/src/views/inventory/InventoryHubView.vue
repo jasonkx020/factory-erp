@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { inventoryApi, productApi } from '@erp/shared'
+import { inventoryApi, productApi, financeApi } from '@erp/shared'
 import {
   WarehouseSelect,
   SupplierSelect,
@@ -245,10 +245,14 @@ const payableForm = reactive({
   amount: 100,
   consume_txn_id: 0 as number,
 })
+const fundAccounts = ref<Row[]>([])
+const payFundAccountId = ref(0)
 
 async function loadMeta() {
-  const p = await productApi.list()
+  const [p, f] = await Promise.all([productApi.list(), financeApi.fundAccounts()])
   products.value = ((p.data as { list?: Row[] })?.list) || []
+  fundAccounts.value = ((f.data as { list?: Row[] })?.list) || []
+  if (fundAccounts.value[0]) payFundAccountId.value = Number(fundAccounts.value[0].id)
   if (products.value[0]) {
     const pid = Number(products.value[0].id)
     txnForm.product_id = pid
@@ -547,8 +551,15 @@ async function createPayable() {
 
 async function submitPayable(id: number) {
   const res = await inventoryApi.submitMaterialToPayable(id)
-  if (res.code !== 1) return ElMessage.error(res.msg)
-  ElMessage.success('已提交')
+  if (res.code !== 1) return ElMessage.error(res.msg || '确认入账失败')
+  ElMessage.success('已确认入账（生成应付凭证，未扣现金）')
+  await refresh()
+}
+
+async function payPayable(id: number) {
+  const res = await inventoryApi.payMaterialToPayable(id, { fund_account_id: payFundAccountId.value || undefined })
+  if (res.code !== 1) return ElMessage.error(res.msg || '支付失败')
+  ElMessage.success('已支付并生成付款凭证')
   await refresh()
 }
 
@@ -1055,6 +1066,12 @@ watch([active, transferTab, assembleTab], refresh)
 
       <!-- 转应付 -->
       <template v-else-if="active === 'to-payable'">
+        <el-alert
+          class="mb"
+          type="info"
+          :closable="false"
+          title="确认入账生成应付凭证（不扣现金）；支付时从资金账户扣款并生成付款凭证"
+        />
         <el-card header="物料转应付" class="mb">
           <el-form inline size="small">
             <el-form-item label="供应商"><SupplierSelect v-model="payableForm.supplier_id" /></el-form-item>
@@ -1065,6 +1082,11 @@ watch([active, transferTab, assembleTab], refresh)
             </el-form-item>
             <el-form-item label="数量"><el-input-number v-model="payableForm.qty" :min="0" /></el-form-item>
             <el-form-item label="金额"><el-input-number v-model="payableForm.amount" :min="0" :step="0.01" /></el-form-item>
+            <el-form-item label="付款账户">
+              <el-select v-model="payFundAccountId" style="width:140px">
+                <el-option v-for="a in fundAccounts" :key="String(a.id)" :label="String(a.name)" :value="Number(a.id)" />
+              </el-select>
+            </el-form-item>
             <el-button type="primary" @click="createPayable">新建</el-button>
           </el-form>
         </el-card>
@@ -1075,9 +1097,10 @@ watch([active, transferTab, assembleTab], refresh)
             <el-table-column prop="product_id" label="物料" width="90" />
             <el-table-column prop="amount" label="金额" width="100" />
             <el-table-column prop="status" label="状态" width="90" />
-            <el-table-column label="操作" width="100">
+            <el-table-column label="操作" width="160">
               <template #default="{ row }">
-                <el-button v-if="row.status==='draft'" link type="primary" @click="submitPayable(Number(row.id))">提交</el-button>
+                <el-button v-if="row.status==='draft'" link type="primary" @click="submitPayable(Number(row.id))">确认入账</el-button>
+                <el-button v-if="row.status==='posted' || row.status==='submitted'" link type="success" @click="payPayable(Number(row.id))">支付</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -1085,7 +1108,8 @@ watch([active, transferTab, assembleTab], refresh)
             <el-tag v-if="row.status != null" size="small">{{ row.status }}</el-tag>
           </template>
           <template #actions="{ row }">
-            <el-button v-if="row.status==='draft'" link type="primary" @click="submitPayable(Number(row.id))">提交</el-button>
+            <el-button v-if="row.status==='draft'" link type="primary" @click="submitPayable(Number(row.id))">确认入账</el-button>
+            <el-button v-if="row.status==='posted' || row.status==='submitted'" link type="success" @click="payPayable(Number(row.id))">支付</el-button>
           </template>
         </TableOrCards>
       </template>

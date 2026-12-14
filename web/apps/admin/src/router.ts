@@ -122,10 +122,16 @@ const router = createRouter({
         { path: 'production/piece-issue', redirect: '/production/hub/piece-issue' },
         { path: 'automation/routing', redirect: '/production/hub/routings' },
         { path: 'hr/tool-issues', name: 'tool-issues', component: () => import('./views/hr/ToolIssueView.vue') },
+        {
+          path: 'hr/attendance-geofences',
+          name: 'attendance-geofences',
+          component: () => import('./views/hr/AttendanceGeofenceView.vue'),
+        },
         { path: 'workflow/tickets', name: 'workflow-tickets', component: () => import('./views/workflow/TicketCenterView.vue') },
         { path: 'system/personnel-transfers', redirect: '/hr/personnel-transfers' },
         { path: 'system/integration-sync', name: 'integration-sync', component: () => import('./views/system/IntegrationSyncView.vue') },
         { path: 'hr/permissions', redirect: '/hr/roles' },
+        { path: 'hr/onboards', redirect: '/hr/employees' },
         {
           path: 'hr/:section?',
           name: 'hr-hub',

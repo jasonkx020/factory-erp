@@ -254,6 +254,7 @@ const farmers = ref<Row[]>([])
 const fundTab = ref<'accounts' | 'transfers'>('accounts')
 const fundCols = computed(() => (fundTab.value === 'accounts' ? fundAccountCols : fundTransferCols))
 const statementPreview = ref<Row | null>(null)
+const monthPreview = ref<Row | null>(null)
 const keyword = ref('')
 const farmerPending = ref(0)
 const farmerPendingAmt = ref(0)
@@ -505,13 +506,16 @@ async function refresh() {
         res = await financeApi.costTraces()
         break
       case 'month-closes':
-        res = await financeApi.monthCloses()
+        res = await financeApi.monthCloses(`year=${monthForm.year}&month=${monthForm.month}`)
         break
       default:
         res = await financeApi.vouchers()
     }
     if (res && res.code !== 1) return ElMessage.error(res.msg)
     list.value = ((res?.data as { list?: Row[] })?.list) || []
+    if (active.value === 'month-closes') {
+      monthPreview.value = ((res?.data as { preview?: Row })?.preview) || null
+    }
     if (active.value === 'funds' && fundTab.value === 'accounts') funds.value = list.value
   } finally {
     loading.value = false
@@ -612,6 +616,11 @@ watch([active, fundTab], refresh)
     <header class="page-head">
       <div>
         <h2 class="title">{{ title }}</h2>
+        <p class="desc role-lanes">
+          <span>出纳日常：资金管理 · 流水 · 收款核单</span>
+          <span class="sep">|</span>
+          <span>会计月末：科目 · 凭证 · 月结 · 报表</span>
+        </p>
         <p class="desc">{{ hint }}</p>
       </div>
       <div class="head-actions">
@@ -776,19 +785,29 @@ watch([active, fundTab], refresh)
         <el-table :data="filteredList" size="small">
           <el-table-column prop="doc_no" label="凭证号" width="150" /><el-table-column prop="period" label="期间" width="100" />
           <el-table-column prop="biz_date" label="日期" width="110" /><el-table-column prop="summary" label="摘要" />
+          <el-table-column label="来源" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag v-if="row.auto_generated === 1 || row.auto_generated === true" size="small" type="success">自动</el-tag>
+              <span v-else class="muted">手工</span>
+            </template>
+          </el-table-column>
           <el-table-column label="状态" width="90">
             <template #default="{ row }"><el-tag size="small" :type="finStatusType(row.status)">{{ finStatusLabel(row.status) }}</el-tag></template>
           </el-table-column>
           <el-table-column label="操作" width="160">
             <template #default="{ row }">
-              <el-button v-if="row.status==='draft'" link type="success" @click="run(() => financeApi.approveVoucher(Number(row.id)), '已审批')">审批</el-button>
-              <el-button v-if="row.status==='approved' || row.status==='draft'" link type="primary" @click="run(() => financeApi.postVoucher(Number(row.id)), '已过账')">过账</el-button>
+              <template v-if="!(row.auto_generated === 1 || row.auto_generated === true)">
+                <el-button v-if="row.status==='draft'" link type="success" @click="run(() => financeApi.approveVoucher(Number(row.id)), '已审批')">审批</el-button>
+                <el-button v-if="row.status==='approved' || row.status==='draft'" link type="primary" @click="run(() => financeApi.postVoucher(Number(row.id)), '已过账')">过账</el-button>
+              </template>
             </template>
           </el-table-column>
         </el-table>
         <template #actions="{ row }">
-          <el-button v-if="row.status==='draft'" link type="success" @click="run(() => financeApi.approveVoucher(Number(row.id)), '已审批')">审批</el-button>
-          <el-button v-if="row.status==='approved' || row.status==='draft'" link type="primary" @click="run(() => financeApi.postVoucher(Number(row.id)), '已过账')">过账</el-button>
+          <template v-if="!(row.auto_generated === 1 || row.auto_generated === true)">
+            <el-button v-if="row.status==='draft'" link type="success" @click="run(() => financeApi.approveVoucher(Number(row.id)), '已审批')">审批</el-button>
+            <el-button v-if="row.status==='approved' || row.status==='draft'" link type="primary" @click="run(() => financeApi.postVoucher(Number(row.id)), '已过账')">过账</el-button>
+          </template>
         </template>
       </TableOrCards>
     </template>
@@ -855,6 +874,12 @@ watch([active, fundTab], refresh)
     </template>
 
     <template v-else-if="active === 'recognitions'">
+      <el-alert
+        class="mb"
+        type="warning"
+        :closable="false"
+        title="若该客户已有收款核单入账，确认认款时不会重复增加资金余额，避免双计。"
+      />
       <el-card class="mb" header="销售认款">
         <el-form inline size="small">
           <el-form-item label="客户"><CustomerSelect v-model="recognitionForm.customer_id" :clearable="false" /></el-form-item>
@@ -1261,6 +1286,12 @@ watch([active, fundTab], refresh)
     </template>
 
     <template v-else-if="active === 'statements'">
+      <el-alert
+        class="mb"
+        type="info"
+        :closable="false"
+        title="数据来源：已过账凭证（含业务自动凭证）。若期间无凭证，则回退按流水汇总。"
+      />
       <div class="mb">
         <el-button type="primary" size="small" @click="generateStatements">生成三大表</el-button>
       </div>
@@ -1308,10 +1339,16 @@ watch([active, fundTab], refresh)
     <template v-else-if="active === 'month-closes'">
       <el-card class="mb" header="月度结转">
         <el-form inline size="small">
-          <el-form-item label="年"><el-input-number v-model="monthForm.year" :min="2020" /></el-form-item>
-          <el-form-item label="月"><el-input-number v-model="monthForm.month" :min="1" :max="12" /></el-form-item>
+          <el-form-item label="年"><el-input-number v-model="monthForm.year" :min="2020" @change="refresh" /></el-form-item>
+          <el-form-item label="月"><el-input-number v-model="monthForm.month" :min="1" :max="12" @change="refresh" /></el-form-item>
           <el-button type="primary" @click="closeMonthConfirm">结转</el-button>
         </el-form>
+        <div v-if="monthPreview" class="month-preview">
+          <span>本期预览 {{ monthPreview.period }}：</span>
+          <span>自动凭证 {{ monthPreview.auto_voucher_count ?? 0 }}</span>
+          <span>流水 {{ monthPreview.ledger_count ?? 0 }}</span>
+          <span>未付物料应付 {{ monthPreview.unpaid_material_payable ?? 0 }}</span>
+        </div>
       </el-card>
       <TableOrCards :data="filteredList" :loading="loading" :columns="monthCloseCols">
         <el-table :data="filteredList" size="small">
@@ -1348,7 +1385,11 @@ watch([active, fundTab], refresh)
 }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
 .title { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
-.desc { color: #5c6b75; font-size: 13px; margin: 0; max-width: 720px; line-height: 1.5; }
+.desc { color: #5c6b75; font-size: 13px; margin: 0 0 4px; max-width: 720px; line-height: 1.5; }
+.role-lanes { font-size: 12px; color: #6b7a85; }
+.role-lanes .sep { margin: 0 8px; color: #c0c8ce; }
+.muted { color: #8a9aa3; font-size: 12px; }
+.month-preview { margin-top: 10px; font-size: 13px; color: #5c6b75; display: flex; flex-wrap: wrap; gap: 12px; }
 .head-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(96px, 1fr)); gap: 10px; margin: 12px 0; flex-shrink: 0; }
 .stat { background: #f6f8fa; border: 1px solid #e8eef2; border-radius: 8px; padding: 10px 12px; }

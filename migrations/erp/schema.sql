@@ -1484,7 +1484,10 @@ CREATE TABLE IF NOT EXISTS fin_statement_cache (
 
 CREATE TABLE IF NOT EXISTS fin_voucher (
   id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, period TEXT, biz_date TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'draft', summary TEXT, created_at TEXT NOT NULL DEFAULT NOW());
+  status TEXT NOT NULL DEFAULT 'draft', summary TEXT,
+  source_doc_type TEXT, source_doc_id BIGINT, auto_generated INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS idx_fin_voucher_source ON fin_voucher(source_doc_type, source_doc_id);
 
 CREATE TABLE IF NOT EXISTS fin_voucher_line (
   id BIGSERIAL PRIMARY KEY, voucher_id INTEGER NOT NULL, subject_id INTEGER NOT NULL,
@@ -1497,6 +1500,7 @@ CREATE TABLE IF NOT EXISTS hr_attendance_month_stat (
   month INTEGER NOT NULL,
   work_days DOUBLE PRECISION NOT NULL DEFAULT 0,
   late_times INTEGER NOT NULL DEFAULT 0,
+  early_times INTEGER NOT NULL DEFAULT 0,
   ot_hours DOUBLE PRECISION NOT NULL DEFAULT 0,
   leave_days DOUBLE PRECISION NOT NULL DEFAULT 0,
   UNIQUE(employee_id, year, month)
@@ -1520,8 +1524,24 @@ CREATE TABLE IF NOT EXISTS hr_attendance_record (
   check_out_at TEXT,
   shift_id INTEGER,
   source TEXT,
+  check_in_lat DOUBLE PRECISION,
+  check_in_lng DOUBLE PRECISION,
+  check_out_lat DOUBLE PRECISION,
+  check_out_lng DOUBLE PRECISION,
+  punch_accuracy_m DOUBLE PRECISION,
+  geofence_id BIGINT,
   created_at TEXT NOT NULL DEFAULT NOW(),
   UNIQUE(employee_id, biz_date)
+);
+
+CREATE TABLE IF NOT EXISTS hr_attendance_geofence (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  polygon_json TEXT NOT NULL DEFAULT '[]',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  remark TEXT,
+  created_at TEXT NOT NULL DEFAULT NOW(),
+  updated_at TEXT NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS hr_attendance_rule (
@@ -1622,10 +1642,27 @@ CREATE TABLE IF NOT EXISTS hr_shift (
   name TEXT NOT NULL,
   start_time TEXT NOT NULL,
   end_time TEXT NOT NULL,
+  am_start TEXT,
+  am_end TEXT,
+  rest_start TEXT,
+  rest_end TEXT,
+  pm_start TEXT,
+  pm_end TEXT,
+  require_geofence INTEGER NOT NULL DEFAULT 0,
+  late_minutes INTEGER NOT NULL DEFAULT 10,
+  early_minutes INTEGER NOT NULL DEFAULT 10,
+  is_default INTEGER NOT NULL DEFAULT 0,
   workshop_dept_id INTEGER,
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS hr_shift_geofence (
+  shift_id BIGINT NOT NULL,
+  geofence_id BIGINT NOT NULL,
+  PRIMARY KEY (shift_id, geofence_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hr_shift_geofence_fence ON hr_shift_geofence(geofence_id);
 
 CREATE TABLE IF NOT EXISTS hr_tool_issue (
   id BIGSERIAL PRIMARY KEY,
@@ -1761,6 +1798,8 @@ CREATE TABLE IF NOT EXISTS inv_material_to_payable (
   qty DOUBLE PRECISION,
   amount DOUBLE PRECISION NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'draft',
+  fund_account_id INTEGER,
+  paid_at TEXT,
   remark TEXT,
   created_at TEXT NOT NULL DEFAULT NOW()
 );

@@ -37,6 +37,9 @@ var sysSettingDefaults = map[string]map[string]interface{}{
 		"farmer_settle_point": "gate",
 		// board=板码；box=箱码（仅展示文案，表/API 仍用 inv_box_code）
 		"carrier_code_unit": "board",
+		// 高德 Key：Admin 画围栏用 Web；App 定位/地图用 Android/iOS
+		"amap_web_key": "", "amap_web_security_code": "",
+		"amap_android_key": "", "amap_ios_key": "",
 	},
 	"sales": {
 		"default_tax_rate": 0.13, "allow_negative_stock": false, "require_pre_ship": true,
@@ -271,6 +274,34 @@ func (s *Services) farmerSettlePoint() string {
 func (s *Services) carrierCodeUnit() string {
 	m := s.loadSysSetting("base")
 	return normalizeCarrierCodeUnitValue(strOr(m["carrier_code_unit"]))
+}
+
+// defaultAttendanceShiftID：默认打卡班次（hr_shift.is_default）。
+func (s *Services) defaultAttendanceShiftID() int64 {
+	ensureShiftSlotColumns(s.DB)
+	var sid int64
+	_ = s.DB.QueryRow(`SELECT id FROM hr_shift WHERE COALESCE(is_default,0)=1 AND status='active' ORDER BY id LIMIT 1`).Scan(&sid)
+	if sid > 0 {
+		return sid
+	}
+	_ = s.DB.QueryRow(`SELECT id FROM hr_shift WHERE status='active' ORDER BY id LIMIT 1`).Scan(&sid)
+	return sid
+}
+
+// shiftRequireGeofence：指定班次是否开启打卡围栏校验。
+func (s *Services) shiftRequireGeofence(shiftID int64) bool {
+	if shiftID <= 0 {
+		return false
+	}
+	ensureShiftSlotColumns(s.DB)
+	var v int
+	err := s.DB.QueryRow(`SELECT COALESCE(require_geofence,0) FROM hr_shift WHERE id=?`, shiftID).Scan(&v)
+	return err == nil && v == 1
+}
+
+// punchRequireGeofence：App 预检用——默认考勤班次是否开启围栏。
+func (s *Services) punchRequireGeofence() bool {
+	return s.shiftRequireGeofence(s.defaultAttendanceShiftID())
 }
 
 func normalizeCarrierCodeUnitValue(v string) string {

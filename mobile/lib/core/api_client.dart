@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'debug_conn.dart';
+
 /// Compiled-in API base from `--dart-define=API_BASE=...` (empty if unset).
 const String kApiBaseDefine = String.fromEnvironment('API_BASE');
 
@@ -252,6 +254,11 @@ class ApiClient {
     baseUrl = normalizeApiBase(raw);
     final p = await SharedPreferences.getInstance();
     await p.setString(_kApiBasePref, baseUrl);
+    if (kDebugMode) {
+      debugConnLog('API_BASE updated  : $baseUrl');
+      // ignore: unawaited_futures
+      debugProbeServerDb(this);
+    }
   }
 
   /// [raw] 为空则清除显式 MES，改回按 ERP 推导。

@@ -14,6 +14,11 @@ class AuthState extends ChangeNotifier {
   String? loginName;
   String? empNo;
   String? badgeCode;
+  /// 用工类型：piece / temp / fixed / office（工牌配色）
+  String? empType;
+  /// 工种备注（选填，工牌副文案）
+  String? jobTitle;
+  String? deptName;
   int userId = 0;
   int employeeId = 0;
   List<String> roles = [];
@@ -58,6 +63,15 @@ class AuthState extends ChangeNotifier {
     }
     if (user.containsKey('badge_code')) {
       badgeCode = user['badge_code']?.toString().trim() ?? '';
+    }
+    if (user.containsKey('emp_type')) {
+      empType = user['emp_type']?.toString().trim() ?? '';
+    }
+    if (user.containsKey('job_title')) {
+      jobTitle = user['job_title']?.toString().trim() ?? '';
+    }
+    if (user.containsKey('dept_name')) {
+      deptName = user['dept_name']?.toString().trim() ?? '';
     }
   }
 
@@ -206,6 +220,9 @@ class AuthState extends ChangeNotifier {
     loginName = null;
     empNo = null;
     badgeCode = null;
+    empType = null;
+    jobTitle = null;
+    deptName = null;
     userId = 0;
     employeeId = 0;
     roles = [];

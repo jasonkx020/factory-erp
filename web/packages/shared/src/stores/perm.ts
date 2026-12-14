@@ -99,7 +99,7 @@ export const usePermStore = defineStore('perm', () => {
 
   function isHrOpsModule(module: string) {
     return [
-      '离职登记', '考勤管理', '班次管理', '绩效管理', '请假管理', '考勤明细',
+      '离职登记', '班次管理', '绩效管理', '请假管理', '考勤明细',
       '加班补卡统计', '考勤月度统计', '考勤绩效汇总', '外访明细', '备忘录管理', '员工日志',
     ].includes(module)
   }

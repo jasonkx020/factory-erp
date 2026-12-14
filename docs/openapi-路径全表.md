@@ -27,11 +27,11 @@
 | 1 | 人事管理 |  | POST | `/api/v1/hr/attendance/records` | 打卡 |
 | 1 | 人事管理 | 考勤明细 | POST | `/api/v1/hr/attendance/records/patch` | 考勤-补卡申请 |
 | 1 | 人事管理 | 考勤明细 | POST | `/api/v1/hr/attendance/records/punch` | 考勤-打卡 |
-| 1 | 人事管理 | 考勤管理 | GET | `/api/v1/hr/attendance/rules` | 考勤规则-列表 |
-| 1 | 人事管理 | 考勤管理 | POST | `/api/v1/hr/attendance/rules` | 考勤规则-新建 |
-| 1 | 人事管理 | 考勤管理 | DELETE | `/api/v1/hr/attendance/rules/{id}` | 考勤规则-删除 |
-| 1 | 人事管理 | 考勤管理 | GET | `/api/v1/hr/attendance/rules/{id}` | 考勤规则-详情 |
-| 1 | 人事管理 | 考勤管理 | PUT | `/api/v1/hr/attendance/rules/{id}` | 考勤规则-更新 |
+| 1 | 人事管理 | 打卡范围 | GET | `/api/v1/hr/attendance/geofences` | 打卡围栏-列表 |
+| 1 | 人事管理 | 打卡范围 | POST | `/api/v1/hr/attendance/geofences` | 打卡围栏-新建 |
+| 1 | 人事管理 | 打卡范围 | GET | `/api/v1/hr/attendance/geofences/{id}` | 打卡围栏-详情 |
+| 1 | 人事管理 | 打卡范围 | PUT | `/api/v1/hr/attendance/geofences/{id}` | 打卡围栏-更新 |
+| 1 | 人事管理 | 打卡范围 | DELETE | `/api/v1/hr/attendance/geofences/{id}` | 打卡围栏-删除 |
 | 1 | 人事管理 | 公司架构 | GET | `/api/v1/hr/departments` | 公司架构-列表 |
 | 1 | 人事管理 | 公司架构 | POST | `/api/v1/hr/departments` | 公司架构-新建 |
 | 1 | 人事管理 | 公司架构 | DELETE | `/api/v1/hr/departments/{id}` | 公司架构-删除 |

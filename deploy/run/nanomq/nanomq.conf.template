@@ -23,7 +23,8 @@ mqtt {
   await_rel_timeout = 10s
 
   listeners.tcp {
-    bind = "127.0.0.1:__MQTT_PORT__"
+    # 0.0.0.0：允许手机/模拟器经局域网连接（erp.dev.yaml broker_url）
+    bind = "0.0.0.0:__MQTT_PORT__"
   }
 
 #  listeners.ssl {
@@ -48,18 +49,19 @@ auth {
       headers.content-type = "application/x-www-form-urlencoded"
       params = { clientid = "%c", username = "%u", password = "%P", ipaddress = "%a" }
     }
-#    super_req {
-#      url = "__SUPER_URL__"
-#      method = post
-#      headers.content-type = "application/x-www-form-urlencoded"
-#      params = { clientid = "%c", username = "%u", password = "%P", ipaddress = "%a" }
-#    }
-#    acl_req {
-#      url = "__ACL_URL__"
-#      method = post
-#      headers.content-type = "application/x-www-form-urlencoded"
-#      params = { clientid = "%c", username = "%u", access = "%A", topic = "%t", ipaddr = "%a", mountpoint = "%m" }
-#    }
+    super_req {
+      url = "__SUPER_URL__"
+      method = post
+      headers.content-type = "application/x-www-form-urlencoded"
+      params = { clientid = "%c", username = "%u", password = "%P", ipaddress = "%a" }
+    }
+    # no_match=deny 时必须启用 acl，否则订阅会被拒并 disconnect
+    acl_req {
+      url = "__ACL_URL__"
+      method = post
+      headers.content-type = "application/x-www-form-urlencoded"
+      params = { clientid = "%c", username = "%u", access = "%A", topic = "%t", ipaddr = "%a", mountpoint = "%m" }
+    }
     timeout = 5s
     connect_timeout = 5s
     pool_size = 32

@@ -82,6 +82,10 @@ const SETTINGS: Record<string, { title: string; fields: FieldDef[] }> = {
           { value: 'box', label: '箱码' },
         ],
       },
+      { key: 'amap_web_key', label: '高德 Web Key' },
+      { key: 'amap_web_security_code', label: '高德 Web 安全密钥' },
+      { key: 'amap_android_key', label: '高德 Android Key' },
+      { key: 'amap_ios_key', label: '高德 iOS Key' },
     ],
   },
   销售设置: {
