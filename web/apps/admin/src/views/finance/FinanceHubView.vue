@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { financeApi, purchaseApi, CURRENCY_OPTIONS, PAY_CHANNEL_OPTIONS, useAuthStore } from '@erp/shared'
+import { financeApi, purchaseApi, CURRENCY_OPTIONS, PAY_CHANNEL_OPTIONS, useAuthStore, getAccessToken } from '@erp/shared'
 import {
   CustomerSelect,
   SupplierSelect,
@@ -79,14 +79,26 @@ const voucherCols: MobileCardColumn[] = [
   { prop: 'period', label: '期间' },
   { prop: 'biz_date', label: '日期' },
   { prop: 'summary', label: '摘要' },
+  { prop: 'invoice_no', label: '发票号' },
   statusCol(),
 ]
 const invoiceCols: MobileCardColumn[] = [
   { prop: 'invoice_no', label: '票号', primary: true },
   { prop: 'direction', label: '方向', format: (v) => finDirLabel(v) },
   { prop: 'counterparty_name', label: '对方' },
-  moneyCol('amount', '金额'),
+  moneyCol('amount_ex_tax', '不含税'),
   moneyCol('tax', '税额'),
+  moneyCol('amount_inc_tax', '价税合计'),
+  { prop: 'certify_status', label: '认证' },
+  { prop: 'voucher_no', label: '凭证' },
+  statusCol(),
+]
+const vatPeriodCols: MobileCardColumn[] = [
+  { prop: 'period', label: '期间', primary: true },
+  { prop: 'taxpayer_type', label: '纳税人' },
+  moneyCol('output_tax', '销项税'),
+  moneyCol('input_certified', '已认证进项'),
+  moneyCol('payable_tax', '应纳税额'),
   statusCol(),
 ]
 const writeoffCols: MobileCardColumn[] = [
@@ -224,6 +236,7 @@ const TITLE_MAP: Record<string, string> = {
   miniprogram: '小程序管理',
   vouchers: '凭证管理',
   invoices: '发票管理',
+  'tax-filing': '税务申报',
   writeoffs: '收款核单',
   fx: '外币结汇',
   'fx-query': '结汇查询',
@@ -348,9 +361,113 @@ const invoiceForm = reactive({
   direction: 'out',
   invoice_no: '',
   counterparty_name: '',
-  amount: 1000,
+  invoice_type: 'vat_special',
+  tax_rate: 0.13,
+  amount_ex_tax: 1000,
   tax: 130,
+  amount_inc_tax: 1130,
+  amount: 1130,
+  item_name: '商品',
+  qty: 1,
+  price: 1000,
 })
+const taxPeriod = ref(new Date().toISOString().slice(0, 7))
+const vatWorksheet = ref<Row | null>(null)
+const vatReconcile = ref<Row | null>(null)
+const booksTab = ref<'vat' | 'trial' | 'journal'>('vat')
+const trialRows = ref<Row[]>([])
+const journalRows = ref<Row[]>([])
+
+function syncInvoiceAmounts() {
+  const ex = Number(invoiceForm.amount_ex_tax) || 0
+  const rate = Number(invoiceForm.tax_rate) || 0
+  const tax = Math.round(ex * rate * 100) / 100
+  invoiceForm.tax = tax
+  invoiceForm.amount_inc_tax = Math.round((ex + tax) * 100) / 100
+  invoiceForm.amount = invoiceForm.amount_inc_tax
+  if (invoiceForm.qty > 0) {
+    invoiceForm.price = Math.round((ex / invoiceForm.qty) * 100) / 100
+  }
+}
+
+async function createInvoiceWithLines() {
+  syncInvoiceAmounts()
+  await run(() => financeApi.createInvoice({
+    direction: invoiceForm.direction,
+    invoice_no: invoiceForm.invoice_no || undefined,
+    counterparty_name: invoiceForm.counterparty_name,
+    invoice_type: invoiceForm.invoice_type,
+    tax_rate: invoiceForm.tax_rate,
+    amount_ex_tax: invoiceForm.amount_ex_tax,
+    tax: invoiceForm.tax,
+    amount_inc_tax: invoiceForm.amount_inc_tax,
+    amount: invoiceForm.amount_inc_tax,
+    lines: [{
+      item_name: invoiceForm.item_name || '商品',
+      qty: invoiceForm.qty,
+      price: invoiceForm.price,
+      amount_ex_tax: invoiceForm.amount_ex_tax,
+      tax_rate: invoiceForm.tax_rate,
+      tax: invoiceForm.tax,
+      amount_inc_tax: invoiceForm.amount_inc_tax,
+    }],
+  }), '发票已建')
+}
+
+async function loadTaxFiling() {
+  loading.value = true
+  try {
+    if (booksTab.value === 'vat') {
+      const res = await financeApi.vatPeriods()
+      if (res.code !== 1) return ElMessage.error(res.msg)
+      list.value = ((res.data as { list?: Row[] })?.list) || []
+      const rec = await financeApi.vatReconcile(taxPeriod.value)
+      if (rec.code === 1) vatReconcile.value = (rec.data as Row) || null
+    } else if (booksTab.value === 'trial') {
+      const res = await financeApi.trialBalance(taxPeriod.value)
+      if (res.code !== 1) return ElMessage.error(res.msg)
+      trialRows.value = ((res.data as { list?: Row[] })?.list) || []
+      list.value = trialRows.value
+    } else {
+      const res = await financeApi.journal(taxPeriod.value)
+      if (res.code !== 1) return ElMessage.error(res.msg)
+      journalRows.value = ((res.data as { list?: Row[] })?.list) || []
+      list.value = journalRows.value
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+async function generateVat() {
+  const res = await financeApi.generateVatPeriod({ period: taxPeriod.value })
+  if (res.code !== 1) return ElMessage.error(finErrMsg(res.msg))
+  vatWorksheet.value = (res.data as Row) || null
+  ElMessage.success('税表已生成')
+  await loadTaxFiling()
+}
+
+async function exportVatCsv() {
+  try {
+    const token = getAccessToken() || ''
+    const url = `/api/v1/finance/vat-periods/export?period=${encodeURIComponent(taxPeriod.value)}`
+    const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    const text = await r.text()
+    if (!r.ok) {
+      ElMessage.error('导出失败')
+      return
+    }
+    const blob = new Blob([text], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `vat_worksheet_${taxPeriod.value}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+    ElMessage.success('已导出 CSV')
+  } catch (e) {
+    ElMessage.error(String(e))
+  }
+}
 const writeoffForm = reactive({ customer_id: 1, amount: 1000, fund_account_id: 1, sales_order_id: 0 })
 const recognitionForm = reactive({ customer_id: 1, amount: 1000, fund_account_id: 1, remark: '' })
 const fxForm = reactive({ currency: 'USD', amount_fx: 1000, rate: 7.2, fund_account_id: 1 })
@@ -457,6 +574,9 @@ async function refresh() {
       case 'invoices':
         res = await financeApi.invoices()
         break
+      case 'tax-filing':
+        await loadTaxFiling()
+        return
       case 'writeoffs':
         res = await financeApi.writeoffs()
         break
@@ -652,6 +772,7 @@ watch([active, fundTab], refresh)
           <el-form-item label="类型">
             <el-select v-model="subjectForm.subject_type" style="width:110px">
               <el-option label="资产" value="asset" /><el-option label="负债" value="liability" />
+              <el-option label="权益" value="equity" />
               <el-option label="收入" value="income" /><el-option label="费用" value="expense" />
             </el-select>
           </el-form-item>
@@ -784,6 +905,7 @@ watch([active, fundTab], refresh)
       <TableOrCards :data="filteredList" :loading="loading" :columns="voucherCols">
         <el-table :data="filteredList" size="small">
           <el-table-column prop="doc_no" label="凭证号" width="150" /><el-table-column prop="period" label="期间" width="100" />
+          <el-table-column prop="invoice_no" label="发票号" width="120" />
           <el-table-column prop="biz_date" label="日期" width="110" /><el-table-column prop="summary" label="摘要" />
           <el-table-column label="来源" width="80" align="center">
             <template #default="{ row }">
@@ -813,30 +935,149 @@ watch([active, fundTab], refresh)
     </template>
 
     <template v-else-if="active === 'invoices'">
-      <el-card class="mb" header="新建发票">
+      <el-alert class="mb" type="info" :closable="false" title="价税勾稽容差 0.01；一般纳税人进项须认证后才能生成拆税凭证。重复生成凭证幂等不双记。" />
+      <el-card class="mb" header="新建发票（含一行明细）">
         <el-form inline size="small">
           <el-form-item label="方向">
             <el-select v-model="invoiceForm.direction" style="width:100px"><el-option label="销项" value="out" /><el-option label="进项" value="in" /></el-select>
           </el-form-item>
+          <el-form-item label="票种">
+            <el-select v-model="invoiceForm.invoice_type" style="width:120px">
+              <el-option label="专票" value="vat_special" /><el-option label="普票" value="vat_normal" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="票号"><el-input v-model="invoiceForm.invoice_no" style="width:140px" /></el-form-item>
           <el-form-item label="对方"><el-input v-model="invoiceForm.counterparty_name" style="width:140px" /></el-form-item>
-          <el-form-item label="金额"><el-input-number v-model="invoiceForm.amount" :min="0" /></el-form-item>
-          <el-form-item label="税额"><el-input-number v-model="invoiceForm.tax" :min="0" /></el-form-item>
-          <el-button type="primary" @click="run(() => financeApi.createInvoice({ ...invoiceForm }), '发票已建')">新建</el-button>
+          <el-form-item label="品名"><el-input v-model="invoiceForm.item_name" style="width:120px" /></el-form-item>
+          <el-form-item label="数量"><el-input-number v-model="invoiceForm.qty" :min="0" @change="syncInvoiceAmounts" /></el-form-item>
+          <el-form-item label="不含税"><el-input-number v-model="invoiceForm.amount_ex_tax" :min="0" :precision="2" @change="syncInvoiceAmounts" /></el-form-item>
+          <el-form-item label="税率"><el-input-number v-model="invoiceForm.tax_rate" :min="0" :max="1" :step="0.01" :precision="4" @change="syncInvoiceAmounts" /></el-form-item>
+          <el-form-item label="税额"><el-input-number v-model="invoiceForm.tax" :min="0" :precision="2" disabled /></el-form-item>
+          <el-form-item label="价税合计"><el-input-number v-model="invoiceForm.amount_inc_tax" :min="0" :precision="2" disabled /></el-form-item>
+          <el-button type="primary" @click="createInvoiceWithLines">新建</el-button>
         </el-form>
       </el-card>
       <TableOrCards :data="filteredList" :loading="loading" :columns="invoiceCols">
         <el-table :data="filteredList" size="small">
-          <el-table-column prop="invoice_no" label="票号" width="150" />
-          <el-table-column label="方向" width="80"><template #default="{ row }">{{ finDirLabel(row.direction) }}</template></el-table-column>
-          <el-table-column prop="counterparty_name" label="对方" />
-          <el-table-column label="金额" width="110"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+          <el-table-column prop="invoice_no" label="票号" width="140" />
+          <el-table-column label="方向" width="70"><template #default="{ row }">{{ finDirLabel(row.direction) }}</template></el-table-column>
+          <el-table-column prop="counterparty_name" label="对方" min-width="100" />
+          <el-table-column label="不含税" width="100"><template #default="{ row }">{{ money(row.amount_ex_tax || row.amount) }}</template></el-table-column>
           <el-table-column label="税额" width="90"><template #default="{ row }">{{ money(row.tax) }}</template></el-table-column>
-          <el-table-column label="状态" width="90">
+          <el-table-column label="价税合计" width="100"><template #default="{ row }">{{ money(row.amount_inc_tax || row.amount) }}</template></el-table-column>
+          <el-table-column label="认证" width="90">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.certify_status==='certified' ? 'success' : (row.certify_status==='pending' ? 'warning' : 'info')">
+                {{ row.certify_status === 'certified' ? '已认证' : (row.certify_status === 'pending' ? '待认证' : '—') }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="voucher_no" label="凭证" width="120" />
+          <el-table-column label="状态" width="80">
             <template #default="{ row }"><el-tag size="small" :type="finStatusType(row.status)">{{ finStatusLabel(row.status) }}</el-tag></template>
           </el-table-column>
+          <el-table-column label="操作" width="180" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.direction==='in' && row.certify_status!=='certified'"
+                link type="warning"
+                @click="run(() => financeApi.certifyInvoice(Number(row.id)), '已认证')"
+              >认证</el-button>
+              <el-button
+                v-if="!row.voucher_id && !row.voucher_no"
+                link type="primary"
+                @click="run(() => financeApi.postInvoiceVoucher(Number(row.id)), '凭证已生成')"
+              >生成凭证</el-button>
+            </template>
+          </el-table-column>
         </el-table>
+        <template #actions="{ row }">
+          <el-button
+            v-if="row.direction==='in' && row.certify_status!=='certified'"
+            link type="warning"
+            @click="run(() => financeApi.certifyInvoice(Number(row.id)), '已认证')"
+          >认证</el-button>
+          <el-button
+            v-if="!row.voucher_id && !row.voucher_no"
+            link type="primary"
+            @click="run(() => financeApi.postInvoiceVoucher(Number(row.id)), '凭证已生成')"
+          >生成凭证</el-button>
+        </template>
       </TableOrCards>
+    </template>
+
+    <template v-else-if="active === 'tax-filing'">
+      <el-alert
+        class="mb"
+        type="warning"
+        :closable="false"
+        title="本页为增值税申报辅助底稿，非税局认证开票/申报软件。请导出后人工登录电子税务局填报。"
+      />
+      <el-card class="mb" header="期间与操作">
+        <el-form inline size="small">
+          <el-form-item label="期间"><el-date-picker v-model="taxPeriod" type="month" value-format="YYYY-MM" /></el-form-item>
+          <el-radio-group v-model="booksTab" size="small" @change="loadTaxFiling">
+            <el-radio-button value="vat">税表台账</el-radio-button>
+            <el-radio-button value="trial">科目余额表</el-radio-button>
+            <el-radio-button value="journal">序时账</el-radio-button>
+          </el-radio-group>
+          <el-button v-if="booksTab==='vat'" type="primary" @click="generateVat">生成税表</el-button>
+          <el-button v-if="booksTab==='vat'" @click="exportVatCsv">导出 CSV</el-button>
+          <el-button @click="loadTaxFiling">刷新</el-button>
+        </el-form>
+      </el-card>
+      <template v-if="booksTab==='vat'">
+        <div v-if="vatWorksheet" class="stmt-preview mb">
+          <div class="stmt-group">
+            <h4>工作底稿摘要</h4>
+            <div class="stmt-row"><span>期间</span><b>{{ vatWorksheet.period }}</b></div>
+            <div class="stmt-row"><span>纳税人</span><b>{{ vatWorksheet.taxpayer_type }}</b></div>
+            <div class="stmt-row"><span>销项税</span><b>{{ money(vatWorksheet.output_tax) }}</b></div>
+            <div class="stmt-row"><span>已认证进项</span><b>{{ money(vatWorksheet.input_certified) }}</b></div>
+            <div class="stmt-row"><span>应纳税额</span><b>{{ money(vatWorksheet.payable_tax) }}</b></div>
+          </div>
+        </div>
+        <div v-if="vatReconcile" class="month-preview mb">
+          <span>票账核对 {{ vatReconcile.period }}：</span>
+          <span>销项票 {{ money(vatReconcile.invoice_output_tax) }} / 账 {{ money(vatReconcile.voucher_output_tax) }}</span>
+          <span>进项票 {{ money(vatReconcile.invoice_input_certified || vatReconcile.invoice_input_tax) }} / 账 {{ money(vatReconcile.voucher_input_tax) }}</span>
+          <el-tag size="small" :type="vatReconcile.matched ? 'success' : 'danger'">{{ vatReconcile.matched ? '相符' : '有差额' }}</el-tag>
+        </div>
+        <TableOrCards :data="filteredList" :loading="loading" :columns="vatPeriodCols">
+          <el-table :data="filteredList" size="small">
+            <el-table-column prop="period" label="期间" width="110" />
+            <el-table-column prop="taxpayer_type" label="纳税人" width="100" />
+            <el-table-column label="销项不含税" width="110"><template #default="{ row }">{{ money(row.output_ex_tax) }}</template></el-table-column>
+            <el-table-column label="销项税" width="100"><template #default="{ row }">{{ money(row.output_tax) }}</template></el-table-column>
+            <el-table-column label="已认证进项" width="110"><template #default="{ row }">{{ money(row.input_certified) }}</template></el-table-column>
+            <el-table-column label="应纳税额" width="110"><template #default="{ row }">{{ money(row.payable_tax) }}</template></el-table-column>
+            <el-table-column prop="status" label="状态" width="100" />
+            <el-table-column prop="generated_at" label="生成时间" />
+          </el-table>
+        </TableOrCards>
+      </template>
+      <template v-else-if="booksTab==='trial'">
+        <el-table v-loading="loading" :data="trialRows" size="small">
+          <el-table-column prop="code" label="科目编码" width="120" />
+          <el-table-column prop="name" label="科目名称" />
+          <el-table-column prop="subject_type" label="类型" width="100" />
+          <el-table-column label="借方" width="120"><template #default="{ row }">{{ money(row.debit) }}</template></el-table-column>
+          <el-table-column label="贷方" width="120"><template #default="{ row }">{{ money(row.credit) }}</template></el-table-column>
+          <el-table-column label="余额(借-贷)" width="120"><template #default="{ row }">{{ money(row.balance) }}</template></el-table-column>
+        </el-table>
+      </template>
+      <template v-else>
+        <el-table v-loading="loading" :data="journalRows" size="small">
+          <el-table-column prop="biz_date" label="日期" width="110" />
+          <el-table-column prop="doc_no" label="凭证号" width="140" />
+          <el-table-column prop="invoice_no" label="发票号" width="120" />
+          <el-table-column prop="summary" label="摘要" min-width="120" />
+          <el-table-column prop="subject_code" label="科目" width="100" />
+          <el-table-column prop="subject_name" label="科目名" width="120" />
+          <el-table-column label="借方" width="100"><template #default="{ row }">{{ money(row.debit) }}</template></el-table-column>
+          <el-table-column label="贷方" width="100"><template #default="{ row }">{{ money(row.credit) }}</template></el-table-column>
+        </el-table>
+      </template>
     </template>
 
     <template v-else-if="active === 'writeoffs'">
@@ -1348,6 +1589,8 @@ watch([active, fundTab], refresh)
           <span>自动凭证 {{ monthPreview.auto_voucher_count ?? 0 }}</span>
           <span>流水 {{ monthPreview.ledger_count ?? 0 }}</span>
           <span>未付物料应付 {{ monthPreview.unpaid_material_payable ?? 0 }}</span>
+          <span v-if="Number(monthPreview.uncertified_input) > 0" style="color:#c45656">未认证进项 {{ monthPreview.uncertified_input }}</span>
+          <span v-if="Number(monthPreview.invoice_no_voucher) > 0" style="color:#c45656">未生成凭证发票 {{ monthPreview.invoice_no_voucher }}</span>
         </div>
       </el-card>
       <TableOrCards :data="filteredList" :loading="loading" :columns="monthCloseCols">

@@ -277,7 +277,7 @@ export const MODULES: ModuleMeta[] = [
   },
   {
     domain: '采购管理',
-    module: '农户档案',
+    module: '供应商录入',
     phase: 2,
     list: '/purchase/farmers',
     create: '/purchase/farmers',
@@ -936,7 +936,14 @@ export const MODULES: ModuleMeta[] = [
     detail: '/finance/invoices/{id}',
     update: '/finance/invoices/{id}',
     remove: '/finance/invoices/{id}',
-    actions: [],
+    actions: ['certify', 'post-voucher'],
+  },
+  {
+    domain: '财务管理',
+    module: '税务申报',
+    phase: 1,
+    list: '/finance/vat-periods',
+    actions: ['generate'],
   },
   {
     domain: '财务管理',
@@ -1527,6 +1534,13 @@ export const MODULES: ModuleMeta[] = [
     module: '基础设置',
     phase: 1,
     list: '/system/settings',
+    actions: [],
+  },
+  {
+    domain: '系统管理',
+    module: '税务档案',
+    phase: 1,
+    list: '/finance/tax-profile',
     actions: [],
   },
   {

@@ -1,6 +1,7 @@
 /** 系统管理模块清单（与 menus.ts 对齐） */
 export const SYSTEM_ADMIN_MODULES: string[] = [
   '基础设置',
+  '税务档案',
   '自定义打印',
   '自定义菜单',
   '自定义权限',
@@ -39,6 +40,7 @@ export const SYSTEM_ADMIN_MODULES: string[] = [
 /** API resourceKey → 系统管理中文模块名 */
 export const SYSTEM_RESOURCE_MODULE: Record<string, string> = {
   'system/settings': '基础设置',
+  'finance/tax-profile': '税务档案',
   'system/print-templates': '自定义打印',
   'iam/menus': '自定义菜单',
   'iam/permissions': '自定义权限',

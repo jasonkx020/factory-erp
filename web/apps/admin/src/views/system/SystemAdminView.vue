@@ -88,6 +88,26 @@ const SETTINGS: Record<string, { title: string; fields: FieldDef[] }> = {
       { key: 'amap_ios_key', label: '高德 iOS Key' },
     ],
   },
+  税务档案: {
+    title: '税务档案（申报辅助，非税局认证软件）',
+    fields: [
+      {
+        key: 'taxpayer_type',
+        label: '纳税人类型',
+        type: 'select',
+        options: [
+          { value: 'small', label: '小规模纳税人' },
+          { value: 'general', label: '一般纳税人' },
+        ],
+      },
+      { key: 'tax_no', label: '纳税人识别号' },
+      { key: 'invoice_title', label: '开票名称' },
+      { key: 'address_phone', label: '地址电话' },
+      { key: 'bank_account', label: '开户行及账号' },
+      { key: 'small_levy_rate', label: '小规模征收率', type: 'number' },
+      { key: 'default_output_rate', label: '一般纳税人默认销项税率', type: 'number' },
+    ],
+  },
   销售设置: {
     title: '销售设置',
     fields: [

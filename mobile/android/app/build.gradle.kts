@@ -26,7 +26,8 @@ android {
         applicationId = "com.factory.erp.erp_employee"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // flutter_ocr_native / ML Kit 要求 ≥21
+        minSdk = maxOf(flutter.minSdkVersion, 21)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -48,4 +49,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // google_mlkit_text_recognition 默认只有拉丁；中文身份证/执照需显式引入
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 }

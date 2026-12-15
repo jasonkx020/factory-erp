@@ -23,6 +23,7 @@ import (
 	"erp/internal/middleware"
 	erpmqtt "erp/internal/mqtt"
 	"erp/internal/notify"
+	"erp/internal/ocr"
 	"erp/internal/opsassist"
 	"erp/internal/persistence"
 	"erp/internal/saas"
@@ -133,6 +134,12 @@ func New(cfgPath string) (*App, error) {
 	}
 	engine.Biz.OCREnabled = cfg.OCR.Enabled
 	engine.Biz.OCRProvider = cfg.OCR.Provider
+	engine.Biz.OCR = ocr.New(ocr.Config{
+		Enabled:        cfg.OCR.Enabled,
+		Provider:       cfg.OCR.Provider,
+		BaiduAPIKey:    cfg.OCR.Baidu.APIKey,
+		BaiduSecretKey: cfg.OCR.Baidu.SecretKey,
+	})
 	engine.Biz.Notify = notifySvc
 	engine.Biz.Role = role
 	engine.Biz.IntegrationToken = cfg.Integration.ServiceToken

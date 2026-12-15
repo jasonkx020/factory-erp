@@ -989,8 +989,22 @@ CREATE TABLE IF NOT EXISTS pur_supplier (
   remark TEXT,
   created_at TEXT NOT NULL DEFAULT NOW(),
   updated_at TEXT NOT NULL DEFAULT NOW(),
-  is_deleted INTEGER NOT NULL DEFAULT 0
+  is_deleted INTEGER NOT NULL DEFAULT 0,
+  party_kind TEXT NOT NULL DEFAULT 'enterprise',
+  mobile TEXT,
+  id_card_no TEXT,
+  id_card_front_url TEXT,
+  id_card_back_url TEXT,
+  bank_card_front_url TEXT,
+  origin TEXT,
+  default_unit_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+  source_farmer_id BIGINT,
+  legal_mobile TEXT,
+  license_copy_url TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_pur_supplier_party_mobile ON pur_supplier(party_kind, mobile);
+CREATE INDEX IF NOT EXISTS idx_pur_supplier_id_card ON pur_supplier(id_card_no);
+CREATE INDEX IF NOT EXISTS idx_pur_supplier_source_farmer ON pur_supplier(source_farmer_id);
 
 CREATE TABLE IF NOT EXISTS pur_supplier_license (
   id BIGSERIAL PRIMARY KEY,
@@ -1137,6 +1151,18 @@ CREATE TABLE IF NOT EXISTS pur_supplier_price_history (
   source_doc_id INTEGER,
   created_at TEXT NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS pur_supplier_change_log (
+  id BIGSERIAL PRIMARY KEY,
+  supplier_id BIGINT NOT NULL,
+  action TEXT NOT NULL,
+  actor_user_id BIGINT,
+  actor_name TEXT,
+  changes_json TEXT NOT NULL DEFAULT '[]',
+  remark TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_pur_supplier_chg_sid ON pur_supplier_change_log(supplier_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS pur_purchase_task (
   id BIGSERIAL PRIMARY KEY,
@@ -1435,7 +1461,56 @@ CREATE TABLE IF NOT EXISTS fin_income_expense_detail (
 CREATE TABLE IF NOT EXISTS fin_invoice (
   id BIGSERIAL PRIMARY KEY, invoice_no TEXT NOT NULL UNIQUE, direction TEXT NOT NULL,
   counterparty_id INTEGER, counterparty_name TEXT, amount DOUBLE PRECISION NOT NULL, tax DOUBLE PRECISION,
-  status TEXT NOT NULL DEFAULT 'draft', biz_date TEXT, created_at TEXT NOT NULL DEFAULT NOW());
+  status TEXT NOT NULL DEFAULT 'draft', biz_date TEXT, created_at TEXT NOT NULL DEFAULT NOW(),
+  tax_rate DOUBLE PRECISION NOT NULL DEFAULT 0,
+  amount_ex_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  amount_inc_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  invoice_type TEXT NOT NULL DEFAULT 'vat_normal',
+  certify_status TEXT NOT NULL DEFAULT 'none',
+  certify_period TEXT,
+  source_doc_type TEXT,
+  source_doc_id BIGINT,
+  voucher_id BIGINT);
+
+CREATE TABLE IF NOT EXISTS fin_invoice_line (
+  id BIGSERIAL PRIMARY KEY,
+  invoice_id BIGINT NOT NULL,
+  item_name TEXT NOT NULL DEFAULT '',
+  qty DOUBLE PRECISION NOT NULL DEFAULT 0,
+  price DOUBLE PRECISION NOT NULL DEFAULT 0,
+  amount_ex_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  tax_rate DOUBLE PRECISION NOT NULL DEFAULT 0,
+  tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  amount_inc_tax DOUBLE PRECISION NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_fin_invoice_line_inv ON fin_invoice_line(invoice_id);
+
+CREATE TABLE IF NOT EXISTS fin_tax_profile (
+  id BIGSERIAL PRIMARY KEY,
+  taxpayer_type TEXT NOT NULL DEFAULT 'small',
+  tax_no TEXT,
+  invoice_title TEXT,
+  address_phone TEXT,
+  bank_account TEXT,
+  small_levy_rate DOUBLE PRECISION NOT NULL DEFAULT 0.01,
+  default_output_rate DOUBLE PRECISION NOT NULL DEFAULT 0.13,
+  updated_at TEXT NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS fin_vat_period (
+  id BIGSERIAL PRIMARY KEY,
+  period TEXT NOT NULL UNIQUE,
+  taxpayer_type TEXT NOT NULL DEFAULT 'small',
+  output_ex_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  output_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  input_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  input_certified DOUBLE PRECISION NOT NULL DEFAULT 0,
+  input_transfer_out DOUBLE PRECISION NOT NULL DEFAULT 0,
+  payable_tax DOUBLE PRECISION NOT NULL DEFAULT 0,
+  worksheet_json TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  generated_at TEXT NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS fin_ledger_entry (
   id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, account_id INTEGER, subject_id INTEGER,
@@ -2297,6 +2372,7 @@ CREATE TABLE IF NOT EXISTS pur_farmer_settlement (
   id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   farmer_id INTEGER NOT NULL,
+  supplier_id BIGINT,
   weigh_ticket_id INTEGER,
   biz_date TEXT NOT NULL,
   net_weight DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -2384,6 +2460,7 @@ CREATE TABLE IF NOT EXISTS pur_weigh_ticket (
   id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   farmer_id INTEGER NOT NULL,
+  supplier_id BIGINT,
   channel TEXT NOT NULL DEFAULT 'internal',
   ticket_template TEXT,
   product_id INTEGER NOT NULL DEFAULT 1,
@@ -3028,12 +3105,16 @@ ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS receive_address TEXT;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS receive_kind TEXT;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS reject_weight DOUBLE PRECISION DEFAULT 0;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS settle_amount DOUBLE PRECISION DEFAULT 0;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS settle_mode TEXT NOT NULL DEFAULT 'after_inbound';
+ALTER TABLE pur_weigh_ticket ALTER COLUMN farmer_id DROP NOT NULL;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS unit_price DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weigh_fee DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weighbridge_id INTEGER;
 ALTER TABLE wf_ticket_category ADD COLUMN IF NOT EXISTS biz_hint TEXT;
 ALTER TABLE wf_ticket_category ADD COLUMN IF NOT EXISTS form_schema_json TEXT;
 ALTER TABLE pur_farmer_settlement ADD COLUMN IF NOT EXISTS fund_account_id INTEGER;
+ALTER TABLE pur_farmer_settlement ADD COLUMN IF NOT EXISTS pay_channel TEXT;
+ALTER TABLE pur_farmer_settlement ADD COLUMN IF NOT EXISTS pay_source TEXT;
 ALTER TABLE fin_prepay_prepaid ADD COLUMN IF NOT EXISTS fund_account_id INTEGER;
 ALTER TABLE fin_sales_return_finance ADD COLUMN IF NOT EXISTS fund_account_id INTEGER;
 ALTER TABLE sl_sales_order ADD COLUMN IF NOT EXISTS received_amount DOUBLE PRECISION NOT NULL DEFAULT 0;

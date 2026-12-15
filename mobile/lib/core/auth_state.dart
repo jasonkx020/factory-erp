@@ -6,7 +6,12 @@ import 'api_client.dart';
 import 'role_codes.dart';
 
 class AuthState extends ChangeNotifier {
-  AuthState(this.api);
+  AuthState(this.api) {
+    api.onSessionExpired = () {
+      // ApiClient 已 clearTokens；此处清用户态并通知回登录页
+      logout();
+    };
+  }
 
   final ApiClient api;
 

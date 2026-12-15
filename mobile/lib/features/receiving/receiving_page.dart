@@ -14,6 +14,7 @@ import '../../widgets/form_section_header.dart';
 import '../../widgets/form_sticky_actions.dart';
 import '../../widgets/hub_entry_tile.dart';
 import '../../widgets/trace_code_field.dart';
+import 'field_settle_sheet.dart';
 import 'gate_inbound_wizard.dart';
 import 'trace_code_qr_sheet.dart';
 import 'weigh_ticket_local_store.dart';
@@ -101,6 +102,8 @@ class _ReceivingPageState extends State<ReceivingPage> {
   bool _generatedTraceThisTicket = false;
   bool _reusePrompted = false;
   bool _ticketsFromLocal = false;
+  /// 单据列表仅看仓管已退回
+  bool _ticketFilterReturned = false;
   /// 单据列表日期范围（默认近 3 日：今天-2 ～ 今天）
   late DateTime _ticketDateFrom;
   late DateTime _ticketDateTo;
@@ -246,7 +249,13 @@ class _ReceivingPageState extends State<ReceivingPage> {
       case 'SELF_ASSIGN_FORBIDDEN':
         return '不能指派自己为下一处理人，请选择其他仓管账号';
       case 'NO_ASSIGNEE_AVAILABLE':
-        return '没有可指派的下一处理人，请先配置仓管人员';
+        return '没有可指派的下一处理人，请联系管理员配置「过磅流程编排」与仓管账号';
+      case 'FIELD_SETTLE_REQUIRED':
+        return '须先完成现场结清';
+      case 'SETTLE_MODE_GATE_ONLY':
+        return '先结后入仅适用于过磅入厂';
+      case 'AMOUNT_MISMATCH':
+        return '结清金额与应付不一致';
       case 'BATCH_CODE_USED':
         return '该溯源码状态异常，请刷新后重试';
       case 'BATCH_CODE_ENDED':
@@ -654,16 +663,15 @@ class _ReceivingPageState extends State<ReceivingPage> {
     }
     setState(() => _searchingFarmer = true);
     final api = context.read<AuthState>().api;
-    final useMobile = byMobile || RegExp(r'\d').hasMatch(q);
-    final path = useMobile
-        ? '/purchase/farmers?mobile=${Uri.encodeQueryComponent(q)}&page_size=20'
-        : '/purchase/farmers?name=${Uri.encodeQueryComponent(q)}&page_size=20';
+    // 1A：搜个人供应商（q 同时匹配姓名/手机；byMobile 仅影响提示，查询同一接口）
+    final path =
+        '/purchase/suppliers?party_kind=person&q=${Uri.encodeQueryComponent(q)}&page_size=20${byMobile ? '&status=qualified' : ''}';
     final r = await api.get(path);
     if (!mounted) return;
     setState(() {
       _searchingFarmer = false;
       _farmerHits = r.ok ? ApiClient.listOf(r.data) : [];
-      if (!r.ok) _msg = '农户搜索失败：${r.msg}';
+      if (!r.ok) _msg = '供应商搜索失败：${r.msg}';
     });
   }
 
@@ -962,6 +970,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
     String? nextRole,
     String? nextNodeId,
     int? nextAssigneeUserId,
+    String settleMode = 'after_inbound',
   }) async {
     if (!_batchOk) {
       await _validateBatch();
@@ -985,7 +994,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
       return false;
     }
     if (_receiveKind == 'gate' && (_farmerId == null || _farmerId! <= 0) && _partyName.text.trim().isEmpty) {
-      _promptRequired('请关联农户或填写农户姓名');
+      _promptRequired('请关联供应商或填写姓名');
       return false;
     }
     final varietyName = _varietyName() == '-' ? '鲜木薯' : _varietyName();
@@ -1014,10 +1023,12 @@ class _ReceivingPageState extends State<ReceivingPage> {
       if (gatePhotos != null) 'photos': gatePhotos,
       'remark': _remark.text.trim(),
       'activate': true,
+      if (_receiveKind == 'gate') 'settle_mode': settleMode,
     };
     if (_receiveKind == 'gate') {
       body.addAll({
-        'farmer_id': _farmerId ?? 0,
+        'supplier_id': _farmerId ?? 0,
+        'farmer_id': _farmerId ?? 0, // 兼容：后端按供应商解析
         'party_name': _partyName.text.trim(),
         'party_mobile': _partyMobile.text.trim(),
         'origin': _origin.text.trim(),
@@ -1072,7 +1083,13 @@ class _ReceivingPageState extends State<ReceivingPage> {
     final data = r.data is Map ? Map<String, dynamic>.from(r.data as Map) : <String, dynamic>{};
     final docNo = data['doc_no']?.toString() ?? '';
     final trace = data['trace_code']?.toString() ?? '';
-    final okMsg = trace.isNotEmpty ? '已创建并绑定 · $docNo · 溯源码 $trace' : '已创建并绑定 · $docNo';
+    final createdFarmerId = (data['farmer_id'] as num?)?.toInt() ?? (data['supplier_id'] as num?)?.toInt() ?? 0;
+    final simpleOnboard = _receiveKind == 'gate' && (_farmerId == null || _farmerId! <= 0) && createdFarmerId > 0;
+    var okMsg = trace.isNotEmpty ? '已创建并绑定 · $docNo · 溯源码 $trace' : '已创建并绑定 · $docNo';
+    if (simpleOnboard) {
+      okMsg =
+          '$okMsg\n已简易建档供应商 #$createdFarmerId，请到 Admin「原料供应商查补」补证件';
+    }
     if (_receiveKind == 'gate') {
       await WeighTicketLocalStore.save(_localUserId(), {
         ...data,
@@ -1080,6 +1097,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
         'trace_code': trace.isNotEmpty ? trace : _batchNo.text.trim().toUpperCase(),
         'batch_no': _batchNo.text.trim().toUpperCase(),
         'farmer_id': data['farmer_id'] ?? _farmerId,
+        'supplier_id': data['supplier_id'] ?? data['farmer_id'] ?? _farmerId,
         'party_name': data['party_name'] ?? _partyName.text.trim(),
         'party_mobile': data['party_mobile'] ?? _partyMobile.text.trim(),
         'origin': data['origin'] ?? _origin.text.trim(),
@@ -1101,10 +1119,17 @@ class _ReceivingPageState extends State<ReceivingPage> {
     final showQr = _generatedTraceThisTicket && _receiveKind == 'gate';
     final qrCode = _batchNo.text.trim().toUpperCase();
     final farmerName = _partyName.text.trim();
+    final needFieldSettle = settleMode == 'field_first' &&
+        ((data['settlement_id'] as num?)?.toInt() ?? 0) > 0 &&
+        (data['settlement_status']?.toString() ?? '') != 'settle_paid';
     if (widget.popOnCreated || _isSubPage) {
       if (mounted) {
         if (showQr) {
           await showTraceCodeQrSheet(context, code: qrCode, farmerName: farmerName);
+        }
+        if (!mounted) return true;
+        if (needFieldSettle) {
+          await _openFieldSettle(data);
         }
         if (!mounted) return true;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(okMsg)));
@@ -1125,11 +1150,44 @@ class _ReceivingPageState extends State<ReceivingPage> {
       if (showQr) {
         await showTraceCodeQrSheet(context, code: qrCode, farmerName: farmerName);
       }
+      if (mounted && needFieldSettle) {
+        await _openFieldSettle(data);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(okMsg)));
       }
     }
     return true;
+  }
+
+  Future<void> _openFieldSettle(Map<String, dynamic> data) async {
+    final sid = (data['settlement_id'] as num?)?.toInt() ?? 0;
+    if (sid <= 0) return;
+    final amt = (data['settlement_amount'] as num?)?.toDouble() ??
+        (data['settle_amount'] as num?)?.toDouble() ??
+        0;
+    final bd = data['settle_breakdown'];
+    double amount = amt;
+    String? settleDoc = data['settlement_doc_no']?.toString();
+    if (bd is Map) {
+      final m = Map<String, dynamic>.from(bd);
+      amount = (m['amount'] as num?)?.toDouble() ?? amount;
+      settleDoc ??= m['doc_no']?.toString();
+    }
+    final ok = await showFieldSettleSheet(
+      context,
+      settlementId: sid,
+      amount: amount,
+      settlementDocNo: settleDoc,
+      weighDocNo: data['doc_no']?.toString(),
+    );
+    if (!mounted) return;
+    if (ok == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已现场结清，可待仓管入厂确认')),
+      );
+      await _refresh();
+    }
   }
 
   Widget _gateWizard() {
@@ -1182,6 +1240,15 @@ class _ReceivingPageState extends State<ReceivingPage> {
         if (_bindingLocked) return;
         setState(_clearFarmerLink);
       },
+      onOpenSupplierOnboard: () async {
+        final r = await Navigator.of(context).pushNamed('/supplier-onboard');
+        if (r is Map && mounted) {
+          setState(() {
+            _applyFarmer(Map<String, dynamic>.from(r));
+            _farmerHits = [];
+          });
+        }
+      },
       onTapManualTrace: _onTapManualTrace,
       onGenerateTraceCode: _generateTraceCodeForGate,
       onShowGeneratedQr: _showGeneratedQr,
@@ -1198,10 +1265,11 @@ class _ReceivingPageState extends State<ReceivingPage> {
       onTakePhoto: (slot) => _takePhoto(slot: slot),
       onRemovePhoto: _removeGatePhoto,
       onMsg: _promptRequired,
-      onSubmit: ({required nextRole, nextNodeId, nextAssigneeUserId}) => _create(
+      onSubmit: ({required nextRole, nextNodeId, nextAssigneeUserId, settleMode = 'after_inbound'}) => _create(
         nextRole: nextRole,
         nextNodeId: nextNodeId,
         nextAssigneeUserId: nextAssigneeUserId,
+        settleMode: settleMode,
       ),
     );
   }
@@ -1228,6 +1296,10 @@ class _ReceivingPageState extends State<ReceivingPage> {
     switch (phase) {
       case 'await_gate':
         return Colors.orange.shade700;
+      case 'await_field_settle':
+        return Colors.deepOrange.shade700;
+      case 'field_settled_await_gate':
+        return Colors.teal.shade700;
       case 'await_stockin':
         return Colors.indigo.shade700;
       case 'await_warehouse':
@@ -1273,6 +1345,10 @@ class _ReceivingPageState extends State<ReceivingPage> {
     switch (phase) {
       case 'await_gate':
         return '待入厂';
+      case 'await_field_settle':
+        return '待现场结清';
+      case 'field_settled_await_gate':
+        return '已结清·待入厂';
       case 'await_stockin':
         return '待入库';
       case 'await_warehouse':
@@ -1284,8 +1360,10 @@ class _ReceivingPageState extends State<ReceivingPage> {
       case 'stocked_done':
         return '已入库';
       case 'pending_bind':
-        return '待绑定';
+      case 'pending_confirm':
+        return '待确认出码';
       case 'returned_by_warehouse':
+      case 'returned':
         return '仓管已退回';
     }
     final st = m['status']?.toString() ?? '';
@@ -1299,7 +1377,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
       case 'qc_fail':
         return '质检不合格';
       case 'pending_confirm':
-        return '待绑定';
+        return '待确认出码';
       case 'weighed':
         return kind == 'stockin' ? '待仓管确认' : '待入厂';
       case 'gate_accepted':
@@ -1325,7 +1403,14 @@ class _ReceivingPageState extends State<ReceivingPage> {
       final base = remark.isEmpty ? '请核对修正后重新推仓管' : '退回原因：$remark';
       return assignee.isEmpty ? base : '$base · 处理人 $assignee';
     }
-    if (phase == 'await_gate' || (st == 'weighed' && kind != 'stockin')) {
+    if (phase == 'await_field_settle') {
+      return '田间先结后入：请登记现金/微信转账凭证后再入厂';
+    }
+    if (phase == 'field_settled_await_gate') {
+      final base = '已现场结清，等待仓管入厂确认';
+      return assignee.isEmpty ? base : '$base · 处理人 $assignee';
+    }
+    if (phase == 'await_gate' || (st == 'weighed' && kind != 'stockin' && (m['settle_mode']?.toString() ?? '') != 'field_first')) {
       final base = '等待仓管接收入厂';
       return assignee.isEmpty ? base : '$base · 处理人 $assignee';
     }
@@ -1338,7 +1423,11 @@ class _ReceivingPageState extends State<ReceivingPage> {
       return assignee.isEmpty ? base : '$base · 处理人 $assignee';
     }
     if (phase == 'await_finance') {
-      return assignee.isEmpty ? '已入仓，待财务结算' : '已入仓，待财务结算 · 处理人 $assignee';
+      final settleNo = (m['settlement_doc_no']?.toString() ?? '').trim();
+      final base = settleNo.isEmpty
+          ? '已入仓·待结算：请到 Admin「农户结算」核价支付（App 不开放支付）'
+          : '已入仓·待结算 $settleNo：请到 Admin「农户结算」核价支付（App 不开放支付）';
+      return assignee.isEmpty ? base : '$base · 处理人 $assignee';
     }
     return null;
   }
@@ -1407,7 +1496,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
       if (_varieties.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('暂无可用品种，请先在后台配置', style: TextStyle(color: Colors.orange)),
+          child: Text('暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置', style: TextStyle(color: Colors.orange)),
         )
       else
         FormRow(
@@ -1488,13 +1577,57 @@ class _ReceivingPageState extends State<ReceivingPage> {
     ];
   }
 
+  String _ticketsHubSubtitle() {
+    final returned = _tickets.where((e) {
+      final m = Map<String, dynamic>.from(e as Map);
+      final phase = m['process_phase']?.toString() ?? '';
+      final st = m['status']?.toString() ?? '';
+      return st == 'returned' || phase == 'returned_by_warehouse';
+    }).length;
+    final awaitSettle = _tickets.where((e) {
+      final m = Map<String, dynamic>.from(e as Map);
+      return m['process_phase']?.toString() == 'await_finance';
+    }).length;
+    final parts = <String>[];
+    if (_tickets.isNotEmpty) parts.add('近几日 ${_tickets.length} 单');
+    if (returned > 0) parts.add('已退回 $returned');
+    if (awaitSettle > 0) parts.add('待结算 $awaitSettle');
+    return parts.isEmpty ? '查看过磅进度 / 退回再推 / 待结算提示' : parts.join(' · ');
+  }
+
+  List<dynamic> get _ticketsDisplay {
+    final list = List<dynamic>.from(_tickets);
+    if (_ticketFilterReturned) {
+      return list.where((e) {
+        final m = Map<String, dynamic>.from(e as Map);
+        final phase = m['process_phase']?.toString() ?? '';
+        final st = m['status']?.toString() ?? '';
+        return st == 'returned' || phase == 'returned_by_warehouse';
+      }).toList();
+    }
+    list.sort((a, b) {
+      int rank(dynamic e) {
+        final m = Map<String, dynamic>.from(e as Map);
+        final phase = m['process_phase']?.toString() ?? '';
+        final st = m['status']?.toString() ?? '';
+        if (st == 'returned' || phase == 'returned_by_warehouse') return 0;
+        if (phase == 'await_field_settle') return 1;
+        if (phase == 'await_finance') return 2;
+        return 3;
+      }
+
+      return rank(a).compareTo(rank(b));
+    });
+    return list;
+  }
+
   Widget _kindChooser() {
     return ListView(
       padding: EdgeInsets.fromLTRB(16, widget.asTab ? 40 : 16, 16, 16),
       children: [
         const Text('采购', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
-        const Text('选择业务入口；创建生效后回到本页', style: TextStyle(fontSize: 13, color: Colors.black54)),
+        const Text('现场建单主路径；创建生效后回到本页', style: TextStyle(fontSize: 13, color: Colors.black54)),
         if (_msg.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(
@@ -1513,13 +1646,36 @@ class _ReceivingPageState extends State<ReceivingPage> {
           enabled: _canRecv,
           icon: Icons.login,
           title: '过磅入厂',
-          subtitle: '扫溯源码过磅，建单即与农户绑定并推仓管',
+          subtitle: '扫溯源码过磅，建单即与供应商绑定并推仓管',
           onTap: () => _chooseReceiveKind('gate'),
+        ),
+        HubEntryTile(
+          enabled: _canRecv,
+          icon: Icons.inventory_2_outlined,
+          title: '过磅入库',
+          subtitle: '凭入厂批号过磅入库，推仓管分板',
+          onTap: () => _chooseReceiveKind('stockin'),
+        ),
+        HubEntryTile(
+          enabled: _canRecv,
+          icon: Icons.badge_outlined,
+          title: '供应商录入',
+          subtitle: '个人/企业建档：证件拍照，OCR 失败可手填',
+          onTap: () async {
+            final r = await Navigator.of(context).pushNamed('/supplier-onboard');
+            if (r is Map && mounted) {
+              setState(() {
+                _applyFarmer(Map<String, dynamic>.from(r));
+                _msg = '已选用新建供应商，可继续过磅；证件不全请到 Admin「原料供应商查补」补件';
+                _msgIsError = false;
+              });
+            }
+          },
         ),
         HubEntryTile(
           icon: Icons.receipt_long_outlined,
           title: '单据',
-          subtitle: '查看过磅单与绑定状态',
+          subtitle: _ticketsHubSubtitle(),
           onTap: () => _openSection(RecvHubSection.tickets),
         ),
         HubEntryTile(
@@ -1903,6 +2059,12 @@ class _ReceivingPageState extends State<ReceivingPage> {
                   style: const TextStyle(fontSize: 13, color: Colors.black54),
                 ),
               ),
+              FilterChip(
+                label: const Text('已退回'),
+                selected: _ticketFilterReturned,
+                onSelected: (v) => setState(() => _ticketFilterReturned = v),
+                visualDensity: VisualDensity.compact,
+              ),
               TextButton(
                 onPressed: () {
                   setState(_resetTicketDateDefault);
@@ -1928,19 +2090,19 @@ class _ReceivingPageState extends State<ReceivingPage> {
         Expanded(
           child: RefreshIndicator(
             onRefresh: _refresh,
-            child: _tickets.isEmpty
+            child: _ticketsDisplay.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      SizedBox(height: 80),
-                      Center(child: Text('暂无过磅单据')),
+                    children: [
+                      const SizedBox(height: 80),
+                      Center(child: Text(_ticketFilterReturned ? '当前范围无已退回单据' : '暂无过磅单据')),
                     ],
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(12),
-                    itemCount: _tickets.length,
+                    itemCount: _ticketsDisplay.length,
                     itemBuilder: (context, i) {
-                      final m = Map<String, dynamic>.from(_tickets[i] as Map);
+                      final m = Map<String, dynamic>.from(_ticketsDisplay[i] as Map);
                       final id = _ticketExpandId(m);
                       final st = m['status']?.toString() ?? '';
                       final phase = m['process_phase']?.toString() ?? '';
@@ -2006,6 +2168,23 @@ class _ReceivingPageState extends State<ReceivingPage> {
                                     padding: const EdgeInsets.only(top: 4),
                                     child: Text(hint, style: TextStyle(fontSize: 12, color: Colors.orange.shade800)),
                                   ),
+                                if (phase == 'await_field_settle')
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FilledButton.tonal(
+                                      onPressed: () async {
+                                        final sid = (m['settlement_id'] as num?)?.toInt() ?? 0;
+                                        if (sid <= 0) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(content: Text('暂无结算单，请刷新后重试')),
+                                          );
+                                          return;
+                                        }
+                                        await _openFieldSettle(m);
+                                      },
+                                      child: const Text('去结清'),
+                                    ),
+                                  ),
                                 if (st == 'returned' || phase == 'returned_by_warehouse')
                                   Align(
                                     alignment: Alignment.centerRight,
@@ -2014,6 +2193,18 @@ class _ReceivingPageState extends State<ReceivingPage> {
                                       child: const Text('重新推仓管'),
                                     ),
                                   ),
+                                if (phase == 'await_finance' ||
+                                    (st == 'stocked' && kind == 'gate' && (m['settlement_doc_no'] ?? '').toString().isNotEmpty))
+                                  Builder(builder: (_) {
+                                    final sn = (m['settlement_doc_no'] ?? '').toString().trim();
+                                    final tip = sn.isEmpty
+                                        ? '结算进度：请到 Admin「农户结算」结清（App 不开放支付）'
+                                        : '结算进度 $sn：请到 Admin「农户结算」结清（App 不开放支付）';
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(tip, style: TextStyle(fontSize: 12, color: Colors.teal.shade800)),
+                                    );
+                                  }),
                                 if (expanded) ...[
                                   const Divider(height: 20),
                                   if (loadingDetail)

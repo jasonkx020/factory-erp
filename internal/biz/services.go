@@ -12,6 +12,7 @@ import (
 
 	"erp/internal/api"
 	"erp/internal/notify"
+	"erp/internal/ocr"
 	"erp/internal/persistence/sqlutil"
 	"erp/internal/store"
 )
@@ -24,8 +25,9 @@ type Services struct {
 	Store            *store.Store
 	TraceHMACSecret  string
 	Notify           *notify.Service
-	OCREnabled       bool
-	OCRProvider      string
+	OCR              *ocr.Service
+	OCREnabled       bool   // deprecated: prefer OCR.Ready(); kept for diagnostics
+	OCRProvider      string // deprecated: prefer OCR.ProviderName()
 	Role             string
 	IntegrationToken string
 	Remote           *IntegrationClient

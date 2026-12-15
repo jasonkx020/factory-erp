@@ -13,7 +13,7 @@ import (
 
 // systemModules 与前端 SYSTEM_ADMIN_MODULES 对齐
 var systemModules = []string{
-	"基础设置", "自定义打印", "自定义菜单", "自定义权限", "表格自定义", "公式设置",
+	"基础设置", "税务档案", "自定义打印", "自定义菜单", "自定义权限", "表格自定义", "公式设置",
 	"销售设置", "生产设置", "物流信息管理", "审批流程设定", "登录控制",
 	"批量改价", "批量核算工资", "单据审批", "单据锁定", "单据通知", "单据编辑", "单据删除",
 	"事项提醒", "多条件检索", "账户冻结", "财审管控", "学堂管理", "知识库", "图纸管理",
@@ -23,6 +23,7 @@ var systemModules = []string{
 // resourceKey → 系统管理中文模块
 var systemResourceModule = map[string]string{
 	"system/settings":               "基础设置",
+	"finance/tax-profile":           "税务档案",
 	"system/print-templates":        "自定义打印",
 	"iam/menus":                     "自定义菜单",
 	"iam/permissions":               "自定义权限",

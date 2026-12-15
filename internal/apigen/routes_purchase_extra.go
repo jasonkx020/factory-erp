@@ -28,4 +28,44 @@ func RegisterPurchaseExtra(r *gin.RouterGroup, h Handler) {
 	))
 
 	r.POST("/biz/uploads", h.Dispatch("POST", "/api/v1/biz/uploads", "/biz/uploads", "biz/uploads", "create"))
+
+	r.POST("/purchase/ocr/id-card", h.Dispatch("POST", "/api/v1/purchase/ocr/id-card", "/purchase/ocr/id-card", "purchase/suppliers", "create"))
+	r.POST("/purchase/ocr/business-license", h.Dispatch("POST", "/api/v1/purchase/ocr/business-license", "/purchase/ocr/business-license", "purchase/suppliers", "create"))
+
+	r.GET("/purchase/suppliers/:id/change-logs", h.Dispatch(
+		"GET",
+		"/api/v1/purchase/suppliers/{id}/change-logs",
+		"/purchase/suppliers/:id/change-logs",
+		"purchase/suppliers",
+		"list",
+	))
+
+	r.GET("/purchase/farmer-settlements/:id", h.Dispatch(
+		"GET",
+		"/api/v1/purchase/farmer-settlements/{id}",
+		"/purchase/farmer-settlements/:id",
+		"purchase/farmer-settlements",
+		"get",
+	))
+	r.PUT("/purchase/farmer-settlements/:id", h.Dispatch(
+		"PUT",
+		"/api/v1/purchase/farmer-settlements/{id}",
+		"/purchase/farmer-settlements/:id",
+		"purchase/farmer-settlements",
+		"update",
+	))
+	r.PATCH("/purchase/farmer-settlements/:id", h.Dispatch(
+		"PATCH",
+		"/api/v1/purchase/farmer-settlements/{id}",
+		"/purchase/farmer-settlements/:id",
+		"purchase/farmer-settlements",
+		"update",
+	))
+	r.POST("/purchase/farmer-settlements/:id/field-pay", h.Dispatch(
+		"POST",
+		"/api/v1/purchase/farmer-settlements/{id}/field-pay",
+		"/purchase/farmer-settlements/:id/field-pay",
+		"purchase/farmer-settlements",
+		"action:field-pay",
+	))
 }

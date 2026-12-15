@@ -365,6 +365,30 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/purchase/suppliers/:id/change-logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/farmer-settlements"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/farmer-settlements/summary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/farmer-settlements/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/farmers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/farmers/:id"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/purchase/requests"
   },
   {
@@ -378,22 +402,6 @@
   {
     "method": "GET",
     "path": "/api/v1/purchase/returns/:id"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/purchase/farmers"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/purchase/farmers/:id"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/purchase/farmer-settlements"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/purchase/farmer-settlements/summary"
   },
   {
     "method": "GET",
@@ -1105,6 +1113,34 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/finance/vat-periods"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods/export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods/:id/export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-reconcile"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vouchers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vouchers/:id"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/finance/account-subjects"
   },
   {
@@ -1205,11 +1241,15 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/finance/vouchers"
+    "path": "/api/v1/finance/tax-profile"
   },
   {
     "method": "GET",
-    "path": "/api/v1/finance/vouchers/:id"
+    "path": "/api/v1/finance/trial-balance"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/journal"
   },
   {
     "method": "GET",
@@ -2125,7 +2165,19 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/purchase/farmer-settlements/:id/field-pay"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/purchase/farmers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/ocr/id-card"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/ocr/business-license"
   },
   {
     "method": "POST",
@@ -2785,6 +2837,158 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/finance/cost-accountings"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/cost-accountings/:id/calc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/cost-allocations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/cost-allocations/:id/revoke"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/contract-profits/recalc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/cashier-reconciles"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/cashier-reconciles/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/approvals/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/approvals/:id/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/arap-adjusts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/arap-adjusts/:id/post"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/account-subjects"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/fund-transfers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/fund-transfers/:id/post"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/fund-accounts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/fx-settlements"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/fx-settlements/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/vouchers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/vouchers/:id/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/vouchers/:id/post"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/vat-periods/generate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/month-closes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/month-closes/:id/reopen"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/miniprogram-bills/reconcile"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/payment-recognitions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/payment-recognitions/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/prepay-prepaids"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/receipt-writeoffs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/receipt-writeoffs/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/receipt-alerts/:id/handle"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/sales-return-finances"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/sales-return-finances/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/statements/generate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/invoices"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/invoices/:id/certify"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/invoices/:id/post-voucher"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/ledger-entries"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/tax-profile"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/hr/overtime-patches"
   },
   {
@@ -2930,142 +3134,6 @@
   {
     "method": "POST",
     "path": "/api/v1/hr/id-card/ocr"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/cost-accountings"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/cost-accountings/:id/calc"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/cost-allocations"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/cost-allocations/:id/revoke"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/contract-profits/recalc"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/cashier-reconciles"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/cashier-reconciles/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/approvals/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/approvals/:id/reject"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/arap-adjusts"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/arap-adjusts/:id/post"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/account-subjects"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/fund-transfers"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/fund-transfers/:id/post"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/fund-accounts"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/fx-settlements"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/fx-settlements/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/month-closes"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/month-closes/:id/reopen"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/miniprogram-bills/reconcile"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/payment-recognitions"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/payment-recognitions/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/prepay-prepaids"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/receipt-writeoffs"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/receipt-writeoffs/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/receipt-alerts/:id/handle"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/sales-return-finances"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/sales-return-finances/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/statements/generate"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/vouchers"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/vouchers/:id/approve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/vouchers/:id/post"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/invoices"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/finance/ledger-entries"
   },
   {
     "method": "POST",
@@ -3493,6 +3561,10 @@
   },
   {
     "method": "PUT",
+    "path": "/api/v1/purchase/farmer-settlements/:id"
+  },
+  {
+    "method": "PUT",
     "path": "/api/v1/purchase/plans/:id"
   },
   {
@@ -3845,6 +3917,10 @@
   },
   {
     "method": "PUT",
+    "path": "/api/v1/finance/tax-profile"
+  },
+  {
+    "method": "PUT",
     "path": "/api/v1/hr/attendance/geofences/:id"
   },
   {
@@ -3942,5 +4018,9 @@
   {
     "method": "PUT",
     "path": "/api/v1/report/dashboards/boss/widgets"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/purchase/farmer-settlements/:id"
   }
 ]

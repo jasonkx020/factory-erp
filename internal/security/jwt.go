@@ -14,6 +14,9 @@ import (
 
 const UserTypePlatform = "platform"
 
+// clockSkew 签发时把时间往回偏，解析时再给同等 leeway，避免机器时钟略快导致 token「太超前」。
+const clockSkew = 60 * time.Second
+
 type Claims struct {
 	UserID      int64    `json:"user_id"`
 	LoginName   string   `json:"login_name"`
@@ -63,7 +66,7 @@ func CheckPassword(hash, plain string) bool {
 }
 
 func IssueToken(secret string, ttlMin int, claims Claims) (string, error) {
-	now := time.Now()
+	now := time.Now().Add(-clockSkew)
 	claims.RegisteredClaims = jwt.RegisteredClaims{
 		ID:        uuid.NewString(),
 		IssuedAt:  jwt.NewNumericDate(now),
@@ -80,7 +83,7 @@ func ParseToken(secret, tokenStr string) (*Claims, error) {
 			return nil, errors.New("unexpected signing method")
 		}
 		return []byte(secret), nil
-	})
+	}, jwt.WithLeeway(clockSkew))
 	if err != nil {
 		return nil, err
 	}

@@ -49,10 +49,17 @@ type OAuthConfig struct {
 	Providers map[string]string `yaml:"providers"` // provider -> secret/appid placeholder
 }
 
-// OCRConfig 身份证 OCR（默认关闭）。
+// OCRConfig 证件 OCR（默认关闭）。provider: mock | baidu
 type OCRConfig struct {
-	Enabled  bool   `yaml:"enabled"`
-	Provider string `yaml:"provider"`
+	Enabled  bool            `yaml:"enabled"`
+	Provider string          `yaml:"provider"` // mock（联调演示）| baidu（云识别）
+	Baidu    OCRBaiduConfig  `yaml:"baidu"`
+}
+
+// OCRBaiduConfig 百度 AI 文字识别（身份证 / 营业执照）。
+type OCRBaiduConfig struct {
+	APIKey    string `yaml:"api_key"`
+	SecretKey string `yaml:"secret_key"`
 }
 
 type SeedConfig struct {
@@ -277,6 +284,12 @@ func applyEnv(c *Config) {
 	}
 	if v := os.Getenv("ERP_OCR_PROVIDER"); v != "" {
 		c.OCR.Provider = v
+	}
+	if v := os.Getenv("ERP_OCR_BAIDU_API_KEY"); v != "" {
+		c.OCR.Baidu.APIKey = v
+	}
+	if v := os.Getenv("ERP_OCR_BAIDU_SECRET_KEY"); v != "" {
+		c.OCR.Baidu.SecretKey = v
 	}
 	if v := os.Getenv("ERP_RUNTIME_ROLE"); v != "" {
 		c.Runtime.Role = v

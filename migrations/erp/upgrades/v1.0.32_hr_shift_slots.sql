@@ -11,5 +11,5 @@ UPDATE hr_shift SET am_start = start_time WHERE COALESCE(am_start, '') = '' AND 
 UPDATE hr_shift SET am_end = end_time WHERE COALESCE(am_end, '') = '' AND COALESCE(end_time, '') <> '';
 
 INSERT INTO erp_schema_migration (version, description, checksum)
-VALUES ('v1.0.32', 'hr_shift am/rest/pm time slots', 'hr-shift-slots-v1')
+VALUES ('v1.0.32', 'hr_shift am/rest/pm time slots', '3a454b9b9f6f4d509249491cc4a7a2fb6777e73b2b01f8195ba21163042a4ffc')
 ON CONFLICT (version) DO NOTHING;

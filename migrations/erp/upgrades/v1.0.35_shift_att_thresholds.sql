@@ -33,5 +33,5 @@ WHERE id IN (
 AND NOT EXISTS (SELECT 1 FROM hr_shift WHERE COALESCE(is_default,0)=1);
 
 INSERT INTO erp_schema_migration (version, description, checksum)
-VALUES ('v1.0.35', 'shift late/early thresholds + default + month early_times', 'hr-shift-att-thresholds-v1')
+VALUES ('v1.0.35', 'shift late/early thresholds + default + month early_times', '3a8fbb5276422ddc9488480eca00649a1133b6a7d51a4f7989ef65ccfa99a05e')
 ON CONFLICT (version) DO NOTHING;

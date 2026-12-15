@@ -729,7 +729,8 @@ export const purchaseApi = {
   getArrival: (id: number) => api.get(`/purchase/inbound-arrivals/${id}`),
   qcArrival: (id: number, body: Record<string, unknown>) =>
     api.post(`/purchase/inbound-arrivals/${id}/qc`, body),
-  weighTickets: () => api.get<PageData>('/purchase/weigh-tickets'),
+  weighTickets: (params?: string) =>
+    api.get<PageData>(`/purchase/weigh-tickets${params ? `?${params}` : ''}`),
   createWeighTicket: (body: Record<string, unknown>) => api.post('/purchase/weigh-tickets', body),
   getWeighTicket: (id: number) => api.get(`/purchase/weigh-tickets/${id}`),
   qcWeighTicket: (id: number, body: Record<string, unknown>) =>
@@ -764,11 +765,18 @@ export const purchaseApi = {
     api.post('/purchase/trace-batch-codes/void', body),
   endTraceBatchCode: (body: Record<string, unknown>) =>
     api.post('/purchase/trace-batch-codes/end', body),
-  farmerSettlements: () => api.get<PageData>('/purchase/farmer-settlements'),
-  farmerSettlementSummary: () => api.get('/purchase/farmer-settlements/summary'),
+  farmerSettlements: (params?: string) =>
+    api.get<PageData>(`/purchase/farmer-settlements${params ? `?${params}` : ''}`),
+  getFarmerSettlement: (id: number) => api.get(`/purchase/farmer-settlements/${id}`),
+  farmerSettlementSummary: (params?: string) =>
+    api.get(`/purchase/farmer-settlements/summary${params ? `?${params}` : ''}`),
   settleFarmer: (body: Record<string, unknown>) => api.post('/purchase/farmer-settlements', body),
+  updateFarmerSettlement: (id: number, body: Record<string, unknown>) =>
+    api.put(`/purchase/farmer-settlements/${id}`, body),
   payFarmerSettlement: (id: number, body: Record<string, unknown>) =>
     api.post(`/purchase/farmer-settlements/${id}/pay`, body),
+  fieldPayFarmerSettlement: (id: number, body: Record<string, unknown>) =>
+    api.post(`/purchase/farmer-settlements/${id}/field-pay`, body),
   traceLot: (code: string) => api.get(`/purchase/trace-lots/${encodeURIComponent(code)}`),
   verifyTraceLot: (body: Record<string, unknown>) => api.post('/purchase/trace-lots/verify', body),
   suppliers: (params?: string) => api.get<PageData>(`/purchase/suppliers${params ? `?${params}` : ''}`),
@@ -776,6 +784,38 @@ export const purchaseApi = {
   createSupplier: (body: Record<string, unknown>) => api.post('/purchase/suppliers', body),
   updateSupplier: (id: number, body: Record<string, unknown>) => api.put(`/purchase/suppliers/${id}`, body),
   removeSupplier: (id: number) => api.del(`/purchase/suppliers/${id}`),
+  supplierChangeLogs: (id: number, params?: string) =>
+    api.get<PageData>(`/purchase/suppliers/${id}/change-logs${params ? `?${params}` : ''}`),
+  ocrIdCard: async (file: File, side: 'front' | 'back' = 'front') => {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('side', side)
+    const headers: Record<string, string> = {}
+    const t = getAccessToken()
+    if (t) headers.Authorization = `Bearer ${t}`
+    const res = await fetch(`${getApiBase()}/purchase/ocr/id-card`, { method: 'POST', headers, body: fd })
+    return (await res.json()) as ApiEnvelope<{
+      name?: string
+      id_card_no?: string
+      address?: string
+      side?: string
+    }>
+  },
+  ocrBusinessLicense: async (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const headers: Record<string, string> = {}
+    const t = getAccessToken()
+    if (t) headers.Authorization = `Bearer ${t}`
+    const res = await fetch(`${getApiBase()}/purchase/ocr/business-license`, { method: 'POST', headers, body: fd })
+    return (await res.json()) as ApiEnvelope<{
+      name?: string
+      uscc?: string
+      license_no?: string
+      legal_person?: string
+      address?: string
+    }>
+  },
   qualify: (id: number) => api.post(`/purchase/suppliers/${id}/qualify`, {}),
   freeze: (id: number) => api.post(`/purchase/suppliers/${id}/freeze`, {}),
   blacklist: (id: number) => api.post(`/purchase/suppliers/${id}/blacklist`, {}),
@@ -870,8 +910,26 @@ export const financeApi = {
   approveVoucher: (id: number) => api.post(`/finance/vouchers/${id}/approve`, {}),
   postVoucher: (id: number) => api.post(`/finance/vouchers/${id}/post`, {}),
   invoices: () => api.get<PageData>('/finance/invoices'),
+  getInvoice: (id: number) => api.get(`/finance/invoices/${id}`),
   createInvoice: (body: Record<string, unknown>) => api.post('/finance/invoices', body),
+  updateInvoice: (id: number, body: Record<string, unknown>) => api.put(`/finance/invoices/${id}`, body),
   removeInvoice: (id: number) => api.del(`/finance/invoices/${id}`),
+  certifyInvoice: (id: number, body?: Record<string, unknown>) =>
+    api.post(`/finance/invoices/${id}/certify`, body || {}),
+  postInvoiceVoucher: (id: number) => api.post(`/finance/invoices/${id}/post-voucher`, {}),
+  taxProfile: () => api.get<PageData>('/finance/tax-profile'),
+  saveTaxProfile: (body: Record<string, unknown>) => api.put('/finance/tax-profile', body),
+  vatPeriods: () => api.get<PageData>('/finance/vat-periods'),
+  generateVatPeriod: (body?: Record<string, unknown>) =>
+    api.post('/finance/vat-periods/generate', body || {}),
+  exportVatPeriod: (period: string) =>
+    api.get(`/finance/vat-periods/export?period=${encodeURIComponent(period)}`),
+  vatReconcile: (period: string) =>
+    api.get(`/finance/vat-reconcile?period=${encodeURIComponent(period)}`),
+  trialBalance: (period: string) =>
+    api.get<PageData>(`/finance/trial-balance?period=${encodeURIComponent(period)}`),
+  journal: (period: string) =>
+    api.get<PageData>(`/finance/journal?period=${encodeURIComponent(period)}`),
   // 收款核单 / 认款
   writeoffs: () => api.get<PageData>('/finance/receipt-writeoffs'),
   createWriteoff: (body: Record<string, unknown>) => api.post('/finance/receipt-writeoffs', body),

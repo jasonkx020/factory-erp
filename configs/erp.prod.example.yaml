@@ -25,3 +25,7 @@ oauth:
   enabled: false
 ocr:
   enabled: false
+  provider: baidu
+  baidu:
+    api_key: ""      # 或环境变量 ERP_OCR_BAIDU_API_KEY
+    secret_key: ""   # 或环境变量 ERP_OCR_BAIDU_SECRET_KEY

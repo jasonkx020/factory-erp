@@ -19,6 +19,7 @@ import 'features/mine/account_center_page.dart';
 import 'features/mine/mine_page.dart';
 import 'features/notify/inbox_page.dart';
 import 'features/receiving/receiving_page.dart';
+import 'features/receiving/supplier_onboard_page.dart';
 import 'features/shell/factory_shell.dart';
 import 'features/shell/qc_shell.dart';
 import 'features/station/station_pass_page.dart';
@@ -122,6 +123,7 @@ class ErpEmployeeApp extends StatelessWidget {
           '/station': (_) => const StationPassPage(),
           '/trace-production': (_) => const TraceProductionPage(),
           '/receiving': (_) => const ReceivingPage(),
+          '/supplier-onboard': (_) => const SupplierOnboardPage(),
           '/warehouse': (_) => const WarehousePage(),
           '/knowledge': (_) => const KnowledgePage(),
           '/mine': (_) => const MinePage(),

@@ -18,5 +18,5 @@ ALTER TABLE hr_attendance_record ADD COLUMN IF NOT EXISTS punch_accuracy_m DOUBL
 ALTER TABLE hr_attendance_record ADD COLUMN IF NOT EXISTS geofence_id BIGINT;
 
 INSERT INTO erp_schema_migration (version, description, checksum)
-VALUES ('v1.0.31', 'attendance geofence polygons and punch coordinates', 'attendance-geofence-v1')
+VALUES ('v1.0.31', 'attendance geofence polygons and punch coordinates', '007ae9e7b93fee48231ab51b2d9b226f22e83472d92c57b56c8389146d24f4db')
 ON CONFLICT (version) DO NOTHING;

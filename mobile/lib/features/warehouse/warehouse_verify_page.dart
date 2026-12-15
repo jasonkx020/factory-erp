@@ -55,6 +55,7 @@ class _WarehouseVerifyPageState extends State<WarehouseVerifyPage> {
     'WEIGHT_MISMATCH': '分板合计超过合单净重过多（允许超重 ±3% 或 5kg）',
     'TRACE_CODE_REQUIRED': '缺少溯源码，无法建板',
     'VERIFY_REQUIRED': '请确认核对相符',
+    'FIELD_SETTLE_REQUIRED': '须先完成现场结清',
     'GATE_ACCEPT_REQUIRED': '请先完成入厂接收后再分板',
     'USE_WAREHOUSE_BOX_STOCKIN': '请仓管扫溯源分板入库',
     'ALREADY_STOCKED': '本批已完成分板入库',

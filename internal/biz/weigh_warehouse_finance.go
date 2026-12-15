@@ -191,11 +191,14 @@ func (s *Services) ensureGateSettlement(weighID int64, m gin.H, settleNetOverrid
 	if err != nil {
 		return 0, nil, "SETTLEMENT_ERROR:" + err.Error()
 	}
-	goods, total := settleAmount(rec.NetWeight, rec.UnitPrice, rec.FreightFee, rec.LoadingFee, rec.WeighFee)
-	bd := gin.H{
-		"settlement_id": sid, "net_weight": rec.NetWeight, "unit_price": rec.UnitPrice,
-		"goods_amount": goods, "freight_fee": rec.FreightFee, "loading_fee": rec.LoadingFee, "weigh_fee": rec.WeighFee,
-		"amount": total, "farmer_id": rec.FarmerID, "farmer_name": m["farmer_name"], "status": "settle_pending",
+	bd := s.settlementBreakdownFromRow(sid)
+	if bd == nil {
+		goods, total := settleAmount(rec.NetWeight, rec.UnitPrice, rec.FreightFee, rec.LoadingFee, rec.WeighFee)
+		bd = gin.H{
+			"settlement_id": sid, "net_weight": rec.NetWeight, "unit_price": rec.UnitPrice,
+			"goods_amount": goods, "freight_fee": rec.FreightFee, "loading_fee": rec.LoadingFee, "weigh_fee": rec.WeighFee,
+			"amount": total, "farmer_id": rec.FarmerID, "farmer_name": m["farmer_name"], "status": "settle_pending",
+		}
 	}
 	return sid, bd, ""
 }
@@ -206,6 +209,17 @@ func (s *Services) farmerReceiptFrom(weighID int64, m gin.H, settleNetOverride *
 		return integration.FarmerReceipt{}, false
 	}
 	farmerID := asInt64Or0(m["farmer_id"])
+	supplierID := asInt64Or0(m["supplier_id"])
+	if farmerID <= 0 && supplierID > 0 {
+		_ = s.DB.QueryRow(`SELECT COALESCE(source_farmer_id,0) FROM pur_supplier WHERE id=?`, supplierID).Scan(&farmerID)
+		// 无旧 farmer 档案时：结算单 farmer_id 暂用 supplier_id（与现场供应商主数据对齐）
+		if farmerID <= 0 {
+			farmerID = supplierID
+		}
+	}
+	if farmerID <= 0 {
+		return integration.FarmerReceipt{}, false
+	}
 	net := asFloatOr0(m["net_weight"])
 	remark := "auto from weigh net_weight"
 	if settleNetOverride != nil {
@@ -220,6 +234,9 @@ func (s *Services) farmerReceiptFrom(weighID int64, m gin.H, settleNetOverride *
 			unitPrice = up
 		} else {
 			_ = s.DB.QueryRow(`SELECT COALESCE(default_unit_price,0) FROM pur_farmer WHERE id=?`, farmerID).Scan(&unitPrice)
+			if unitPrice <= 0 && supplierID > 0 {
+				_ = s.DB.QueryRow(`SELECT COALESCE(default_unit_price,0) FROM pur_supplier WHERE id=?`, supplierID).Scan(&unitPrice)
+			}
 		}
 	}
 	return integration.FarmerReceipt{
@@ -241,9 +258,9 @@ func (s *Services) settlementBreakdownFromRow(id int64) gin.H {
 	var farmerID int64
 	var docNo, status, farmerName string
 	var net, price, amt, freight, loading, weighFee, goods float64
-	_ = s.DB.QueryRow(`SELECT s.doc_no, s.farmer_id, COALESCE(f.name,''), s.net_weight, s.unit_price, s.amount, s.status,
+	_ = s.DB.QueryRow(`SELECT s.doc_no, s.farmer_id, `+settlementPartyNameExpr()+`, s.net_weight, s.unit_price, s.amount, s.status,
 		COALESCE(s.freight_fee,0), COALESCE(s.loading_fee,0), COALESCE(s.weigh_fee,0), COALESCE(s.goods_amount,0)
-		FROM pur_farmer_settlement s LEFT JOIN pur_farmer f ON f.id=s.farmer_id WHERE s.id=?`, id).
+		`+settlementPartyJoinSQL()+` WHERE s.id=?`, id).
 		Scan(&docNo, &farmerID, &farmerName, &net, &price, &amt, &status, &freight, &loading, &weighFee, &goods)
 	return gin.H{
 		"settlement_id": id, "doc_no": docNo, "farmer_id": farmerID, "farmer_name": farmerName,

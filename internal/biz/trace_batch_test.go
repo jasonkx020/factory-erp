@@ -56,16 +56,25 @@ func TestParseGateWeighPhotos(t *testing.T) {
 }
 
 func TestWeighProcessPhaseGateAcceptedIsAwaitStockin(t *testing.T) {
-	if got := weighProcessPhase("gate", "weighed", ""); got != "await_gate" {
+	if got := weighProcessPhase("gate", "weighed", "", ""); got != "await_gate" {
 		t.Fatalf("weighed gate: %s", got)
 	}
-	if got := weighProcessPhase("gate", "gate_accepted", ""); got != "await_stockin" {
+	if got := weighProcessPhase("gate", "weighed", "", "field_first"); got != "await_field_settle" {
+		t.Fatalf("field_first unpaid: %s", got)
+	}
+	if got := weighProcessPhase("gate", "weighed", "settle_paid", "field_first"); got != "field_settled_await_gate" {
+		t.Fatalf("field_first paid: %s", got)
+	}
+	if got := weighProcessPhase("gate", "gate_accepted", "settle_paid", "field_first"); got != "await_stockin" {
+		t.Fatalf("gate_accepted paid field_first: %s", got)
+	}
+	if got := weighProcessPhase("gate", "gate_accepted", "", ""); got != "await_stockin" {
 		t.Fatalf("gate_accepted: %s", got)
 	}
-	if got := weighProcessPhase("gate", "stocked", ""); got != "await_finance" {
+	if got := weighProcessPhase("gate", "stocked", "", ""); got != "await_finance" {
 		t.Fatalf("stocked gate: %s", got)
 	}
-	if got := weighProcessPhase("stockin", "weighed", ""); got != "await_warehouse" {
+	if got := weighProcessPhase("stockin", "weighed", "", ""); got != "await_warehouse" {
 		t.Fatalf("weighed stockin: %s", got)
 	}
 }

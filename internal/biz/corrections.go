@@ -163,14 +163,26 @@ func (s *Services) applyCorrection(bizType string, id int64, fields map[string]i
 		if !ok {
 			return fmt.Errorf("UNIT_PRICE_REQUIRED")
 		}
-		var net float64
+		var net, freight, loading, weighFee float64
 		var status string
-		_ = s.DB.QueryRow(`SELECT net_weight, status FROM pur_farmer_settlement WHERE id=?`, id).Scan(&net, &status)
+		_ = s.DB.QueryRow(`SELECT net_weight, status, COALESCE(freight_fee,0), COALESCE(loading_fee,0), COALESCE(weigh_fee,0)
+			FROM pur_farmer_settlement WHERE id=?`, id).Scan(&net, &status, &freight, &loading, &weighFee)
 		if status == "settle_paid" {
 			return fmt.Errorf("ALREADY_PAID")
 		}
-		_, err := s.DB.Exec(`UPDATE pur_farmer_settlement SET unit_price=?, amount=?, updated_at=NOW() WHERE id=?`,
-			price, net*price, id)
+		if v, ok := asFloat(fields["freight_fee"]); ok {
+			freight = v
+		}
+		if v, ok := asFloat(fields["loading_fee"]); ok {
+			loading = v
+		}
+		if v, ok := asFloat(fields["weigh_fee"]); ok {
+			weighFee = v
+		}
+		goods, total := settleAmount(net, price, freight, loading, weighFee)
+		_, err := s.DB.Exec(`UPDATE pur_farmer_settlement SET unit_price=?, freight_fee=?, loading_fee=?, weigh_fee=?,
+			goods_amount=?, amount=?, updated_at=NOW() WHERE id=?`,
+			price, freight, loading, weighFee, goods, total, id)
 		return err
 	case "report_work":
 		outW, hasO := asFloat(fields["output_weight"])
@@ -205,21 +217,30 @@ func (s *Services) applyCorrection(bizType string, id int64, fields map[string]i
 }
 
 func (s *Services) loadSettlement(id int64) gin.H {
-	var farmerID, wtID int64
-	var docNo, fname, bizDate, status, remark, created, transfer, paidAt, payURL string
-	var net, price, amount float64
-	err := s.DB.QueryRow(`SELECT s.doc_no, s.farmer_id, COALESCE(f.name,''), s.weigh_ticket_id, s.biz_date,
+	s.ensureFinanceCashColumns()
+	var farmerID, supplierID, wtID, fundID int64
+	var docNo, fname, weighDoc, bizDate, status, remark, created, transfer, paidAt, payURL, payChannel, paySource, settleMode string
+	var net, price, amount, freight, loading, weighFee, goods float64
+	err := s.DB.QueryRow(`SELECT s.doc_no, s.farmer_id, COALESCE(s.supplier_id,0), `+settlementPartyNameExpr()+`,
+		s.weigh_ticket_id, COALESCE(wt.doc_no,''), s.biz_date,
 		s.net_weight, s.unit_price, s.amount, s.status, COALESCE(s.remark,''), s.created_at,
-		COALESCE(s.transfer_no,''), COALESCE(s.paid_at,''), COALESCE(s.pay_evidence_url,'')
-		FROM pur_farmer_settlement s LEFT JOIN pur_farmer f ON f.id=s.farmer_id WHERE s.id=?`, id).
-		Scan(&docNo, &farmerID, &fname, &wtID, &bizDate, &net, &price, &amount, &status, &remark, &created, &transfer, &paidAt, &payURL)
+		COALESCE(s.transfer_no,''), COALESCE(s.paid_at,''), COALESCE(s.pay_evidence_url,''),
+		COALESCE(s.freight_fee,0), COALESCE(s.loading_fee,0), COALESCE(s.weigh_fee,0), COALESCE(s.goods_amount,0),
+		COALESCE(s.fund_account_id,0), COALESCE(s.pay_channel,''), COALESCE(s.pay_source,''),
+		COALESCE(wt.settle_mode,'after_inbound')
+		`+settlementPartyJoinSQL()+` WHERE s.id=?`, id).
+		Scan(&docNo, &farmerID, &supplierID, &fname, &wtID, &weighDoc, &bizDate, &net, &price, &amount, &status, &remark, &created,
+			&transfer, &paidAt, &payURL, &freight, &loading, &weighFee, &goods, &fundID, &payChannel, &paySource, &settleMode)
 	if err != nil {
 		return nil
 	}
 	return gin.H{
-		"id": id, "doc_no": docNo, "farmer_id": farmerID, "farmer_name": fname, "weigh_ticket_id": wtID,
+		"id": id, "doc_no": docNo, "farmer_id": farmerID, "supplier_id": supplierID, "farmer_name": fname,
+		"weigh_ticket_id": wtID, "weigh_doc_no": weighDoc,
 		"biz_date": bizDate, "net_weight": net, "unit_price": price, "amount": amount, "status": status,
 		"remark": remark, "created_at": created, "transfer_no": transfer, "paid_at": paidAt, "pay_evidence_url": payURL,
+		"freight_fee": freight, "loading_fee": loading, "weigh_fee": weighFee, "goods_amount": goods,
+		"fund_account_id": fundID, "pay_channel": payChannel, "pay_source": paySource, "settle_mode": settleMode,
 	}
 }
 

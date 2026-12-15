@@ -48,6 +48,7 @@ typedef GateSubmitFn = Future<bool> Function({
   required String? nextRole,
   String? nextNodeId,
   int? nextAssigneeUserId,
+  String settleMode,
 });
 
 /// 过磅入厂四步向导（仅 gate）：农户 → 溯源码 → 过磅照片 → 预览确认。
@@ -88,6 +89,7 @@ class GateInboundWizard extends StatefulWidget {
     required this.onMobileChanged,
     required this.onApplyFarmer,
     required this.onClearFarmer,
+    this.onOpenSupplierOnboard,
     required this.onTapManualTrace,
     required this.onGenerateTraceCode,
     required this.onShowGeneratedQr,
@@ -138,6 +140,7 @@ class GateInboundWizard extends StatefulWidget {
   final ValueChanged<String> onMobileChanged;
   final Future<void> Function(Map<String, dynamic>) onApplyFarmer;
   final VoidCallback onClearFarmer;
+  final VoidCallback? onOpenSupplierOnboard;
   final Future<void> Function() onTapManualTrace;
   final Future<bool> Function() onGenerateTraceCode;
   final Future<void> Function() onShowGeneratedQr;
@@ -156,6 +159,8 @@ class GateInboundWizard extends StatefulWidget {
 
 class _GateInboundWizardState extends State<GateInboundWizard> {
   final _pages = PageController();
+  /// 本单先结清再入厂（默认关）
+  bool _fieldFirst = false;
   int _step = 0;
   bool _busy = false;
   bool _prefsLoaded = false;
@@ -166,7 +171,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
   int? _nextAssignee;
   bool _loadingOptions = false;
 
-  static const _titles = ['农户与溯源', '费用确认', '照片与过磅', '预览确认'];
+  static const _titles = ['供应商与溯源', '费用确认', '照片与过磅', '预览确认'];
 
   @override
   void initState() {
@@ -295,12 +300,12 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
     switch (step) {
       case 0:
         // 溯源码与农户/品种强关联：如果溯源码已校验通过，则允许跳过手工填写农户姓名
-        if (widget.partyName.text.trim().isEmpty && !widget.batchOk) return '请填写农户姓名';
-        if (widget.varieties.isEmpty) return '暂无过磅品种，请先在后台配置';
+        if (widget.partyName.text.trim().isEmpty && !widget.batchOk) return '请填写供应商姓名';
+        if (widget.varieties.isEmpty) return '暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置';
         if (widget.varietyId == null) return '请选择品种';
         return null;
       case 1:
-        if (widget.varieties.isEmpty) return '暂无过磅品种，请先在后台配置';
+        if (widget.varieties.isEmpty) return '暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置';
         if (widget.varietyId == null) return '请选择品种';
         return null;
       case 2:
@@ -327,8 +332,11 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
           }
         }
         if (_nextAssignee == null || _nextAssignee! <= 0) {
+          if (_options.isEmpty) {
+            return '未配置下一处理人：请联系管理员配置「过磅流程编排」与仓管账号';
+          }
           if (_usersForRole.isEmpty) {
-            return '该部门没有其他可指派人员（不能指派自己），请先配置仓管账号';
+            return '该部门没有其他可指派人员（不能指派自己），请联系管理员配置仓管账号';
           }
           return '请选择处理人';
         }
@@ -385,6 +393,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       nextRole: _nextRole,
       nextNodeId: (_nextNodeId != null && _nextNodeId!.isNotEmpty) ? _nextNodeId : null,
       nextAssigneeUserId: _nextAssignee,
+      settleMode: _fieldFirst ? 'field_first' : 'after_inbound',
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -549,7 +558,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 0, 4, 6),
           child: Text(
-            '搜手机/姓名选用档案；新农户填姓名后确认过磅时自动建档。再绑定或生成溯源码并选品种（溯源与农户强绑定）',
+            '搜手机/姓名选用个人供应商；未建档可点「供应商录入」完整 KYC，或填姓名确认过磅时简易建档。溯源与供应商强绑定',
             style: TextStyle(fontSize: 13, color: Colors.black54),
           ),
         ),
@@ -585,7 +594,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
         if (widget.varieties.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('暂无过磅品种，请先在后台配置', style: TextStyle(color: Colors.orange)),
+            child: Text('暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置', style: TextStyle(color: Colors.orange)),
           )
         else
           FormRow(
@@ -672,7 +681,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
           if (widget.varieties.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('暂无过磅品种，请先在后台配置', style: TextStyle(color: Colors.orange)),
+              child: Text('暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置', style: TextStyle(color: Colors.orange)),
             )
           else
             FormRow(
@@ -730,7 +739,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
     if (widget.bindingLocked) {
       return [
         FormRow(
-          label: '已锁定农户',
+          label: '已锁定供应商',
           child: Align(
             alignment: Alignment.centerRight,
             child: InputChip(
@@ -782,11 +791,21 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
             ],
           ),
         ),
-      if (typed && !widget.searchingFarmer && widget.farmerHits.isEmpty && widget.farmerId == null)
+      if (typed && !widget.searchingFarmer && widget.farmerHits.isEmpty && widget.farmerId == null) ...[
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 6),
-          child: Text('未找到档案：新农户确认过磅时将自动建档，无需先开 Admin', style: TextStyle(color: Colors.black45, fontSize: 13)),
+          child: Text('未找到档案：可完整录入，或确认过磅时简易建个人供应商', style: TextStyle(color: Colors.black45, fontSize: 13)),
         ),
+        if (widget.onOpenSupplierOnboard != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: widget.onOpenSupplierOnboard,
+              icon: const Icon(Icons.badge_outlined, size: 18),
+              label: const Text('去供应商录入'),
+            ),
+          ),
+      ],
       if (widget.farmerId != null)
         FormRow(
           label: '已关联',
@@ -1028,8 +1047,8 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       children: [
         const Text('请核对单据，有误请点「修改」或底栏「上一步」', style: TextStyle(fontSize: 12, color: Colors.black54)),
         const SizedBox(height: 8),
-        _previewSection('农户', 0, [
-          _previewRow('农户ID', widget.farmerId == null ? '确认过磅时自动建档' : '#${widget.farmerId}'),
+        _previewSection('供应商', 0, [
+          _previewRow('供应商ID', widget.farmerId == null ? '确认过磅时自动建档' : '#${widget.farmerId}'),
           _previewRow('姓名', widget.partyName.text.trim().isEmpty ? '-' : widget.partyName.text.trim()),
           _previewRow('电话', widget.partyMobile.text.trim().isEmpty ? '-' : widget.partyMobile.text.trim()),
           _previewRow('产地', widget.origin.text.trim().isEmpty ? '-' : widget.origin.text.trim()),
@@ -1055,6 +1074,13 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
           _previewRow('等级', widget.grade),
           _previewRow('备注', widget.remark.text.trim().isEmpty ? '-' : widget.remark.text.trim()),
         ]),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('本单先结清再入厂'),
+          subtitle: const Text('田间现结合计后入厂；仓管未结清不可入厂确认'),
+          value: _fieldFirst,
+          onChanged: (v) => setState(() => _fieldFirst = v),
+        ),
         Text.rich(
           TextSpan(
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black87),

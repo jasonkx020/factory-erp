@@ -56,6 +56,15 @@ export const usePermStore = defineStore('perm', () => {
         return true
       }
     }
+    // 农户档案 → 供应商录入：兼容旧菜单/权限码
+    if (domain === '采购管理' && module === '供应商录入') {
+      if (
+        auth.menus.some((m) => m.visible && m.module === '农户档案') ||
+        hasDomainModulePerm(domain, '农户档案')
+      ) {
+        return true
+      }
+    }
     return hasDomainModulePerm(domain, module)
   }
 
@@ -82,7 +91,7 @@ export const usePermStore = defineStore('perm', () => {
   }
 
   function isFarmerInboundModule(module: string) {
-    return module === '农户档案' || module === '过磅收货' || module === '农户结算'
+    return module === '供应商录入' || module === '农户档案' || module === '过磅收货' || module === '农户结算'
   }
 
   function isOnboardModule(module: string) {
@@ -106,7 +115,7 @@ export const usePermStore = defineStore('perm', () => {
 
   function isSystemAdminModule(module: string) {
     return [
-      '基础设置', '自定义打印', '表格自定义', '公式设置', '销售设置', '生产设置',
+      '基础设置', '税务档案', '自定义打印', '表格自定义', '公式设置', '销售设置', '生产设置',
       '物流信息管理', '审批流程设定', '人事调动', '批量改价', '批量核算工资',
       '单据审批', '单据锁定', '单据通知', '单据编辑', '单据删除', '事项提醒',
       '多条件检索', '财审管控', '学堂管理', '知识库', '图纸管理', '文档管理',

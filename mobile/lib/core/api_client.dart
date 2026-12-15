@@ -219,6 +219,12 @@ class ApiClient {
   String? accessToken;
   String? refreshToken;
 
+  /// refresh 失败（或无 refresh）时回调，由 AuthState 挂到 logout。
+  VoidCallback? onSessionExpired;
+
+  /// 并发 401 共用一次 refresh。
+  Future<bool>? _refreshInFlight;
+
   /// 相对路径 `/files/...` → 绝对 URL（去掉 `/api/v1` 前缀挂到同源）
   String resolveMediaUrl(String? path) {
     final p = (path ?? '').trim();
@@ -382,13 +388,107 @@ class ApiClient {
     Duration? timeout,
   }) async {
     final url = '${rootFor(path)}$path';
+    final to = timeout ?? const Duration(seconds: 12);
     try {
-      final res = await send().timeout(timeout ?? const Duration(seconds: 12));
+      final res = await send().timeout(to);
+      if (_shouldTryRefresh(path, res)) {
+        final ok = await _refreshTokens();
+        if (ok) {
+          final retry = await send().timeout(to);
+          return _parse(method, url, retry, requestBody: requestBody);
+        }
+      }
       return _parse(method, url, res, requestBody: requestBody);
     } catch (e, st) {
       _logApiError(method, url, error: e, stack: st, requestBody: requestBody);
       return ApiEnvelope(code: 0, msg: humanizeApiError(e.toString(), url: url));
     }
+  }
+
+  static bool _isAuthExemptPath(String path) {
+    final p = path.split('?').first;
+    return p == '/auth/login' ||
+        p == '/auth/refresh' ||
+        p == '/auth/oauth/token' ||
+        p == '/platform/auth/login';
+  }
+
+  bool _shouldTryRefresh(String path, http.Response res) {
+    if (_isAuthExemptPath(path)) return false;
+    final rt = refreshToken;
+    if (rt == null || rt.isEmpty) return false;
+    if (res.statusCode == 401) return true;
+    try {
+      final j = jsonDecode(res.body);
+      if (j is Map) {
+        final msg = j['msg']?.toString() ?? '';
+        if (msg == 'UNAUTHORIZED' || msg == 'TENANT_REQUIRED') return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> _refreshTokens() {
+    final inflight = _refreshInFlight;
+    if (inflight != null) return inflight;
+    final fut = _doRefreshTokens();
+    _refreshInFlight = fut;
+    fut.whenComplete(() {
+      if (identical(_refreshInFlight, fut)) _refreshInFlight = null;
+    });
+    return fut;
+  }
+
+  Future<bool> _doRefreshTokens() async {
+    final rt = refreshToken;
+    if (rt == null || rt.isEmpty) {
+      await _failSession();
+      return false;
+    }
+    final path = '/auth/refresh';
+    final url = '${rootFor(path)}$path';
+    try {
+      final res = await http
+          .post(
+            Uri.parse(url),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': rt}),
+          )
+          .timeout(const Duration(seconds: 12));
+      ApiEnvelope env;
+      try {
+        final j = jsonDecode(res.body);
+        env = j is Map<String, dynamic>
+            ? ApiEnvelope.fromJson(j)
+            : ApiEnvelope(code: 0, msg: 'HTTP_${res.statusCode}');
+      } catch (_) {
+        env = ApiEnvelope(code: 0, msg: 'HTTP_${res.statusCode}');
+      }
+      if (!env.ok || env.data is! Map) {
+        _logApiError('POST', url, status: res.statusCode, code: env.code, msg: env.msg, responseBody: res.body);
+        await _failSession();
+        return false;
+      }
+      final data = Map<String, dynamic>.from(env.data as Map);
+      final access = data['access_token']?.toString() ?? '';
+      final refresh = data['refresh_token']?.toString() ?? '';
+      if (access.isEmpty) {
+        await _failSession();
+        return false;
+      }
+      await saveTokens(access, refresh.isNotEmpty ? refresh : rt);
+      return true;
+    } catch (e, st) {
+      _logApiError('POST', url, error: e, stack: st, requestBody: {'refresh_token': '***'});
+      await _failSession();
+      return false;
+    }
+  }
+
+  Future<void> _failSession() async {
+    await clearTokens();
+    final cb = onSessionExpired;
+    if (cb != null) cb();
   }
 
   ApiEnvelope _parse(String method, String url, http.Response res, {Object? requestBody}) {

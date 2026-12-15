@@ -254,11 +254,23 @@ func (s *Services) postFarmerReceiptLocal(m integration.FarmerReceipt) (int64, e
 	if m.BizDate == "" {
 		m.BizDate = time.Now().Format("2006-01-02")
 	}
-	res, err := tx.Exec(`INSERT INTO pur_farmer_settlement(doc_no, farmer_id, weigh_ticket_id, biz_date, net_weight, unit_price, amount, status, remark,
+	var supplierID int64
+	if m.WeighTicketID > 0 {
+		_ = tx.QueryRow(`SELECT COALESCE(supplier_id,0) FROM pur_weigh_ticket WHERE id=?`, m.WeighTicketID).Scan(&supplierID)
+	}
+	res, err := tx.Exec(`INSERT INTO pur_farmer_settlement(doc_no, farmer_id, supplier_id, weigh_ticket_id, biz_date, net_weight, unit_price, amount, status, remark,
 		freight_fee, loading_fee, weigh_fee, goods_amount)
-		VALUES(?,?,?,?,?,?,?,'settle_pending',?,?,?,?,?)`,
-		docNo, m.FarmerID, m.WeighTicketID, m.BizDate, m.NetWeight, m.UnitPrice, total, m.Remark,
+		VALUES(?,?,?,?,?,?,?,?,'settle_pending',?,?,?,?,?)`,
+		docNo, m.FarmerID, nullIf0(supplierID), m.WeighTicketID, m.BizDate, m.NetWeight, m.UnitPrice, total, m.Remark,
 		m.FreightFee, m.LoadingFee, m.WeighFee, goods)
+	if err != nil {
+		// fallback without supplier_id
+		res, err = tx.Exec(`INSERT INTO pur_farmer_settlement(doc_no, farmer_id, weigh_ticket_id, biz_date, net_weight, unit_price, amount, status, remark,
+			freight_fee, loading_fee, weigh_fee, goods_amount)
+			VALUES(?,?,?,?,?,?,?,'settle_pending',?,?,?,?,?)`,
+			docNo, m.FarmerID, m.WeighTicketID, m.BizDate, m.NetWeight, m.UnitPrice, total, m.Remark,
+			m.FreightFee, m.LoadingFee, m.WeighFee, goods)
+	}
 	if err != nil {
 		return 0, err
 	}

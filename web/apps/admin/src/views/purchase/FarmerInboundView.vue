@@ -2,12 +2,22 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { purchaseApi, bizApi, financeApi } from '@erp/shared'
+import { purchaseApi, bizApi, getApiBase } from '@erp/shared'
 import ConfirmSnapshotCompare from '../../components/closed-loop/ConfirmSnapshotCompare.vue'
 import TraceLotPanel from '../../components/trace/TraceLotPanel.vue'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
 import { useCarrierCodeLabel } from '../../composables/useCarrierCodeLabel'
+import SupplierDetailDrawer from './components/SupplierDetailDrawer.vue'
+import FarmerSettlementPanel from './components/FarmerSettlementPanel.vue'
+import WeighOpsPanel from './components/WeighOpsPanel.vue'
+import { weighTicketStatusLabel as weighPhaseLabel } from './components/weighStatus'
+import {
+  isSupplierKycComplete,
+  supplierKycLabel,
+  supplierPartyKindLabel,
+  supplierStatusLabel,
+} from './components/supplierKyc'
 
 const route = useRoute()
 
@@ -16,20 +26,35 @@ type Row = Record<string, unknown>
 const { codeLabel, ensureLoaded: ensureCarrierLabel } = useCarrierCodeLabel()
 
 const farmerCols: MobileCardColumn[] = [
-  { prop: 'name', label: '姓名', primary: true },
-  { prop: 'id', label: 'ID' },
+  { prop: 'name', label: '名称', primary: true },
+  { prop: 'id', label: '供应商ID' },
+  { prop: 'party_kind', label: '主体' },
   { prop: 'mobile', label: '电话' },
+  { prop: 'kyc', label: 'KYC' },
   { prop: 'origin', label: '产地' },
   { prop: 'default_unit_price', label: '默认单价' },
   { prop: 'status', label: '状态' },
 ]
+const arrivalStatusLabel: Record<string, string> = {
+  draft: '草稿',
+  qc_pending: '待质检',
+  qc_pass: '质检合格',
+  qc_fail: '质检不合格',
+  cancelled: '已取消',
+}
+
+function arrivalStatusText(st: unknown): string {
+  const k = String(st || '').trim().toLowerCase()
+  return arrivalStatusLabel[k] || (k ? String(st) : '-')
+}
+
 const arrivalCols: MobileCardColumn[] = [
   { prop: 'doc_no', label: '单号', primary: true },
   { prop: 'farmer_name', label: '农户' },
   { prop: 'estimate_weight', label: '估重' },
   { prop: 'qc_result', label: '质检' },
   { prop: 'grade', label: '等级' },
-  { prop: 'status', label: '状态' },
+  { prop: 'status', label: '状态', format: (v) => arrivalStatusText(v) },
 ]
 const ticketCols = computed<MobileCardColumn[]>(() => [
   { prop: 'doc_no', label: '单号', primary: true },
@@ -45,18 +70,6 @@ const ticketCols = computed<MobileCardColumn[]>(() => [
   { prop: 'trace_code', label: '溯源码' },
   { prop: 'box_code', label: codeLabel.value },
 ])
-const settlementCols: MobileCardColumn[] = [
-  { prop: 'doc_no', label: '结算单', primary: true },
-  { prop: 'farmer_name', label: '农户' },
-  { prop: 'net_weight', label: '净重' },
-  { prop: 'goods_amount', label: '货款' },
-  { prop: 'freight_fee', label: '运费' },
-  { prop: 'loading_fee', label: '装卸' },
-  { prop: 'weigh_fee', label: '过磅费' },
-  { prop: 'amount', label: '结算金额' },
-  { prop: 'status', label: '状态' },
-  { prop: 'transfer_no', label: '转账单号' },
-]
 
 const props = withDefaults(defineProps<{ section?: string }>(), { section: 'all' })
 
@@ -67,7 +80,7 @@ const showTrace = computed(() => ['all', 'trace'].includes(props.section || 'all
 
 const pageTitle = computed(() => {
   switch (props.section) {
-    case 'farmers': return '农户档案'
+    case 'farmers': return '原料供应商查补'
     case 'weigh': return '过磅收货'
     case 'settlements': return '农户结算'
     case 'trace': return '原料溯源'
@@ -78,11 +91,11 @@ const pageTitle = computed(() => {
 const pageHint = computed(() => {
   switch (props.section) {
     case 'farmers':
-      return '现场过磅自动建档；此处查询、补全与去重。原料收购为同产品能力包，非独立过磅采购系统。'
+      return 'App 为主建档；本页查重、核验 KYC、Admin 上传补件。过磅「现场录入」仍可简易建档，建后请回本页补证件。'
     case 'weigh':
-      return '日常建单在 App；管理端审核、查询与补单。到货质检 → 过磅确认出码 → 仓管入库 → 农户结算。'
+      return '现场建单在 App（可勾选先结后入）；本页监控队列、退回再推、跳转结算/供应商。紧急补单请展开折叠区。'
     case 'settlements':
-      return '核价与支付在后台完成；现场不改账。'
+      return '支付前核价确认；现场不改账；凭证可回看。出单由过磅/入库自动生成。'
     case 'trace':
       return '按过磅单 / 溯源码倒查原料链路。'
     default:
@@ -92,10 +105,9 @@ const pageHint = computed(() => {
 
 const headStats = computed(() => {
   const items = [
-    showFarmers.value ? { label: '农户档案', value: farmers.value.length, tone: 'primary' } : null,
+    showFarmers.value ? { label: '供应商', value: farmers.value.length, tone: 'primary' } : null,
     showWeigh.value ? { label: '到货单', value: arrivals.value.length, tone: 'warning' } : null,
     showWeigh.value ? { label: '过磅单', value: tickets.value.length, tone: 'success' } : null,
-    showSettlements.value ? { label: '结算单', value: settlements.value.length, tone: 'info' } : null,
   ].filter(Boolean) as { label: string; value: number; tone: string }[]
   return items
 })
@@ -103,10 +115,63 @@ const headStats = computed(() => {
 const farmers = ref<Row[]>([])
 const arrivals = ref<Row[]>([])
 const tickets = ref<Row[]>([])
-const settlements = ref<Row[]>([])
 const loading = ref(false)
-const farmerDlg = ref(false)
-const farmerForm = reactive({ name: '', mobile: '', origin: '', remark: '', default_unit_price: 1 })
+const farmerFilter = reactive({
+  q: '',
+  party_kind: '' as '' | 'person' | 'enterprise',
+  kyc: '' as '' | 'complete' | 'incomplete',
+})
+const supplierDrawerOpen = ref(false)
+const supplierDrawerId = ref<number | null>(null)
+const supplierPreviewUrl = ref('')
+const supplierPreviewVisible = ref(false)
+
+const filteredFarmers = computed(() => {
+  let rows = farmers.value
+  const q = farmerFilter.q.trim().toLowerCase()
+  if (q) {
+    rows = rows.filter((r) => {
+      const hay = [r.id, r.name, r.mobile, r.id_card_no, r.origin]
+        .map((x) => String(x || '').toLowerCase())
+        .join(' ')
+      return hay.includes(q)
+    })
+  }
+  if (farmerFilter.party_kind) {
+    rows = rows.filter((r) => {
+      const kind = String(r.party_kind || 'enterprise') === 'person' ? 'person' : 'enterprise'
+      return kind === farmerFilter.party_kind
+    })
+  }
+  if (farmerFilter.kyc === 'complete') rows = rows.filter((r) => isSupplierKycComplete(r))
+  if (farmerFilter.kyc === 'incomplete') rows = rows.filter((r) => !isSupplierKycComplete(r))
+  return rows
+})
+
+function mediaUrl(path: unknown): string {
+  const p = String(path || '').trim()
+  if (!p) return ''
+  if (/^https?:\/\//i.test(p)) return p
+  const origin = getApiBase().replace(/\/api\/v1\/?$/, '')
+  return p.startsWith('/') ? `${origin}${p}` : `${origin}/${p}`
+}
+
+function openSupplierPreview(path: unknown) {
+  const u = mediaUrl(path)
+  if (!u) return
+  supplierPreviewUrl.value = u
+  supplierPreviewVisible.value = true
+}
+
+function openSupplierCreate() {
+  supplierDrawerId.value = null
+  supplierDrawerOpen.value = true
+}
+
+function openSupplierDetail(row: Row) {
+  supplierDrawerId.value = Number(row.id)
+  supplierDrawerOpen.value = true
+}
 const arrivalForm = reactive({
   farmer_id: 0,
   origin: '',
@@ -169,10 +234,6 @@ const confirmModel = ref<Record<string, unknown>>({
   deduct_weight: '',
   net_weight: '',
 })
-const payDlg = ref(false)
-const payRow = ref<Row | null>(null)
-const payForm = reactive({ transfer_no: '', pay_evidence_url: '', fund_account_id: 0 })
-const fundAccounts = ref<Row[]>([])
 const correctDlg = ref(false)
 const correctForm = reactive({ biz_type: 'weigh_ticket', biz_id: 0, reason: '', unit_price: '', net_weight: '' })
 const labelPreview = ref<Row | null>(null)
@@ -202,19 +263,7 @@ const ticketsWithTrace = computed(() => {
 })
 
 function weighTicketStatusLabel(row: Row) {
-  const st = String(row.status || '').toLowerCase()
-  const kind = String(row.receive_kind || 'gate').toLowerCase()
-  const phase = String(row.process_phase || '')
-  if (phase === 'await_gate' || (st === 'weighed' && kind !== 'stockin')) return '待入厂'
-  if (phase === 'await_stockin' || st === 'gate_accepted') return '待入库'
-  if (phase === 'await_warehouse' || st === 'weighed') return '待仓管确认'
-  if (phase === 'await_finance') return '已入仓·待结算'
-  if (phase === 'settled') return '已结清'
-  if (phase === 'stocked_done' || st === 'stocked') return kind === 'gate' ? '已入仓·待结算' : '已入库'
-  if (st === 'returned') return '仓管已退回'
-  if (st === 'draft') return '草稿'
-  if (st === 'pending_confirm' || st === 'qc_pass') return '待绑定'
-  return st || '-'
+  return weighPhaseLabel(row)
 }
 
 function withWeighStatusLabel(row: Row): Row {
@@ -251,18 +300,19 @@ const ocrDraft = computed(() => {
 async function refresh() {
   loading.value = true
   try {
-    const [f, a, t, s, v] = await Promise.all([
-      purchaseApi.farmers(),
+    const [f, a, t, v] = await Promise.all([
+      // 查补台同时展示个人/企业原料供应商，便于区分主体
+      purchaseApi.suppliers('page_num=1&page_size=200&supplier_type=raw'),
       purchaseApi.arrivals(),
       purchaseApi.weighTickets(),
-      purchaseApi.farmerSettlements(),
       purchaseApi.weighVarieties('status=active'),
     ])
     farmers.value = ((f.data as { list?: Row[] })?.list) || []
-    farmerOptions.value = farmers.value.slice(0, 30)
+    farmerOptions.value = farmers.value
+      .filter((x) => String(x.party_kind || '') === 'person')
+      .slice(0, 30)
     arrivals.value = ((a.data as { list?: Row[] })?.list) || []
     tickets.value = ((t.data as { list?: Row[] })?.list) || []
-    settlements.value = ((s.data as { list?: Row[] })?.list) || []
     varieties.value = ((v.data as { list?: Row[] })?.list) || []
     if (farmers.value.length) {
       if (!arrivalForm.farmer_id) arrivalForm.farmer_id = Number(farmers.value[0].id)
@@ -273,24 +323,6 @@ async function refresh() {
   } finally {
     loading.value = false
   }
-}
-
-async function createFarmer() {
-  if (!farmerForm.name) return ElMessage.warning('请填写农户姓名')
-  const res = await purchaseApi.createFarmer({ ...farmerForm })
-  if (res.code !== 1) return ElMessage.error(res.msg)
-  ElMessage.success('农户已建档')
-  farmerDlg.value = false
-  farmerForm.name = ''
-  farmerForm.mobile = ''
-  farmerForm.origin = ''
-  farmerForm.remark = ''
-  farmerForm.default_unit_price = 1
-  await refresh()
-}
-
-function openFarmerDialog() {
-  farmerDlg.value = true
 }
 
 async function createArrival() {
@@ -524,61 +556,6 @@ async function doConfirm() {
   await refresh()
 }
 
-async function loadFundAccounts() {
-  try {
-    const r = await financeApi.fundAccounts()
-    fundAccounts.value = ((r.data as { list?: Row[] })?.list) || []
-    if (!payForm.fund_account_id && fundAccounts.value[0]) {
-      payForm.fund_account_id = Number(fundAccounts.value[0].id)
-    }
-  } catch {
-    fundAccounts.value = []
-  }
-}
-
-function openPay(row: Row) {
-  payRow.value = row
-  payForm.transfer_no = ''
-  payForm.pay_evidence_url = ''
-  payForm.fund_account_id = fundAccounts.value[0] ? Number(fundAccounts.value[0].id) : 0
-  payDlg.value = true
-  void loadFundAccounts()
-}
-
-async function uploadPayEvidence(file: File) {
-  const res = await bizApi.upload(file)
-  if (res.code !== 1) {
-    ElMessage.error(res.msg)
-    return false
-  }
-  const url = String((res.data as Row)?.url || (res.data as Row)?.file_url || '')
-  if (!url) {
-    ElMessage.error('上传无返回地址')
-    return false
-  }
-  payForm.pay_evidence_url = url
-  ElMessage.success('发票/转账截图已上传')
-  return false
-}
-
-async function doPay() {
-  if (!payRow.value) return
-  if (!payForm.transfer_no || !payForm.pay_evidence_url) return ElMessage.warning('转账单号与发票/转账截图必填')
-  if (!payForm.fund_account_id) return ElMessage.warning('请选择资金账户')
-  const res = await purchaseApi.payFarmerSettlement(Number(payRow.value.id), { ...payForm })
-  if (res.code !== 1) {
-    const msg = res.msg === 'PERIOD_CLOSED' ? '该期间已月结，不可入账' : res.msg === 'FUND_ACCOUNT_REQUIRED' ? '请选择资金账户' : res.msg
-    return ElMessage.error(msg)
-  }
-  ElMessage.success(
-    res.data && (res.data as Row).ticket_id
-      ? `已支付关单，关联工单 #${(res.data as Row).ticket_id} 已办结`
-      : '已支付关单',
-  )
-  payDlg.value = false
-  await refresh()
-}
-
 function openCorrect(row: Row, bizType: string) {
   correctForm.biz_type = bizType
   correctForm.biz_id = Number(row.id)
@@ -663,12 +640,28 @@ watch(
       </div>
     </section>
     <el-alert v-if="showFarmers && props.section === 'farmers'" type="info" show-icon :closable="false" class="mb" style="margin-bottom:12px"
-      title="散户建档以 App 过磅现场为主（搜手机/姓名，未命中则确认过磅时自动建档）。此处用于查询、补全资料与去重；勿当作排队建档窗口。" />
-    <el-alert v-if="showWeigh" type="warning" show-icon :closable="false" class="mb" style="margin-bottom:12px"
-      title="日常过磅收货请优先使用 Flutter App「过磅收货」。管理端用于审核、查询与补单。" />
+      title="App「供应商录入」为主建档；本页用于查重、核验 KYC、Admin 上传/OCR 补件。过磅现场简易建档后请回本页补证件。" />
+    <el-alert v-if="showWeigh" type="info" show-icon :closable="false" class="mb" style="margin-bottom:12px"
+      title="现场建单在 App（可勾选先结后入）；本页监控队列、退回再推、跳转结算/供应商。紧急补单请展开下方折叠区。" />
 
-    <el-row v-if="showWeigh" :gutter="16" class="top-panels">
-      <template v-if="showWeigh">
+    <el-card v-if="showWeigh" class="section-card" shadow="hover" style="margin-bottom:16px">
+      <template #header>
+        <div class="card-head">
+          <span>过磅运营队列</span>
+          <small>筛选 · 确认出码 · 退回再推 · 去结算</small>
+        </div>
+      </template>
+      <WeighOpsPanel @refreshed="refresh" />
+    </el-card>
+
+    <el-collapse v-if="showWeigh" class="mb emergency-collapse" style="margin-bottom:16px">
+      <el-collapse-item name="emergency">
+        <template #title>
+          <span style="font-weight:600">紧急补单（仅应急）</span>
+          <span class="hint" style="margin-left:8px">日常请用 App 建单；此处证据要求较弱，勿作主通道</span>
+        </template>
+    <el-row :gutter="16" class="top-panels">
+      <template>
         <el-col :span="12" :xs="24">
           <el-card class="section-card" shadow="hover">
             <template #header>
@@ -818,29 +811,7 @@ watch(
       </template>
     </el-row>
 
-    <el-card v-if="showFarmers" class="section-card" shadow="hover" style="margin-top:16px">
-      <template #header>
-        <div class="card-head card-head-row">
-          <div>
-            <span>农户列表</span>
-            <small>现场过磅自动建档；此处查询与补全</small>
-          </div>
-          <el-button type="primary" plain size="small" @click="openFarmerDialog">补建档案</el-button>
-        </div>
-      </template>
-      <TableOrCards :data="farmers" :loading="loading" :columns="farmerCols">
-        <el-table :data="farmers" size="small">
-          <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column prop="name" label="姓名" width="120" />
-          <el-table-column prop="mobile" label="电话" width="130" />
-          <el-table-column prop="origin" label="产地" />
-          <el-table-column prop="default_unit_price" label="默认单价" width="100" />
-          <el-table-column prop="status" label="状态" width="90" />
-        </el-table>
-      </TableOrCards>
-    </el-card>
-
-    <el-card v-if="showWeigh" class="section-card" shadow="hover" style="margin-top:16px">
+    <el-card class="section-card" shadow="hover" style="margin-top:16px">
       <template #header>
         <div class="card-head">
           <span>到货质检</span>
@@ -854,7 +825,9 @@ watch(
           <el-table-column prop="estimate_weight" label="估重" width="80" />
           <el-table-column prop="qc_result" label="质检" width="70" />
           <el-table-column prop="grade" label="等级" width="60" />
-          <el-table-column prop="status" label="状态" width="100" />
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">{{ arrivalStatusText(row.status) }}</template>
+          </el-table-column>
           <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
               <el-button v-if="row.status==='qc_pending' || row.status==='draft'" link type="success" @click="qcArrival(Number(row.id), true)">合格定级</el-button>
@@ -862,70 +835,108 @@ watch(
             </template>
           </el-table-column>
         </el-table>
+        <template #field-status="{ row }">{{ arrivalStatusText(row.status) }}</template>
         <template #actions="{ row }">
           <el-button v-if="row.status==='qc_pending' || row.status==='draft'" link type="success" @click="qcArrival(Number(row.id), true)">合格定级</el-button>
           <el-button v-if="row.status==='qc_pending' || row.status==='draft'" link type="danger" @click="qcArrival(Number(row.id), false)">不合格</el-button>
         </template>
       </TableOrCards>
     </el-card>
+      </el-collapse-item>
+    </el-collapse>
 
-    <el-card v-if="showWeigh" class="section-card" shadow="hover" style="margin-top:16px">
+    <el-card v-if="showFarmers" class="section-card" shadow="hover" style="margin-top:16px">
       <template #header>
-        <div class="card-head">
-          <span>过磅确认 / 出码</span>
-          <small>入库仍需到仓管待办继续处理</small>
+        <div class="card-head card-head-row">
+          <div>
+            <span>原料供应商查补</span>
+            <small>个人/企业 · 搜索 · 缺件筛选 · 详情补件</small>
+          </div>
+          <el-button type="primary" plain size="small" @click="openSupplierCreate">补建个人供应商</el-button>
         </div>
       </template>
-      <p class="hint">确认出码后系统将溯源码与单号推送给仓管；仓管确认后方为采购完成。</p>
-      <TableOrCards :data="ticketsView" :loading="loading" :columns="ticketCols">
-        <el-table :data="ticketsView" size="small">
-          <el-table-column prop="doc_no" label="单号" width="150" />
-          <el-table-column prop="receive_kind" label="模式" width="70">
-            <template #default="{ row }">{{ row.receive_kind === 'stockin' ? '入库' : '入厂' }}</template>
-          </el-table-column>
-          <el-table-column prop="batch_no" label="溯源批号" min-width="160" />
-          <el-table-column prop="party_name" label="姓名" width="90" />
-          <el-table-column prop="farmer_name" label="农户" width="90" />
-          <el-table-column prop="gross_weight" label="入场重量" width="90" />
-          <el-table-column prop="net_weight" label="净重" width="70" />
-          <el-table-column prop="settle_amount" label="结算" width="80" />
-          <el-table-column prop="cold_store_type" label="冷库" width="80" />
-          <el-table-column prop="image_url" label="照片" width="70">
+      <div class="farmer-toolbar">
+        <el-input
+          v-model="farmerFilter.q"
+          clearable
+          placeholder="姓名 / 手机 / 证件号"
+          style="width:220px"
+        />
+        <el-select v-model="farmerFilter.party_kind" clearable placeholder="主体" style="width:100px">
+          <el-option label="个人" value="person" />
+          <el-option label="企业" value="enterprise" />
+        </el-select>
+        <el-select v-model="farmerFilter.kyc" clearable placeholder="KYC" style="width:110px">
+          <el-option label="齐备" value="complete" />
+          <el-option label="缺件" value="incomplete" />
+        </el-select>
+        <span class="hint">当前 {{ filteredFarmers.length }} / {{ farmers.length }}</span>
+      </div>
+      <TableOrCards :data="filteredFarmers" :loading="loading" :columns="farmerCols">
+        <el-table :data="filteredFarmers" size="small" @row-dblclick="openSupplierDetail">
+          <el-table-column prop="id" label="ID" width="70" />
+          <el-table-column prop="name" label="名称" width="120" />
+          <el-table-column label="主体" width="80">
             <template #default="{ row }">
-              <el-image v-if="row.image_url" :src="String(row.image_url)" style="width:36px;height:36px" fit="cover" :preview-src-list="[String(row.image_url)]" />
+              <el-tag
+                size="small"
+                :type="String(row.party_kind || '') === 'person' ? 'success' : 'primary'"
+                effect="plain"
+              >
+                {{ supplierPartyKindLabel(row) }}
+              </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">{{ weighTicketStatusLabel(row) }}</template>
-          </el-table-column>
-          <el-table-column prop="trace_code" label="溯源码" min-width="160" />
-          <el-table-column prop="box_code" :label="codeLabel" min-width="120" />
-          <el-table-column label="操作" width="280" fixed="right">
+          <el-table-column prop="mobile" label="电话" width="130" />
+          <el-table-column label="KYC" width="120">
             <template #default="{ row }">
-              <el-button v-if="row.status==='draft' || row.status==='qc_pass'" link type="primary" @click="openConfirm(row)">对照确认出码</el-button>
-              <el-button v-if="row.status==='weighed'" link type="info" disabled>{{ row.receive_kind === 'stockin' ? '等待仓管确认入库' : '待入厂' }}</el-button>
-              <el-button v-if="row.status==='gate_accepted'" link type="warning" disabled>待入库</el-button>
-              <el-button v-if="row.status==='stocked'" link type="success" disabled>已分板入库</el-button>
-              <el-button link type="warning" @click="openCorrect(row, 'weigh_ticket')">纠错</el-button>
+              <el-tag :type="isSupplierKycComplete(row) ? 'success' : 'warning'" size="small">
+                {{ supplierKycLabel(row) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="origin" label="产地" min-width="100" />
+          <el-table-column label="身份证正" width="90">
+            <template #default="{ row }">
+              <img
+                v-if="row.id_card_front_url"
+                class="mini-thumb"
+                :src="mediaUrl(row.id_card_front_url)"
+                alt="正"
+                @click.stop="openSupplierPreview(row.id_card_front_url)"
+              />
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="身份证反" width="90">
+            <template #default="{ row }">
+              <img
+                v-if="row.id_card_back_url"
+                class="mini-thumb"
+                :src="mediaUrl(row.id_card_back_url)"
+                alt="反"
+                @click.stop="openSupplierPreview(row.id_card_back_url)"
+              />
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="default_unit_price" label="默认单价" width="100" />
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">{{ supplierStatusLabel(row.status) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="110" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openSupplierDetail(row)">详情/补件</el-button>
             </template>
           </el-table-column>
         </el-table>
+        <template #field-party_kind="{ row }">{{ supplierPartyKindLabel(row) }}</template>
+        <template #field-kyc="{ row }">{{ supplierKycLabel(row) }}</template>
+        <template #field-status="{ row }">{{ supplierStatusLabel(row.status) }}</template>
         <template #actions="{ row }">
-          <el-button v-if="row.status==='draft' || row.status==='qc_pass'" link type="primary" @click="openConfirm(row)">对照确认出码</el-button>
-          <el-button v-if="row.status==='weighed'" link type="info" disabled>{{ row.receive_kind === 'stockin' ? '等待仓管确认入库' : '待入厂' }}</el-button>
-          <el-button v-if="row.status==='gate_accepted'" link type="warning" disabled>待入库</el-button>
-          <el-button v-if="row.status==='stocked'" link type="success" disabled>已分板入库</el-button>
-          <el-button link type="warning" @click="openCorrect(row, 'weigh_ticket')">纠错</el-button>
+          <el-button link type="primary" @click="openSupplierDetail(row)">详情/补件</el-button>
         </template>
       </TableOrCards>
-      <div v-if="labelPreview" class="label-preview">
-        <h4 class="sec">标签预览</h4>
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item v-for="f in labelPreviewFields" :key="f.label" :label="f.label">
-            {{ f.value }}
-          </el-descriptions-item>
-        </el-descriptions>
-      </div>
     </el-card>
 
     <!-- 原料溯源：列表 + 详情 -->
@@ -987,53 +998,25 @@ watch(
       </el-col>
     </el-row>
 
-    <el-row v-if="showSettlements || (showTrace && props.section !== 'trace')" :gutter="16" style="margin-top:16px">
-      <el-col v-if="showSettlements" :span="showTrace && props.section !== 'trace' ? 14 : 24" :xs="24">
-        <el-card class="section-card" shadow="hover">
-          <template #header>
-            <div class="card-head">
-              <span>农户结算</span>
-              <small>财务支付需补齐转账单号与回单凭证</small>
-            </div>
-          </template>
-          <TableOrCards :data="settlements" :loading="loading" :columns="settlementCols">
-            <el-table :data="settlements" size="small">
-              <el-table-column prop="doc_no" label="结算单" width="140" />
-              <el-table-column prop="farmer_name" label="农户" width="90" />
-              <el-table-column prop="net_weight" label="净重" width="80" />
-              <el-table-column prop="goods_amount" label="货款" width="80" />
-              <el-table-column prop="freight_fee" label="运费" width="70" />
-              <el-table-column prop="loading_fee" label="装卸" width="70" />
-              <el-table-column prop="weigh_fee" label="过磅费" width="70" />
-              <el-table-column prop="amount" label="结算金额" width="90" />
-              <el-table-column prop="status" label="状态" width="110" />
-              <el-table-column prop="transfer_no" label="转账单号" min-width="120" />
-              <el-table-column label="操作" width="160" fixed="right">
-                <template #default="{ row }">
-                  <el-button v-if="row.status!=='settle_paid'" link type="primary" @click="openPay(row)">支付关单</el-button>
-                  <el-button link type="warning" @click="openCorrect(row, 'farmer_settlement')">纠错</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <template #actions="{ row }">
-              <el-button v-if="row.status!=='settle_paid'" link type="primary" @click="openPay(row)">支付关单</el-button>
-              <el-button link type="warning" @click="openCorrect(row, 'farmer_settlement')">纠错</el-button>
-            </template>
-          </TableOrCards>
-        </el-card>
-      </el-col>
-      <el-col v-if="showTrace && props.section !== 'trace'" :span="showSettlements ? 10 : 24" :xs="24">
-        <el-card class="section-card" shadow="hover">
-          <template #header>
-            <div class="card-head">
-              <span>溯源倒查</span>
-              <small>辅助核对批次与单据链路</small>
-            </div>
-          </template>
-          <TraceLotPanel v-model:code="traceCode" />
-        </el-card>
-      </el-col>
-    </el-row>
+    <el-card v-if="showSettlements" class="section-card" shadow="hover" style="margin-top:16px">
+      <template #header>
+        <div class="card-head">
+          <span>农户结算工作台</span>
+          <small>待付队列 · 核价确认 · 支付关单 · 凭证回看</small>
+        </div>
+      </template>
+      <FarmerSettlementPanel :compact="props.section !== 'settlements'" />
+    </el-card>
+
+    <el-card v-if="showTrace && props.section !== 'trace'" class="section-card" shadow="hover" style="margin-top:16px">
+      <template #header>
+        <div class="card-head">
+          <span>溯源倒查</span>
+          <small>辅助核对批次与单据链路</small>
+        </div>
+      </template>
+      <TraceLotPanel v-model:code="traceCode" />
+    </el-card>
 
     <el-dialog v-model="confirmDlg" title="原图与数值并排确认" width="860px">
       <ConfirmSnapshotCompare
@@ -1053,36 +1036,9 @@ watch(
       </template>
     </el-dialog>
 
-    <el-dialog v-model="payDlg" title="财务支付关单" width="480px">
-      <el-form label-width="110px">
-        <el-form-item label="资金账户" required>
-          <el-select v-model="payForm.fund_account_id" style="width:100%" placeholder="付款账户">
-            <el-option v-for="f in fundAccounts" :key="String(f.id)" :label="`${f.name}（余额 ${f.balance}）`" :value="Number(f.id)" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="转账单号" required><el-input v-model="payForm.transfer_no" /></el-form-item>
-        <el-form-item label="发票/转账截图" required>
-          <el-upload :show-file-list="false" :http-request="(opt: any) => uploadPayEvidence(opt.file)" accept="image/*">
-            <el-button type="primary" plain>上传图片</el-button>
-          </el-upload>
-          <div v-if="payForm.pay_evidence_url" style="margin-top:8px">
-            <el-image :src="payForm.pay_evidence_url" style="width:160px;height:100px" fit="contain" />
-            <div class="muted" style="font-size:12px;word-break:break-all">{{ payForm.pay_evidence_url }}</div>
-          </div>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="payDlg = false">取消</el-button>
-        <el-button type="primary" @click="doPay">确认已付</el-button>
-      </template>
-    </el-dialog>
-
     <el-dialog v-model="correctDlg" title="纠错（审计必填原因）" width="480px">
       <el-form label-width="100px">
         <el-form-item label="原因"><el-input v-model="correctForm.reason" type="textarea" /></el-form-item>
-        <el-form-item v-if="correctForm.biz_type==='farmer_settlement'" label="单价">
-          <el-input v-model="correctForm.unit_price" />
-        </el-form-item>
         <el-form-item v-if="correctForm.biz_type==='weigh_ticket'" label="净重">
           <el-input v-model="correctForm.net_weight" />
         </el-form-item>
@@ -1092,7 +1048,9 @@ watch(
         <el-button type="warning" @click="doCorrect">提交纠错</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="onsiteFarmerDlg" title="补建农户（优先 App 过磅自动建档）" width="480px">
+    <el-dialog v-model="onsiteFarmerDlg" title="过磅现场简易建档" width="480px">
+      <el-alert type="info" :closable="false" show-icon style="margin-bottom:12px"
+        title="仅姓名/手机/产地；建档后请到「原料供应商查补」补身份证双面。" />
       <el-form label-width="90px">
         <el-form-item label="姓名" required><el-input v-model="onsiteFarmer.name" /></el-form-item>
         <el-form-item label="手机号"><el-input v-model="onsiteFarmer.mobile" /></el-form-item>
@@ -1103,22 +1061,25 @@ watch(
         <el-button type="primary" @click="saveOnsiteFarmer">保存并关联</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="farmerDlg" title="补建农户档案（优先用 App 过磅自动建档）" width="460px">
-      <el-form label-width="90px" class="stack-form">
-        <el-form-item label="姓名" required><el-input v-model="farmerForm.name" /></el-form-item>
-        <el-form-item label="电话"><el-input v-model="farmerForm.mobile" /></el-form-item>
-        <el-form-item label="产地"><el-input v-model="farmerForm.origin" /></el-form-item>
-        <el-form-item label="默认单价"><el-input-number v-model="farmerForm.default_unit_price" :min="0" :step="0.1" /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="farmerDlg = false">取消</el-button>
-        <el-button type="primary" @click="createFarmer">保存</el-button>
-      </template>
+
+    <SupplierDetailDrawer
+      v-model="supplierDrawerOpen"
+      :supplier-id="supplierDrawerId"
+      default-party-kind="person"
+      @saved="refresh"
+    />
+    <el-dialog v-model="supplierPreviewVisible" title="证件预览" width="640px" append-to-body>
+      <img v-if="supplierPreviewUrl" :src="supplierPreviewUrl" alt="preview" style="max-width:100%;display:block;margin:0 auto" />
     </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.farmer-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.mini-thumb {
+  width: 40px; height: 30px; object-fit: cover; border-radius: 4px;
+  border: 1px solid #d5dde3; cursor: pointer; vertical-align: middle; background: #f5f7fa;
+}
 .page { padding: 16px 20px; background: #f6f8fb; min-height: 100%; }
 .page-head {
   display: flex;

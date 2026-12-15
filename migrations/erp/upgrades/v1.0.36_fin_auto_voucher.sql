@@ -9,5 +9,5 @@ ALTER TABLE inv_material_to_payable ADD COLUMN IF NOT EXISTS fund_account_id INT
 ALTER TABLE inv_material_to_payable ADD COLUMN IF NOT EXISTS paid_at TEXT;
 
 INSERT INTO erp_schema_migration (version, description, checksum)
-VALUES ('v1.0.36', 'fin_voucher auto source + material payable pay', 'fin-auto-voucher-v1')
+VALUES ('v1.0.36', 'fin_voucher auto source + material payable pay', 'ec3214d0c810fe098876d2ab318cf8cc9b5af610322a2b36ae55dae477ebc560')
 ON CONFLICT (version) DO NOTHING;

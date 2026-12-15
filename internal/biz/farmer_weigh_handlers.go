@@ -61,46 +61,56 @@ func (s *Services) listFarmers(c *gin.Context) bool {
 		like := "%" + kw + "%"
 		args = append(args, like, like, like, like)
 	}
+	// 1A：农户档案列表改为个人供应商视图（兼容旧 App 字段名）
+	s.ensureSupplierKYCColumns()
+	sw := `WHERE COALESCE(is_deleted,0)=0 AND party_kind='person'`
+	sargs := []interface{}{}
+	if searching {
+		sw += ` AND status IN ('qualified','active','potential')`
+	}
+	if idQ != "" {
+		sw += ` AND id=?`
+		sargs = append(sargs, idQ)
+	}
+	if mobileQ != "" {
+		sw += ` AND mobile LIKE ?`
+		sargs = append(sargs, "%"+mobileQ+"%")
+	}
+	if nameQ != "" {
+		sw += ` AND name LIKE ?`
+		sargs = append(sargs, "%"+nameQ+"%")
+	}
+	if kw != "" {
+		sw += ` AND (name LIKE ? OR COALESCE(mobile,'') LIKE ? OR code LIKE ? OR COALESCE(origin,'') LIKE ?)`
+		like := "%" + kw + "%"
+		sargs = append(sargs, like, like, like, like)
+	}
 	var total int
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_farmer `+where, args...).Scan(&total)
-	args = append(args, pageSize, (pageNum-1)*pageSize)
-	rows, err := s.DB.Query(`SELECT id, code, name, COALESCE(mobile,''), COALESCE(origin,''), COALESCE(trace_code,''),
-		COALESCE(trace_code_prefix,''), status, COALESCE(remark,''), created_at, COALESCE(default_unit_price,0)
-		FROM pur_farmer `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, args...)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_supplier `+sw, sargs...).Scan(&total)
+	sargs = append(sargs, pageSize, (pageNum-1)*pageSize)
+	rows, err := s.DB.Query(`SELECT id, code, name, COALESCE(mobile,''), COALESCE(origin,''), status, COALESCE(remark,''),
+		created_at, COALESCE(default_unit_price,0), COALESCE(source_farmer_id,0),
+		COALESCE(id_card_no,''), COALESCE(id_card_front_url,''), COALESCE(id_card_back_url,''), COALESCE(bank_card_front_url,'')
+		FROM pur_supplier `+sw+` ORDER BY id DESC LIMIT ? OFFSET ?`, sargs...)
 	if err != nil {
-		// fallback without default_unit_price
-		rows, err = s.DB.Query(`SELECT id, code, name, COALESCE(mobile,''), COALESCE(origin,''), COALESCE(trace_code,''),
-			COALESCE(trace_code_prefix,''), status, COALESCE(remark,''), created_at
-			FROM pur_farmer `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, args...)
-		if err != nil {
-			api.FailJSON(c, "DB_ERROR:"+err.Error())
-			return true
-		}
-		defer rows.Close()
-		list := []gin.H{}
-		for rows.Next() {
-			var id int64
-			var code, name, mobile, origin, trace, prefix, status, remark, created string
-			_ = rows.Scan(&id, &code, &name, &mobile, &origin, &trace, &prefix, &status, &remark, &created)
-			list = append(list, gin.H{
-				"id": id, "code": code, "name": name, "mobile": mobile, "origin": origin,
-				"trace_code": trace, "trace_code_prefix": prefix, "status": status, "remark": remark, "created_at": created,
-			})
-		}
-		api.PageOK(c, list, total, pageNum, pageSize)
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
 	defer rows.Close()
 	list := []gin.H{}
 	for rows.Next() {
-		var id int64
-		var code, name, mobile, origin, trace, prefix, status, remark, created string
+		var id, srcFarmer int64
+		var code, name, mobile, origin, status, remark, created, idCard, front, back, bankURL string
 		var price float64
-		_ = rows.Scan(&id, &code, &name, &mobile, &origin, &trace, &prefix, &status, &remark, &created, &price)
+		_ = rows.Scan(&id, &code, &name, &mobile, &origin, &status, &remark, &created, &price, &srcFarmer, &idCard, &front, &back, &bankURL)
+		st := status
+		if st == "qualified" {
+			st = "active"
+		}
 		list = append(list, gin.H{
-			"id": id, "code": code, "name": name, "mobile": mobile, "origin": origin,
-			"trace_code": trace, "trace_code_prefix": prefix, "status": status, "remark": remark, "created_at": created,
-			"default_unit_price": price,
+			"id": id, "supplier_id": id, "farmer_id": srcFarmer, "code": code, "name": name, "mobile": mobile, "origin": origin,
+			"status": st, "remark": remark, "created_at": created, "default_unit_price": price,
+			"party_kind": "person", "id_card_no": idCard, "id_card_front_url": front, "id_card_back_url": back, "bank_card_front_url": bankURL,
 		})
 	}
 	api.PageOK(c, list, total, pageNum, pageSize)
@@ -108,74 +118,45 @@ func (s *Services) listFarmers(c *gin.Context) bool {
 }
 
 func (s *Services) createFarmer(c *gin.Context) bool {
+	// 1A：创建农户」改为创建个人供应商」（过磅兼容入口）
 	body := bindBody(c)
-	name := strOr(body["name"])
+	body["party_kind"] = "person"
+	if strOr(body["status"]) == "active" || strOr(body["status"]) == "" {
+		body["status"] = "qualified"
+	}
+	if strOr(body["supplier_type"]) == "" {
+		body["supplier_type"] = "raw"
+	}
+	// 简易建档（无证照）允许：现场过磅；完整 KYC 走 /purchase/suppliers
+	name := strings.TrimSpace(strOr(body["name"]))
 	if name == "" {
 		api.FailJSON(c, "NAME_REQUIRED")
 		return true
 	}
-	code := strOr(body["code"])
-	if code == "" {
-		code = fmt.Sprintf("F%s", time.Now().Format("060102150405"))
+	id, err := s.ensureSupplierForWeigh(name, strOr(body["mobile"]), strOr(body["origin"]))
+	if err != nil || id <= 0 {
+		api.FailJSON(c, "DB_ERROR")
+		return true
 	}
-	mobile := strOr(body["mobile"])
-	origin := strOr(body["origin"])
-	prefix := strOrDef(body["trace_code_prefix"], "TR")
-	trace := strOr(body["trace_code"])
-	if trace == "" {
-		trace = fmt.Sprintf("%s-%s-%d", prefix, time.Now().Format("20060102"), time.Now().UnixNano()%1e6)
+	if price, ok := asFloat(body["default_unit_price"]); ok && price > 0 {
+		_, _ = s.DB.Exec(`UPDATE pur_supplier SET default_unit_price=? WHERE id=?`, price, id)
 	}
-	status := strOrDef(body["status"], "active")
-	remark := strOr(body["remark"])
-	price, _ := asFloat(body["default_unit_price"])
-	res, err := s.DB.Exec(`INSERT INTO pur_farmer(code, name, mobile, origin, trace_code, trace_code_prefix, status, remark, default_unit_price)
-		VALUES(?,?,?,?,?,?,?,?,?)`, code, name, mobile, origin, trace, prefix, status, remark, price)
-	if err != nil {
-		// fallback without price column
-		res, err = s.DB.Exec(`INSERT INTO pur_farmer(code, name, mobile, origin, trace_code, trace_code_prefix, status, remark)
-			VALUES(?,?,?,?,?,?,?,?)`, code, name, mobile, origin, trace, prefix, status, remark)
-		if err != nil {
-			api.FailJSON(c, "DB_ERROR:"+err.Error())
-			return true
-		}
+	if remark := strOr(body["remark"]); remark != "" {
+		_, _ = s.DB.Exec(`UPDATE pur_supplier SET remark=? WHERE id=?`, remark, id)
 	}
-	id, _ := res.LastInsertId()
-	api.OK(c, s.loadFarmer(id))
+	m := s.loadSupplier(id)
+	if m != nil {
+		m["farmer_id"] = m["source_farmer_id"]
+		api.OK(c, m)
+		return true
+	}
+	api.OK(c, gin.H{"id": id, "supplier_id": id})
 	return true
 }
 
-// ensureFarmerForWeigh 入厂建单时：无 farmer_id 则按手机号唯一匹配复用，否则新建档案。
+// ensureFarmerForWeigh 兼容旧调用：改为创建个人供应商」。
 func (s *Services) ensureFarmerForWeigh(name, mobile, origin string) (int64, error) {
-	name = strings.TrimSpace(name)
-	mobile = strings.TrimSpace(mobile)
-	origin = strings.TrimSpace(origin)
-	if name == "" {
-		return 0, fmt.Errorf("name required")
-	}
-	if mobile != "" {
-		var n int
-		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_farmer WHERE COALESCE(is_deleted,0)=0 AND status='active' AND mobile=?`, mobile).Scan(&n)
-		if n == 1 {
-			var id int64
-			_ = s.DB.QueryRow(`SELECT id FROM pur_farmer WHERE COALESCE(is_deleted,0)=0 AND status='active' AND mobile=? ORDER BY id LIMIT 1`, mobile).Scan(&id)
-			if id > 0 {
-				return id, nil
-			}
-		}
-	}
-	code := fmt.Sprintf("F%s", time.Now().Format("060102150405"))
-	prefix := "TR"
-	trace := fmt.Sprintf("%s-%s-%d", prefix, time.Now().Format("20060102"), time.Now().UnixNano()%1e6)
-	res, err := s.DB.Exec(`INSERT INTO pur_farmer(code, name, mobile, origin, trace_code, trace_code_prefix, status, remark)
-		VALUES(?,?,?,?,?,?,'active','')`, code, name, mobile, origin, trace, prefix)
-	if err != nil {
-		return 0, err
-	}
-	id, _ := res.LastInsertId()
-	if id == 0 {
-		_ = s.DB.QueryRow(`SELECT id FROM pur_farmer WHERE code=?`, code).Scan(&id)
-	}
-	return id, nil
+	return s.ensureSupplierForWeigh(name, mobile, origin)
 }
 
 func (s *Services) getFarmer(c *gin.Context) bool {
@@ -302,9 +283,21 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 	today := time.Now()
 	defFrom := today.AddDate(0, 0, -2).Format("2006-01-02")
 	defTo := today.Format("2006-01-02")
-	// biz_date 存 YYYY-MM-DD；勿用 normalizeBizDate（会变成 YYYYMMDD，导致解析失败）
-	dateFrom := strings.TrimSpace(strOrDef(c.Query("date_from"), defFrom))
-	dateTo := strings.TrimSpace(strOrDef(c.Query("date_to"), defTo))
+	// biz_date 存 YYYY-MM-DD；兼容 date_from / biz_date_from
+	dateFrom := strings.TrimSpace(c.Query("date_from"))
+	if dateFrom == "" {
+		dateFrom = strings.TrimSpace(c.Query("biz_date_from"))
+	}
+	if dateFrom == "" {
+		dateFrom = defFrom
+	}
+	dateTo := strings.TrimSpace(c.Query("date_to"))
+	if dateTo == "" {
+		dateTo = strings.TrimSpace(c.Query("biz_date_to"))
+	}
+	if dateTo == "" {
+		dateTo = defTo
+	}
 	fromT, errFrom := time.ParseInLocation("2006-01-02", dateFrom, time.Local)
 	toT, errTo := time.ParseInLocation("2006-01-02", dateTo, time.Local)
 	if errFrom != nil || errTo != nil {
@@ -318,33 +311,78 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 		return true
 	}
 	if toT.Sub(fromT).Hours()/24 > 30 {
-		// inclusive span > 31 days (0..30 = 31 days)
 		api.FailJSON(c, "DATE_RANGE_TOO_LARGE")
 		return true
 	}
+	settlePaidExists := `EXISTS (SELECT 1 FROM pur_farmer_settlement sx WHERE sx.weigh_ticket_id=w.id AND sx.status IN ('settle_paid','paid'))`
 	where := `WHERE COALESCE(w.is_deleted,0)=0 AND w.biz_date>=? AND w.biz_date<=?`
 	args := []interface{}{dateFrom, dateTo}
+	if st := strings.TrimSpace(c.Query("status")); st != "" {
+		where += ` AND w.status=?`
+		args = append(args, st)
+	}
+	if kind := strings.TrimSpace(c.Query("receive_kind")); kind != "" {
+		where += ` AND COALESCE(w.receive_kind,'')=?`
+		args = append(args, kind)
+	}
+	if phase := strings.ToLower(strings.TrimSpace(c.Query("process_phase"))); phase != "" {
+		switch phase {
+		case "pending_bind", "pending_confirm":
+			where += ` AND w.status IN ('pending_confirm','draft','qc_pass','qc_pending')`
+		case "await_gate":
+			where += ` AND w.status='weighed' AND COALESCE(w.receive_kind,'')<>'stockin' AND COALESCE(w.settle_mode,'after_inbound')<>'field_first'`
+		case "await_field_settle":
+			where += ` AND w.status='weighed' AND COALESCE(w.settle_mode,'')='field_first' AND NOT ` + settlePaidExists
+		case "field_settled_await_gate":
+			where += ` AND w.status='weighed' AND COALESCE(w.settle_mode,'')='field_first' AND ` + settlePaidExists
+		case "await_warehouse":
+			where += ` AND w.status='weighed' AND COALESCE(w.receive_kind,'')='stockin'`
+		case "returned", "returned_by_warehouse":
+			where += ` AND w.status='returned'`
+		case "await_stockin":
+			where += ` AND w.status='gate_accepted'`
+		case "await_finance":
+			where += ` AND w.status IN ('stocked','posted') AND COALESCE(w.receive_kind,'')='gate' AND NOT ` + settlePaidExists
+		case "settled":
+			where += ` AND ` + settlePaidExists
+		case "stocked_done":
+			where += ` AND w.status IN ('stocked','posted') AND COALESCE(w.receive_kind,'')='stockin'`
+		}
+	}
+	if q := strings.TrimSpace(c.Query("q")); q != "" {
+		like := "%" + q + "%"
+		where += ` AND (w.doc_no LIKE ? OR COALESCE(w.batch_no,'') LIKE ? OR COALESCE(w.trace_code,'') LIKE ?
+			OR COALESCE(w.party_name,'') LIKE ? OR COALESCE(w.party_mobile,'') LIKE ?
+			OR COALESCE(sup.name,'') LIKE ? OR COALESCE(sup.mobile,'') LIKE ? OR COALESCE(f.name,'') LIKE ? OR COALESCE(f.mobile,'') LIKE ?)`
+		args = append(args, like, like, like, like, like, like, like, like, like)
+	}
+	join := ` FROM pur_weigh_ticket w
+		LEFT JOIN pur_supplier sup ON sup.id = COALESCE(NULLIF(w.supplier_id,0), w.farmer_id)
+		LEFT JOIN pur_farmer f ON f.id=w.farmer_id
+		LEFT JOIN prd_product p ON p.id=w.product_id `
 	var total int
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_weigh_ticket w `+where, args...).Scan(&total)
-	args = append(args, pageSize, (pageNum-1)*pageSize)
-	rows, err := s.DB.Query(`SELECT w.id, w.doc_no, w.farmer_id, COALESCE(f.name,''), w.channel, w.product_id,
+	_ = s.DB.QueryRow(`SELECT COUNT(1)`+join+where, args...).Scan(&total)
+	qargs := append(append([]interface{}{}, args...), pageSize, (pageNum-1)*pageSize)
+	nameExpr := `COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), NULLIF(TRIM(w.party_name),''), '')`
+	s.ensureFinanceCashColumns()
+	rows, err := s.DB.Query(`SELECT w.id, w.doc_no, w.farmer_id, COALESCE(w.supplier_id,0), `+nameExpr+`, w.channel, w.product_id,
 		w.variety, w.gross_weight, w.deduct_rate, w.deduct_weight, w.net_weight, w.qc_result, w.status,
 		COALESCE(w.trace_code,''), COALESCE(w.origin,''), w.biz_date, COALESCE(w.source_type,'self'),
 		COALESCE(w.image_url,''), COALESCE(w.box_code,''), w.created_at,
 		COALESCE(w.receive_kind,''), COALESCE(w.batch_no,''), COALESCE(w.unit_price,0), COALESCE(w.settle_amount,0),
 		COALESCE(w.bag_qty,0), COALESCE(w.cold_store_type,''), COALESCE(w.party_name,''), COALESCE(w.party_mobile,''),
+		COALESCE(w.settle_mode,'after_inbound'),
 		COALESCE(p.name,''),
 		COALESCE((SELECT s.status FROM pur_farmer_settlement s WHERE s.weigh_ticket_id=w.id AND COALESCE(s.status,'')!='void' ORDER BY s.id DESC LIMIT 1),''),
+		COALESCE((SELECT s.id FROM pur_farmer_settlement s WHERE s.weigh_ticket_id=w.id AND COALESCE(s.status,'')!='void' ORDER BY s.id DESC LIMIT 1),0),
+		COALESCE((SELECT s.doc_no FROM pur_farmer_settlement s WHERE s.weigh_ticket_id=w.id AND COALESCE(s.status,'')!='void' ORDER BY s.id DESC LIMIT 1),''),
 		COALESCE((SELECT COALESCE(NULLIF(e.name,''), u.login_name, '')
 			FROM wf_ticket t
 			LEFT JOIN iam_user u ON u.id=t.current_assignee_user_id
 			LEFT JOIN hr_employee e ON e.id=u.employee_id
 			WHERE t.biz_type='weigh_ticket' AND t.biz_id=w.id AND t.status IN ('open','in_progress')
 			ORDER BY t.id DESC LIMIT 1),'')
-		FROM pur_weigh_ticket w
-		LEFT JOIN pur_farmer f ON f.id=w.farmer_id
-		LEFT JOIN prd_product p ON p.id=w.product_id
-		`+where+` ORDER BY w.id DESC LIMIT ? OFFSET ?`, args...)
+		`+join+where+` ORDER BY w.id DESC LIMIT ? OFFSET ?`, qargs...)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
@@ -352,24 +390,32 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 	defer rows.Close()
 	list := []gin.H{}
 	for rows.Next() {
-		var id, farmerID, productID int64
+		var id, farmerID, supplierID, productID, settleID int64
 		var docNo, farmerName, channel, variety, qc, status, trace, origin, bizDate, source, image, box, created string
-		var kind, batch, cold, partyName, partyMobile, productName, settleStatus, assigneeName string
+		var kind, batch, cold, partyName, partyMobile, settleMode, productName, settleStatus, settleDoc, assigneeName string
 		var gross, deductRate, deductWeight, net, unitPrice, settle, bagQty float64
-		_ = rows.Scan(&id, &docNo, &farmerID, &farmerName, &channel, &productID, &variety, &gross, &deductRate,
+		_ = rows.Scan(&id, &docNo, &farmerID, &supplierID, &farmerName, &channel, &productID, &variety, &gross, &deductRate,
 			&deductWeight, &net, &qc, &status, &trace, &origin, &bizDate, &source, &image, &box, &created,
-			&kind, &batch, &unitPrice, &settle, &bagQty, &cold, &partyName, &partyMobile, &productName,
-			&settleStatus, &assigneeName)
-		phase := weighProcessPhase(kind, status, settleStatus)
+			&kind, &batch, &unitPrice, &settle, &bagQty, &cold, &partyName, &partyMobile, &settleMode, &productName,
+			&settleStatus, &settleID, &settleDoc, &assigneeName)
+		if supplierID == 0 {
+			supplierID = farmerID
+		}
+		if settleMode == "" {
+			settleMode = "after_inbound"
+		}
+		phase := weighProcessPhase(kind, status, settleStatus, settleMode)
 		row := gin.H{
-			"id": id, "doc_no": docNo, "farmer_id": farmerID, "farmer_name": farmerName, "channel": channel,
+			"id": id, "doc_no": docNo, "farmer_id": farmerID, "supplier_id": supplierID, "farmer_name": farmerName, "channel": channel,
 			"product_id": productID, "product_name": productName, "variety": variety,
 			"gross_weight": gross, "deduct_rate": deductRate, "deduct_weight": deductWeight, "net_weight": net,
 			"qc_result": qc, "status": status, "trace_code": trace, "origin": origin, "biz_date": bizDate,
 			"source_type": source, "image_url": image, "box_code": box, "created_at": created,
 			"receive_kind": kind, "batch_no": batch, "unit_price": unitPrice, "settle_amount": settle,
 			"bag_qty": bagQty, "cold_store_type": cold, "party_name": partyName, "party_mobile": partyMobile,
-			"settlement_status": settleStatus, "process_phase": phase, "current_assignee_name": assigneeName,
+			"settle_mode": settleMode,
+			"settlement_status": settleStatus, "settlement_id": settleID, "settlement_doc_no": settleDoc,
+			"process_phase": phase, "current_assignee_name": assigneeName,
 			"date_from": dateFrom, "date_to": dateTo,
 		}
 		if claimsIsWarehouseOnly(middleware.Claims(c)) {
@@ -382,24 +428,32 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 }
 
 // weighProcessPhase maps ticket+settlement into a UI-facing phase code.
-// 入厂单：weighed=待入厂，gate_accepted=待入库，stocked=待结算。
-func weighProcessPhase(kind, status, settleStatus string) string {
+// settleMode: after_inbound（默认）| field_first（先结后入）。
+func weighProcessPhase(kind, status, settleStatus, settleMode string) string {
 	st := strings.ToLower(strings.TrimSpace(status))
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	settleStatus = strings.ToLower(strings.TrimSpace(settleStatus))
+	settleMode = strings.ToLower(strings.TrimSpace(settleMode))
+	if settleMode == "" {
+		settleMode = "after_inbound"
+	}
 	paid := settleStatus == "settle_paid" || settleStatus == "paid"
 	switch st {
 	case "weighed":
 		if kind == "stockin" {
 			return "await_warehouse"
 		}
+		if settleMode == "field_first" {
+			if paid {
+				return "field_settled_await_gate"
+			}
+			return "await_field_settle"
+		}
 		return "await_gate"
 	case "returned":
 		return "returned_by_warehouse"
 	case "gate_accepted":
-		if paid {
-			return "settled"
-		}
+		// 已付也不标终态 settled，避免掩盖「仍待分板入库」
 		return "await_stockin"
 	case "stocked", "posted":
 		if kind == "gate" {
@@ -503,6 +557,7 @@ func parseGateWeighPhotos(body map[string]interface{}) ([]gateWeighPhoto, string
 }
 
 func (s *Services) createWeighTicket(c *gin.Context) bool {
+	s.ensureSupplierKYCColumns()
 	body := bindBody(c)
 	kind := strings.ToLower(strings.TrimSpace(strOr(body["receive_kind"])))
 	if kind == "stockin" {
@@ -577,8 +632,10 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 			api.FailJSON(c, "GRADE_REQUIRED")
 			return true
 		}
+		if farmerID > 0 {
+			body["farmer_id"] = farmerID
+		}
 	} else {
-		farmerID, _ = asInt64(body["farmer_id"])
 		grade = strings.ToUpper(strOrDef(body["grade"], "A"))
 		origin = strOr(body["origin"])
 		sourceType = strOrDef(body["source_type"], "self")
@@ -587,39 +644,44 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 		bizDate = strOrDef(body["biz_date"], time.Now().Format("2006-01-02"))
 	}
 
-	if farmerID <= 0 {
+	supplierID, linkedFarmerID, resErr := s.resolveWeighSupplierID(body, partyName, partyMobile, origin)
+	if resErr != nil {
+		msg := resErr.Error()
+		if msg == "SUPPLIER_NOT_FOUND" || msg == "name required" {
+			if strings.TrimSpace(partyName) == "" {
+				api.FailJSON(c, "PARTY_REQUIRED")
+				return true
+			}
+			api.FailJSON(c, "SUPPLIER_CREATE_FAILED")
+			return true
+		}
+		api.FailJSON(c, "SUPPLIER_CREATE_FAILED")
+		return true
+	}
+	if supplierID <= 0 {
 		if strings.TrimSpace(partyName) == "" {
 			api.FailJSON(c, "PARTY_REQUIRED")
 			return true
 		}
-		id, err := s.ensureFarmerForWeigh(partyName, partyMobile, origin)
-		if err != nil || id <= 0 {
-			api.FailJSON(c, "FARMER_CREATE_FAILED")
-			return true
-		}
-		farmerID = id
-	}
-	if farmerID > 0 {
-		var farmerName, farmerOrigin, farmerMobile string
-		err := s.DB.QueryRow(`SELECT name, COALESCE(origin,''), COALESCE(mobile,'') FROM pur_farmer WHERE id=? AND status='active' AND COALESCE(is_deleted,0)=0`, farmerID).
-			Scan(&farmerName, &farmerOrigin, &farmerMobile)
-		if err != nil {
-			api.FailJSON(c, "FARMER_NOT_FOUND")
-			return true
-		}
-		if origin == "" {
-			origin = farmerOrigin
-		}
-		if partyName == "" {
-			partyName = farmerName
-		}
-		if partyMobile == "" {
-			partyMobile = farmerMobile
-		}
-	} else if partyName == "" {
-		api.FailJSON(c, "PARTY_REQUIRED")
+		api.FailJSON(c, "SUPPLIER_CREATE_FAILED")
 		return true
 	}
+	farmerID = linkedFarmerID
+	{
+		var sName, sOrigin, sMobile string
+		_ = s.DB.QueryRow(`SELECT name, COALESCE(origin,''), COALESCE(mobile,'') FROM pur_supplier WHERE id=? AND COALESCE(is_deleted,0)=0`, supplierID).
+			Scan(&sName, &sOrigin, &sMobile)
+		if origin == "" {
+			origin = sOrigin
+		}
+		if partyName == "" {
+			partyName = sName
+		}
+		if partyMobile == "" {
+			partyMobile = sMobile
+		}
+	}
+	_ = supplierID
 	if channel != "external" && channel != "internal" {
 		channel = "internal"
 	}
@@ -758,20 +820,47 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 		qcResult = "pass"
 		status = "pending_confirm" // 插入后立刻 bind；失败则整单回滚语义由后续删除保证
 	}
-	res, err := s.DB.Exec(`INSERT INTO pur_weigh_ticket(doc_no, farmer_id, channel, ticket_template, product_id, variety,
+	settleMode := strings.ToLower(strings.TrimSpace(strOr(body["settle_mode"])))
+	if settleMode == "field_first" {
+		if kind != "gate" {
+			api.FailJSON(c, "SETTLE_MODE_GATE_ONLY")
+			return true
+		}
+	} else {
+		settleMode = "after_inbound"
+	}
+	s.ensureFinanceCashColumns()
+	res, err := s.DB.Exec(`INSERT INTO pur_weigh_ticket(doc_no, farmer_id, supplier_id, channel, ticket_template, product_id, variety,
 		gross_weight, deduct_rate, deduct_weight, net_weight, qc_result, status, trace_code, origin, biz_date,
 		source_type, image_url, remark, arrival_id, grade, ocr_draft_json, batch_no,
 		plate_no, receive_address, pass_rate, reject_weight, freight_fee, loading_fee, weigh_fee,
-		receive_kind, unit_price, settle_amount, bag_qty, cold_store_type, party_name, party_mobile, warehouse_id)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		docNo, nullIf0(farmerID), channel, template, productID, variety, gross, deductRate, deductWeight, net,
+		receive_kind, unit_price, settle_amount, bag_qty, cold_store_type, party_name, party_mobile, warehouse_id, settle_mode)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		docNo, nullIf0(farmerID), nullIf0(supplierID), channel, template, productID, variety, gross, deductRate, deductWeight, net,
 		qcResult, status, "",
 		origin, bizDate, sourceType, imageURL, strOr(body["remark"]), nullIf0(arrivalID), grade, ocrDraft, batchNo,
 		plate, recvAddr, passRate, reject, freight, loading, weighFee,
-		kind, unitPrice, settle, bagQty, coldStore, partyName, partyMobile, nullIf0(warehouseID))
+		kind, unitPrice, settle, bagQty, coldStore, partyName, partyMobile, nullIf0(warehouseID), settleMode)
 	if err != nil {
-		api.FailJSON(c, "DB_ERROR:"+err.Error())
-		return true
+		// fallback without supplier_id / settle_mode column
+		res, err = s.DB.Exec(`INSERT INTO pur_weigh_ticket(doc_no, farmer_id, channel, ticket_template, product_id, variety,
+			gross_weight, deduct_rate, deduct_weight, net_weight, qc_result, status, trace_code, origin, biz_date,
+			source_type, image_url, remark, arrival_id, grade, ocr_draft_json, batch_no,
+			plate_no, receive_address, pass_rate, reject_weight, freight_fee, loading_fee, weigh_fee,
+			receive_kind, unit_price, settle_amount, bag_qty, cold_store_type, party_name, party_mobile, warehouse_id)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			docNo, nullIf0(farmerID), channel, template, productID, variety, gross, deductRate, deductWeight, net,
+			qcResult, status, "",
+			origin, bizDate, sourceType, imageURL, strOr(body["remark"]), nullIf0(arrivalID), grade, ocrDraft, batchNo,
+			plate, recvAddr, passRate, reject, freight, loading, weighFee,
+			kind, unitPrice, settle, bagQty, coldStore, partyName, partyMobile, nullIf0(warehouseID))
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if settleMode == "field_first" {
+			_, _ = s.DB.Exec(`UPDATE pur_weigh_ticket SET settle_mode=? WHERE id=(SELECT id FROM pur_weigh_ticket WHERE doc_no=? ORDER BY id DESC LIMIT 1)`, settleMode, docNo)
+		}
 	}
 	id, _ := res.LastInsertId()
 	// Gate occupies batch pool; stockin reuses the gate-bound code (no second occupy).
@@ -862,6 +951,31 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 		out["ticket"] = s.loadTicket(ticketID)
 		out["label"] = s.buildLabel(out)
 		s.notifyWeighConfirmed(c, id, out)
+		// 先结后入：出码成功后立刻生成待结清结算单
+		if settleMode == "field_first" {
+			sid, bd, errMsg := s.ensureGateSettlement(id, out, nil)
+			if errMsg != "" {
+				api.FailJSON(c, errMsg)
+				return true
+			}
+			if sid > 0 {
+				out["settlement_id"] = sid
+				out["settle_breakdown"] = bd
+				out["settlement_status"] = "settle_pending"
+				if bd != nil {
+					if dn := strOr(bd["doc_no"]); dn != "" {
+						out["settlement_doc_no"] = dn
+					}
+					if amt := asFloatOr0(bd["amount"]); amt > 0 {
+						out["settlement_amount"] = amt
+					}
+				}
+				s.patchWeighTicketPayload(id, map[string]interface{}{
+					"settlement_id": sid, "settle_breakdown": bd, "settle_mode": settleMode,
+				})
+				s.attachWeighProcessTrail(out, id)
+			}
+		}
 	}
 
 	api.OK(c, out)
@@ -1085,9 +1199,10 @@ func (s *Services) applyVerifiedWeighStockIn(c *gin.Context, id int64, body map[
 	if !verified {
 		return nil, "VERIFY_REQUIRED", false
 	}
-	var status, qc, trace, receiveKind string
-	if err := s.DB.QueryRow(`SELECT status, COALESCE(qc_result,''), COALESCE(trace_code,''), COALESCE(receive_kind,'') FROM pur_weigh_ticket WHERE id=?`, id).
-		Scan(&status, &qc, &trace, &receiveKind); err != nil {
+	s.ensureFinanceCashColumns()
+	var status, qc, trace, receiveKind, settleMode string
+	if err := s.DB.QueryRow(`SELECT status, COALESCE(qc_result,''), COALESCE(trace_code,''), COALESCE(receive_kind,''), COALESCE(settle_mode,'after_inbound') FROM pur_weigh_ticket WHERE id=?`, id).
+		Scan(&status, &qc, &trace, &receiveKind, &settleMode); err != nil {
 		return nil, "NOT_FOUND", false
 	}
 	kind := strings.ToLower(strings.TrimSpace(receiveKind))
@@ -1096,6 +1211,14 @@ func (s *Services) applyVerifiedWeighStockIn(c *gin.Context, id int64, body map[
 	}
 	if status == "stocked" || (kind == "gate" && status == "gate_accepted") {
 		return s.loadWeighTicket(id), "", true
+	}
+	if kind == "gate" && strings.EqualFold(settleMode, "field_first") {
+		var settleSt string
+		_ = s.DB.QueryRow(`SELECT COALESCE(status,'') FROM pur_farmer_settlement WHERE weigh_ticket_id=? AND COALESCE(status,'')!='void' ORDER BY id DESC LIMIT 1`, id).Scan(&settleSt)
+		settleSt = strings.ToLower(settleSt)
+		if settleSt != "settle_paid" && settleSt != "paid" {
+			return nil, "FIELD_SETTLE_REQUIRED", false
+		}
 	}
 	// 采购→仓管闭环：工单可能仍停在 pending_confirm，仓管确认时自动出码再入库
 	if status != "weighed" || trace == "" {
@@ -2277,6 +2400,18 @@ func (s *Services) loadWeighTicket(id int64) gin.H {
 	for k, v := range feeMap(freight, loading, weighFee, passRate, reject, plate, recvAddr) {
 		out[k] = v
 	}
+	s.ensureFinanceCashColumns()
+	var settleMode string
+	var supplierID int64
+	_ = s.DB.QueryRow(`SELECT COALESCE(settle_mode,'after_inbound'), COALESCE(supplier_id,0) FROM pur_weigh_ticket WHERE id=?`, id).
+		Scan(&settleMode, &supplierID)
+	if settleMode == "" {
+		settleMode = "after_inbound"
+	}
+	out["settle_mode"] = settleMode
+	if supplierID > 0 {
+		out["supplier_id"] = supplierID
+	}
 	return out
 }
 
@@ -2340,7 +2475,7 @@ func (s *Services) attachWeighProcessTrail(m gin.H, weighID int64) {
 		m["settlement_doc_no"] = settleDoc
 		m["settlement_amount"] = settleAmt
 	}
-	m["process_phase"] = weighProcessPhase(strOr(m["receive_kind"]), strOr(m["status"]), settleStatus)
+	m["process_phase"] = weighProcessPhase(strOr(m["receive_kind"]), strOr(m["status"]), settleStatus, strOr(m["settle_mode"]))
 	m["process_logs"] = logs
 	m["currency"] = "CNY"
 	m["currency_label"] = "元人民币"
@@ -2409,10 +2544,24 @@ func boolOr(v interface{}, def bool) bool {
 	return def
 }
 
+func settlementPartyJoinSQL() string {
+	return ` FROM pur_farmer_settlement s
+		LEFT JOIN pur_supplier sup ON sup.id = COALESCE(NULLIF(s.supplier_id,0), s.farmer_id)
+		LEFT JOIN pur_farmer f ON f.id = s.farmer_id
+		LEFT JOIN pur_weigh_ticket wt ON wt.id = s.weigh_ticket_id `
+}
+
+func settlementPartyNameExpr() string {
+	return `COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), NULLIF(TRIM(wt.party_name),''), '')`
+}
+
 func (s *Services) handleFarmerSettlements(c *gin.Context, method, action string) bool {
 	s.ensureFinanceCashColumns()
 	path := c.Request.URL.Path
-	if strings.Contains(path, "/pay") || strings.HasSuffix(action, "pay") {
+	if strings.Contains(path, "/field-pay") || strings.HasSuffix(action, "field-pay") {
+		return s.fieldPayFarmerSettlement(c)
+	}
+	if (strings.Contains(path, "/pay") || strings.HasSuffix(action, "pay")) && !strings.Contains(path, "field-pay") {
 		return s.payFarmerSettlement(c)
 	}
 	if strings.Contains(path, "/summary") || action == "summary" {
@@ -2421,37 +2570,21 @@ func (s *Services) handleFarmerSettlements(c *gin.Context, method, action string
 	if action == "delete" {
 		return s.refuseDelete(c)
 	}
-	if action == "list" || method == "GET" {
-		pageNum, pageSize := sqlutil.Page(c)
-		var total int
-		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_farmer_settlement`).Scan(&total)
-		rows, err := s.DB.Query(`SELECT s.id, s.doc_no, s.farmer_id, COALESCE(f.name,''), s.weigh_ticket_id, s.biz_date,
-			s.net_weight, s.unit_price, s.amount, s.status, COALESCE(s.remark,''), s.created_at,
-			COALESCE(s.transfer_no,''), COALESCE(s.paid_at,''), COALESCE(s.pay_evidence_url,''),
-			COALESCE(s.freight_fee,0), COALESCE(s.loading_fee,0), COALESCE(s.weigh_fee,0), COALESCE(s.goods_amount,0)
-			FROM pur_farmer_settlement s LEFT JOIN pur_farmer f ON f.id=s.farmer_id
-			ORDER BY s.id DESC LIMIT ? OFFSET ?`, pageSize, (pageNum-1)*pageSize)
-		if err != nil {
-			api.FailJSON(c, "DB_ERROR:"+err.Error())
+	if action == "update" || action == "replace" || method == "PUT" || method == "PATCH" {
+		return s.updateFarmerSettlement(c)
+	}
+	if action == "get" {
+		id := paramID(c)
+		m := s.loadSettlement(id)
+		if m == nil {
+			api.FailJSON(c, "NOT_FOUND")
 			return true
 		}
-		defer rows.Close()
-		list := []gin.H{}
-		for rows.Next() {
-			var id, farmerID, wtID int64
-			var docNo, fname, bizDate, status, remark, created, transfer, paidAt, payURL string
-			var net, price, amount, freight, loading, weighFee, goods float64
-			_ = rows.Scan(&id, &docNo, &farmerID, &fname, &wtID, &bizDate, &net, &price, &amount, &status, &remark, &created, &transfer, &paidAt, &payURL,
-				&freight, &loading, &weighFee, &goods)
-			list = append(list, gin.H{
-				"id": id, "doc_no": docNo, "farmer_id": farmerID, "farmer_name": fname, "weigh_ticket_id": wtID,
-				"biz_date": bizDate, "net_weight": net, "unit_price": price, "amount": amount, "status": status,
-				"remark": remark, "created_at": created, "transfer_no": transfer, "paid_at": paidAt, "pay_evidence_url": payURL,
-				"freight_fee": freight, "loading_fee": loading, "weigh_fee": weighFee, "goods_amount": goods,
-			})
-		}
-		api.PageOK(c, list, total, pageNum, pageSize)
+		api.OK(c, m)
 		return true
+	}
+	if action == "list" || method == "GET" {
+		return s.listFarmerSettlements(c)
 	}
 	if action == "create" || method == "POST" {
 		body := bindBody(c)
@@ -2468,24 +2601,206 @@ func (s *Services) handleFarmerSettlements(c *gin.Context, method, action string
 			net, _ = asFloat(body["net_weight"])
 			bizDate = strOrDef(body["biz_date"], time.Now().Format("2006-01-02"))
 		}
-		amount := net * unitPrice
 		freight, loading, weighFee, _, _, _, _ := feeFieldsFromBody(body)
 		goods, total := settleAmount(net, unitPrice, freight, loading, weighFee)
-		amount = total
 		docNo := fmt.Sprintf("FS%s", time.Now().Format("20060102150405"))
 		res, err := s.DB.Exec(`INSERT INTO pur_farmer_settlement(doc_no, farmer_id, weigh_ticket_id, biz_date, net_weight, unit_price, amount, status, remark,
 			freight_fee, loading_fee, weigh_fee, goods_amount)
-			VALUES(?,?,?,?,?,?,?,'settle_pending',?,?,?,?,?)`, docNo, farmerID, nullIf0(wtID), bizDate, net, unitPrice, amount, strOr(body["remark"]),
+			VALUES(?,?,?,?,?,?,?,'settle_pending',?,?,?,?,?)`, docNo, farmerID, nullIf0(wtID), bizDate, net, unitPrice, total, strOr(body["remark"]),
 			freight, loading, weighFee, goods)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
 		id, _ := res.LastInsertId()
-		api.OK(c, gin.H{"id": id, "doc_no": docNo, "amount": amount, "status": "settle_pending"})
+		api.OK(c, gin.H{"id": id, "doc_no": docNo, "amount": total, "status": "settle_pending"})
 		return true
 	}
 	return false
+}
+
+func (s *Services) listFarmerSettlements(c *gin.Context) bool {
+	pageNum, pageSize := sqlutil.Page(c)
+	where := ` WHERE 1=1`
+	args := []interface{}{}
+	if st := strings.TrimSpace(c.Query("status")); st != "" {
+		if st == "settle_pending" || st == "pending" || st == "open" {
+			where += ` AND s.status IN ('settle_pending','open')`
+		} else {
+			where += ` AND s.status=?`
+			args = append(args, st)
+		}
+	}
+	if from := strings.TrimSpace(c.Query("biz_date_from")); from != "" {
+		where += ` AND s.biz_date>=?`
+		args = append(args, from)
+	}
+	if to := strings.TrimSpace(c.Query("biz_date_to")); to != "" {
+		where += ` AND s.biz_date<=?`
+		args = append(args, to)
+	}
+	if q := strings.TrimSpace(c.Query("q")); q != "" {
+		like := "%" + q + "%"
+		where += ` AND (s.doc_no LIKE ? OR ` + settlementPartyNameExpr() + ` LIKE ? OR COALESCE(sup.mobile,'') LIKE ? OR COALESCE(f.mobile,'') LIKE ? OR COALESCE(wt.party_mobile,'') LIKE ? OR COALESCE(wt.doc_no,'') LIKE ?)`
+		args = append(args, like, like, like, like, like, like)
+	}
+	join := settlementPartyJoinSQL()
+	var total int
+	_ = s.DB.QueryRow(`SELECT COUNT(1)`+join+where, args...).Scan(&total)
+	qargs := append(append([]interface{}{}, args...), pageSize, (pageNum-1)*pageSize)
+	rows, err := s.DB.Query(`SELECT s.id, s.doc_no, s.farmer_id, COALESCE(s.supplier_id,0), `+settlementPartyNameExpr()+`,
+		s.weigh_ticket_id, COALESCE(wt.doc_no,''), s.biz_date,
+		s.net_weight, s.unit_price, s.amount, s.status, COALESCE(s.remark,''), s.created_at,
+		COALESCE(s.transfer_no,''), COALESCE(s.paid_at,''), COALESCE(s.pay_evidence_url,''),
+		COALESCE(s.freight_fee,0), COALESCE(s.loading_fee,0), COALESCE(s.weigh_fee,0), COALESCE(s.goods_amount,0),
+		COALESCE(s.fund_account_id,0), COALESCE(s.pay_channel,''), COALESCE(s.pay_source,''),
+		COALESCE(wt.settle_mode,'after_inbound')
+		`+join+where+` ORDER BY s.id DESC LIMIT ? OFFSET ?`, qargs...)
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	defer rows.Close()
+	list := []gin.H{}
+	for rows.Next() {
+		var id, farmerID, supplierID, wtID, fundID int64
+		var docNo, fname, weighDoc, bizDate, status, remark, created, transfer, paidAt, payURL, payChannel, paySource, settleMode string
+		var net, price, amount, freight, loading, weighFee, goods float64
+		_ = rows.Scan(&id, &docNo, &farmerID, &supplierID, &fname, &wtID, &weighDoc, &bizDate, &net, &price, &amount, &status, &remark, &created,
+			&transfer, &paidAt, &payURL, &freight, &loading, &weighFee, &goods, &fundID, &payChannel, &paySource, &settleMode)
+		list = append(list, gin.H{
+			"id": id, "doc_no": docNo, "farmer_id": farmerID, "supplier_id": supplierID, "farmer_name": fname,
+			"weigh_ticket_id": wtID, "weigh_doc_no": weighDoc,
+			"biz_date": bizDate, "net_weight": net, "unit_price": price, "amount": amount, "status": status,
+			"remark": remark, "created_at": created, "transfer_no": transfer, "paid_at": paidAt, "pay_evidence_url": payURL,
+			"freight_fee": freight, "loading_fee": loading, "weigh_fee": weighFee, "goods_amount": goods,
+			"fund_account_id": fundID, "pay_channel": payChannel, "pay_source": paySource, "settle_mode": settleMode,
+		})
+	}
+	api.PageOK(c, list, total, pageNum, pageSize)
+	return true
+}
+
+func (s *Services) updateFarmerSettlement(c *gin.Context) bool {
+	id := paramID(c)
+	var status string
+	var net, curPrice, curFreight, curLoading, curWeigh float64
+	err := s.DB.QueryRow(`SELECT status, net_weight, unit_price, COALESCE(freight_fee,0), COALESCE(loading_fee,0), COALESCE(weigh_fee,0)
+		FROM pur_farmer_settlement WHERE id=?`, id).Scan(&status, &net, &curPrice, &curFreight, &curLoading, &curWeigh)
+	if err != nil {
+		api.FailJSON(c, "NOT_FOUND")
+		return true
+	}
+	if status == "settle_paid" {
+		api.FailJSON(c, "ALREADY_PAID")
+		return true
+	}
+	body := bindBody(c)
+	price := curPrice
+	if v, ok := asFloat(body["unit_price"]); ok {
+		price = v
+	}
+	freight := curFreight
+	if v, ok := asFloat(body["freight_fee"]); ok {
+		freight = v
+	}
+	loading := curLoading
+	if v, ok := asFloat(body["loading_fee"]); ok {
+		loading = v
+	}
+	weighFee := curWeigh
+	if v, ok := asFloat(body["weigh_fee"]); ok {
+		weighFee = v
+	}
+	goods, total := settleAmount(net, price, freight, loading, weighFee)
+	remark := strOr(body["remark"])
+	_, err = s.DB.Exec(`UPDATE pur_farmer_settlement SET unit_price=?, freight_fee=?, loading_fee=?, weigh_fee=?,
+		goods_amount=?, amount=?, remark=COALESCE(NULLIF(?,''),remark), updated_at=NOW() WHERE id=?`,
+		price, freight, loading, weighFee, goods, total, remark, id)
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	api.OK(c, s.loadSettlement(id))
+	return true
+}
+
+// fieldPayFarmerSettlement 现场登记结清（现金/微信转账凭证），无资金账户扣款。
+func (s *Services) fieldPayFarmerSettlement(c *gin.Context) bool {
+	if !s.requireAnyRole(c, "purchase", "finance", "admin", "sys_admin") {
+		return true
+	}
+	s.ensureFinanceCashColumns()
+	id := paramID(c)
+	body := bindBody(c)
+	channel := strings.ToLower(strings.TrimSpace(strOr(body["pay_channel"])))
+	if channel != "cash" && channel != "wechat_transfer" {
+		api.FailJSON(c, "PAY_CHANNEL_REQUIRED")
+		return true
+	}
+	payURL := strOrDef(body["pay_evidence_url"], strOr(body["image_url"]))
+	if payURL == "" {
+		api.FailJSON(c, "EVIDENCE_INCOMPLETE:pay_receipt")
+		return true
+	}
+	transferNo := strings.TrimSpace(strOr(body["transfer_no"]))
+	if channel == "wechat_transfer" && transferNo == "" {
+		// 微信转账建议填单号，但不强制；无单号用 channel 占位便于审计
+		transferNo = "wechat"
+	}
+	if channel == "cash" && transferNo == "" {
+		transferNo = "cash"
+	}
+	var status string
+	var wtID int64
+	var expectAmt float64
+	if err := s.DB.QueryRow(`SELECT status, COALESCE(weigh_ticket_id,0), COALESCE(amount,0) FROM pur_farmer_settlement WHERE id=?`, id).
+		Scan(&status, &wtID, &expectAmt); err != nil {
+		api.FailJSON(c, "NOT_FOUND")
+		return true
+	}
+	if status == "settle_paid" || status == "paid" {
+		api.FailJSON(c, "ALREADY_PAID")
+		return true
+	}
+	if wtID > 0 {
+		var settleMode string
+		_ = s.DB.QueryRow(`SELECT COALESCE(settle_mode,'after_inbound') FROM pur_weigh_ticket WHERE id=?`, wtID).Scan(&settleMode)
+		if !strings.EqualFold(settleMode, "field_first") {
+			api.FailJSON(c, "SETTLE_MODE_NOT_FIELD_FIRST")
+			return true
+		}
+	}
+	if amt, ok := asFloat(body["amount"]); ok {
+		diff := amt - expectAmt
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff > 0.009 {
+			api.FailJSON(c, "AMOUNT_MISMATCH")
+			return true
+		}
+	}
+	_, _ = s.addEvidence(c, "farmer_settlement", id, "pay_receipt", payURL, gin.H{
+		"transfer_no": transferNo, "pay_channel": channel, "pay_source": "field_app",
+	})
+	_, err := s.DB.Exec(`UPDATE pur_farmer_settlement SET status='settle_paid', transfer_no=?, paid_at=NOW(), pay_evidence_url=?,
+		pay_channel=?, pay_source='field_app', remark=COALESCE(NULLIF(?,''),remark), updated_at=NOW() WHERE id=?`,
+		transferNo, payURL, channel, strOr(body["remark"]), id)
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	s.writeAuditCtx(c, "farmer_settlement", id, "field_pay", channel, nil, gin.H{
+		"transfer_no": transferNo, "pay_channel": channel, "pay_source": "field_app",
+	})
+	if wtID > 0 {
+		s.patchWeighTicketPayload(wtID, map[string]interface{}{
+			"settlement_id": id, "settlement_status": "settle_paid", "pay_source": "field_app",
+		})
+	}
+	api.OK(c, s.loadSettlement(id))
+	return true
 }
 
 func (s *Services) payFarmerSettlement(c *gin.Context) bool {
@@ -2529,8 +2844,10 @@ func (s *Services) payFarmerSettlement(c *gin.Context) bool {
 	}
 	_, _ = s.addEvidence(c, "farmer_settlement", id, "pay_receipt", payURL, gin.H{"transfer_no": transferNo})
 	_, err := s.DB.Exec(`UPDATE pur_farmer_settlement SET status='settle_paid', transfer_no=?, paid_at=NOW(), pay_evidence_url=?,
+		pay_channel=COALESCE(NULLIF(?,''),pay_channel), pay_source='admin_finance',
 		unit_price=COALESCE(NULLIF(?,0),unit_price), amount=COALESCE(NULLIF(?,0),amount), remark=COALESCE(NULLIF(?,''),remark)
-		WHERE id=?`, transferNo, payURL, asFloatOr0(body["unit_price"]), asFloatOr0(body["amount"]), strOr(body["remark"]), id)
+		WHERE id=?`, transferNo, payURL, strOrDef(body["pay_channel"], "bank_transfer"),
+		asFloatOr0(body["unit_price"]), asFloatOr0(body["amount"]), strOr(body["remark"]), id)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
@@ -2563,15 +2880,33 @@ func (s *Services) payFarmerSettlement(c *gin.Context) bool {
 }
 
 func (s *Services) summaryFarmerSettlements(c *gin.Context) bool {
-	bizDate := c.Query("biz_date")
-	q := `SELECT farmer_id, COALESCE(f.name,''), SUM(net_weight), SUM(amount), COUNT(1)
-		FROM pur_farmer_settlement s LEFT JOIN pur_farmer f ON f.id=s.farmer_id WHERE 1=1`
+	bizDate := strings.TrimSpace(c.Query("biz_date"))
+	dateFrom := strings.TrimSpace(c.Query("biz_date_from"))
+	dateTo := strings.TrimSpace(c.Query("biz_date_to"))
+	where := ` WHERE 1=1`
 	args := []interface{}{}
 	if bizDate != "" {
-		q += ` AND s.biz_date=?`
+		where += ` AND s.biz_date=?`
 		args = append(args, bizDate)
 	}
-	q += ` GROUP BY farmer_id`
+	if dateFrom != "" {
+		where += ` AND s.biz_date>=?`
+		args = append(args, dateFrom)
+	}
+	if dateTo != "" {
+		where += ` AND s.biz_date<=?`
+		args = append(args, dateTo)
+	}
+	join := settlementPartyJoinSQL()
+	var pendingCount, paidCount int64
+	var pendingAmount, paidAmount float64
+	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(s.amount),0)`+join+where+` AND s.status IN ('settle_pending','open')`, args...).
+		Scan(&pendingCount, &pendingAmount)
+	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(s.amount),0)`+join+where+` AND s.status='settle_paid'`, args...).
+		Scan(&paidCount, &paidAmount)
+
+	q := `SELECT s.farmer_id, ` + settlementPartyNameExpr() + `, SUM(s.net_weight), SUM(s.amount), COUNT(1)` + join + where +
+		` GROUP BY s.farmer_id, ` + settlementPartyNameExpr()
 	rows, err := s.DB.Query(q, args...)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
@@ -2586,7 +2921,11 @@ func (s *Services) summaryFarmerSettlements(c *gin.Context) bool {
 		_ = rows.Scan(&fid, &name, &net, &amt, &cnt)
 		list = append(list, gin.H{"farmer_id": fid, "farmer_name": name, "net_weight": net, "amount": amt, "count": cnt})
 	}
-	api.OK(c, gin.H{"list": list})
+	api.OK(c, gin.H{
+		"list": list,
+		"pending_count": pendingCount, "pending_amount": pendingAmount,
+		"paid_count": paidCount, "paid_amount": paidAmount,
+	})
 	return true
 }
 

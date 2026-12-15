@@ -131,10 +131,14 @@ func EnsureFinanceSchema(db *sql.DB) {
 		_, _ = db.Exec(`INSERT INTO fin_fund_account(code, name, currency, balance) VALUES('CASH','现金','CNY',0)`)
 		_, _ = db.Exec(`INSERT INTO fin_fund_account(code, name, currency, balance) VALUES('BANK','基本户','CNY',0)`)
 	}
+	// tax subjects / profile / invoice columns (idempotent)
+	svc := &Services{DB: db}
+	svc.ensureFinanceTaxSchema()
 }
 
 func (s *Services) handleFinanceDomain(c *gin.Context, method, openapiPath, action string) bool {
 	s.ensureFinanceCashColumns()
+	s.ensureFinanceTaxSchema()
 	// keep supplier party guard for create
 	if s.handleFinancePartyGuard(c, method, openapiPath, action) {
 		return true
@@ -153,7 +157,17 @@ func (s *Services) handleFinanceDomain(c *gin.Context, method, openapiPath, acti
 	case strings.HasPrefix(openapiPath, "/api/v1/finance/vouchers"):
 		return s.handleFinVouchers(c, method, action)
 	case strings.HasPrefix(openapiPath, "/api/v1/finance/invoices"):
-		return s.handleFinInvoices(c, method, action)
+		return s.handleFinInvoicesTax(c, method, openapiPath, action)
+	case strings.HasPrefix(openapiPath, "/api/v1/finance/tax-profile"):
+		return s.handleFinTaxProfile(c, method, action)
+	case strings.HasPrefix(openapiPath, "/api/v1/finance/vat-periods"):
+		return s.handleFinVATPeriods(c, method, openapiPath, action)
+	case strings.HasPrefix(openapiPath, "/api/v1/finance/vat-reconcile"):
+		return s.handleFinVATReconcile(c)
+	case strings.HasPrefix(openapiPath, "/api/v1/finance/trial-balance"):
+		return s.handleFinTrialBalance(c)
+	case strings.HasPrefix(openapiPath, "/api/v1/finance/journal"):
+		return s.handleFinJournal(c)
 	case strings.HasPrefix(openapiPath, "/api/v1/finance/receipt-writeoffs"):
 		return s.handleFinWriteoffs(c, method, action)
 	case strings.HasPrefix(openapiPath, "/api/v1/finance/fx-settlements"):
@@ -503,7 +517,9 @@ func (s *Services) handleFinVouchers(c *gin.Context, method, action string) bool
 	_ = method
 	switch action {
 	case "list":
-		return s.listDocTable(c, `SELECT * FROM fin_voucher`)
+		return s.listDocTable(c, `SELECT v.*,
+			COALESCE((SELECT invoice_no FROM fin_invoice WHERE voucher_id=v.id LIMIT 1),'') AS invoice_no
+			FROM fin_voucher v`)
 	case "get":
 		id := paramID(c)
 		rows, _ := s.DB.Query(`SELECT * FROM fin_voucher WHERE id=?`, id)
@@ -1701,10 +1717,14 @@ func (s *Services) finPeriodPreview(year, month int64) gin.H {
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM fin_voucher WHERE period=? AND COALESCE(auto_generated,0)=1`, prefix).Scan(&autoVoucher)
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM fin_ledger_entry WHERE biz_date LIKE ?`, prefix+"%").Scan(&ledgerN)
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_material_to_payable WHERE status IN ('posted','submitted')`).Scan(&unpaidMTP)
-	return gin.H{
+	out := gin.H{
 		"year": year, "month": month, "period": prefix,
 		"auto_voucher_count": autoVoucher, "ledger_count": ledgerN, "unpaid_material_payable": unpaidMTP,
 	}
+	for k, v := range s.finTaxMonthWarnings(year, month) {
+		out[k] = v
+	}
+	return out
 }
 
 func (s *Services) handleFinMonthCloses(c *gin.Context, method, action string) bool {

@@ -13,9 +13,16 @@ import (
 )
 
 func (s *Services) handlePurchase(c *gin.Context, method, openapiPath, resourceKey, action string) bool {
+	s.ensureSupplierKYCColumns()
 	switch {
+	case strings.HasPrefix(openapiPath, "/api/v1/purchase/ocr/id-card"):
+		return s.handlePurchaseOCR(c, "id-card")
+	case strings.HasPrefix(openapiPath, "/api/v1/purchase/ocr/business-license"):
+		return s.handlePurchaseOCR(c, "business-license")
 	case strings.HasPrefix(openapiPath, "/api/v1/purchase/certificate-alerts"):
 		return s.handleCertificateAlerts(c)
+	case strings.Contains(openapiPath, "/purchase/suppliers") && strings.Contains(openapiPath, "/change-logs"):
+		return s.listSupplierChangeLogs(c)
 	case strings.Contains(openapiPath, "/purchase/suppliers") && strings.Contains(openapiPath, "/licenses"):
 		return s.handleSupplierLicenses(c, method)
 	case strings.Contains(openapiPath, "/purchase/suppliers") && strings.Contains(openapiPath, "/supply-items"):
@@ -146,10 +153,39 @@ func (s *Services) listSuppliers(c *gin.Context) bool {
 		where += " AND supplier_type=?"
 		args = append(args, tp)
 	}
+	if pk := c.Query("party_kind"); pk != "" {
+		where += " AND party_kind=?"
+		args = append(args, normalizePartyKind(pk))
+	}
+	if mobile := c.Query("mobile"); mobile != "" {
+		where += " AND mobile=?"
+		args = append(args, normalizeMobile(mobile))
+	}
+	if name := c.Query("name"); name != "" {
+		where += " AND name LIKE ?"
+		args = append(args, "%"+name+"%")
+	}
 	if q := c.Query("q"); q != "" {
-		where += " AND (code LIKE ? OR name LIKE ? OR COALESCE(short_name,'') LIKE ?)"
+		where += " AND (code LIKE ? OR name LIKE ? OR COALESCE(short_name,'') LIKE ? OR COALESCE(mobile,'') LIKE ? OR COALESCE(legal_mobile,'') LIKE ? OR COALESCE(id_card_no,'') LIKE ? OR COALESCE(uscc,'') LIKE ?)"
 		like := "%" + q + "%"
-		args = append(args, like, like, like)
+		args = append(args, like, like, like, like, like, like, like)
+	}
+	if kyc := strings.ToLower(strings.TrimSpace(c.Query("kyc"))); kyc == "incomplete" || kyc == "complete" {
+		personIncomplete := `(COALESCE(party_kind,'enterprise')='person' AND (
+			NULLIF(TRIM(COALESCE(mobile,'')),'') IS NULL
+			OR NULLIF(TRIM(COALESCE(id_card_front_url,'')),'') IS NULL
+			OR NULLIF(TRIM(COALESCE(id_card_back_url,'')),'') IS NULL
+		))`
+		enterpriseIncomplete := `(COALESCE(party_kind,'enterprise')<>'person' AND (
+			NULLIF(TRIM(COALESCE(legal_mobile, mobile,'')),'') IS NULL
+			OR NULLIF(TRIM(COALESCE(license_copy_url,'')),'') IS NULL
+		))`
+		incomplete := `(` + personIncomplete + ` OR ` + enterpriseIncomplete + `)`
+		if kyc == "incomplete" {
+			where += " AND " + incomplete
+		} else {
+			where += " AND NOT " + incomplete
+		}
 	}
 	var total int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_supplier WHERE `+where, args...).Scan(&total)
@@ -170,15 +206,31 @@ func (s *Services) listSuppliers(c *gin.Context) bool {
 
 func (s *Services) createSupplier(c *gin.Context) bool {
 	body := bindBody(c)
-	code, _ := body["code"].(string)
-	name, _ := body["name"].(string)
-	if code == "" || name == "" {
-		api.FailJSON(c, "CODE_NAME_REQUIRED")
+	name := strings.TrimSpace(strOr(body["name"]))
+	code := strings.TrimSpace(strOr(body["code"]))
+	partyKind := normalizePartyKind(strOrDef(body["party_kind"], "enterprise"))
+	if name == "" {
+		api.FailJSON(c, "NAME_REQUIRED")
+		return true
+	}
+	if code == "" {
+		if partyKind == "person" {
+			code = s.allocSupplierCode("SP")
+		} else {
+			code = s.allocSupplierCode("SE")
+		}
+	}
+	if msg := validateSupplierKYC(partyKind, body); msg != "" {
+		api.FailJSON(c, msg)
 		return true
 	}
 	status, _ := body["status"].(string)
 	if status == "" {
-		status = "potential"
+		if partyKind == "person" {
+			status = "qualified"
+		} else {
+			status = "potential"
+		}
 	}
 	if status == "active" {
 		status = "qualified"
@@ -192,25 +244,48 @@ func (s *Services) createSupplier(c *gin.Context) bool {
 		api.FailJSON(c, "PREFERRED_REQUIRES_QUALIFIED")
 		return true
 	}
+	mobile := normalizeMobile(strOr(body["mobile"]))
+	legalMobile := normalizeMobile(strOrDef(body["legal_mobile"], mobile))
+	if partyKind == "person" && mobile == "" {
+		mobile = legalMobile
+	}
 	contact := jsonify(body["contact_json"])
+	// default_unit_price 列为 NOT NULL；未传时写 0，避免显式 NULL 覆盖列默认值
+	unitPrice := nullFloat(body["default_unit_price"])
+	if unitPrice == nil {
+		unitPrice = 0.0
+	}
 	res, err := s.DB.Exec(`INSERT INTO pur_supplier(
 		code,name,short_name,mnemonic,supplier_type,status,rating,is_preferred,uscc,legal_person,register_address,
 		invoice_title,tax_no,bank_name,bank_account,settle_method,payment_days,credit_limit,currency,tax_rate,
-		lead_time_days,moq,default_warehouse_id,contact_json,remark)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		lead_time_days,moq,default_warehouse_id,contact_json,remark,
+		party_kind,mobile,id_card_no,id_card_front_url,id_card_back_url,bank_card_front_url,origin,default_unit_price,
+		legal_mobile,license_copy_url)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		code, name, strOr(body["short_name"]), strOr(body["mnemonic"]), strOrDef(body["supplier_type"], "raw"),
 		status, strOr(body["rating"]), pref, strOr(body["uscc"]), strOr(body["legal_person"]), strOr(body["register_address"]),
 		strOr(body["invoice_title"]), strOr(body["tax_no"]), strOr(body["bank_name"]), strOr(body["bank_account"]),
 		strOr(body["settle_method"]), nullInt(body["payment_days"]), nullFloat(body["credit_limit"]),
 		strOrDef(body["currency"], "CNY"), nullFloat(body["tax_rate"]), nullInt(body["lead_time_days"]),
 		nullFloat(body["moq"]), nullInt(body["default_warehouse_id"]), contact, strOr(body["remark"]),
+		partyKind, nullStr(mobile), strOr(body["id_card_no"]), strOr(body["id_card_front_url"]), strOr(body["id_card_back_url"]),
+		strOr(body["bank_card_front_url"]), strOr(body["origin"]), unitPrice,
+		nullStr(legalMobile), strOr(body["license_copy_url"]),
 	)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
 	id, _ := res.LastInsertId()
-	api.OK(c, s.loadSupplier(id))
+	if id == 0 {
+		_ = s.DB.QueryRow(`SELECT id FROM pur_supplier WHERE code=? ORDER BY id DESC LIMIT 1`, code).Scan(&id)
+	}
+	if partyKind == "enterprise" {
+		s.syncSupplierBusinessLicense(id, strOrDef(body["uscc"], strOr(body["license_no"])), strOr(body["license_copy_url"]))
+	}
+	after := s.loadSupplier(id)
+	s.writeSupplierChangeLog(c, id, "create", nil, after, "")
+	api.OK(c, after)
 	return true
 }
 
@@ -227,7 +302,8 @@ func (s *Services) getSupplier(c *gin.Context) bool {
 
 func (s *Services) updateSupplier(c *gin.Context) bool {
 	id := paramID(c)
-	if s.loadSupplier(id) == nil {
+	before := s.loadSupplier(id)
+	if before == nil {
 		api.FailJSON(c, "NOT_FOUND")
 		return true
 	}
@@ -245,38 +321,76 @@ func (s *Services) updateSupplier(c *gin.Context) bool {
 		api.FailJSON(c, "PREFERRED_REQUIRES_QUALIFIED")
 		return true
 	}
+	partyKind := ""
+	if pk := strOr(body["party_kind"]); pk != "" {
+		partyKind = normalizePartyKind(pk)
+	} else {
+		var cur string
+		_ = s.DB.QueryRow(`SELECT COALESCE(party_kind,'enterprise') FROM pur_supplier WHERE id=?`, id).Scan(&cur)
+		partyKind = normalizePartyKind(cur)
+	}
+	// 仅当请求带了证照相关字段时做 KYC 强校验（避免旧 Admin 工业品编辑被阻断）
+	if strOr(body["id_card_front_url"]) != "" || strOr(body["license_copy_url"]) != "" || strOr(body["mobile"]) != "" || strOr(body["legal_mobile"]) != "" {
+		if msg := validateSupplierKYC(partyKind, body); msg != "" {
+			api.FailJSON(c, msg)
+			return true
+		}
+	}
 	_, err := s.DB.Exec(`UPDATE pur_supplier SET
-		name=COALESCE(?,name), short_name=?, mnemonic=?, supplier_type=COALESCE(?,supplier_type),
+		name=COALESCE(NULLIF(?,''),name), short_name=?, mnemonic=?, supplier_type=COALESCE(NULLIF(?,''),supplier_type),
 		status=COALESCE(NULLIF(?,''),status), rating=?, is_preferred=?, uscc=?, legal_person=?, register_address=?,
 		invoice_title=?, tax_no=?, bank_name=?, bank_account=?, settle_method=?, payment_days=?, credit_limit=?,
-		currency=COALESCE(?,currency), tax_rate=?, lead_time_days=?, moq=?, default_warehouse_id=?,
-		contact_json=?, remark=?, updated_at=NOW()
+		currency=COALESCE(NULLIF(?,''),currency), tax_rate=?, lead_time_days=?, moq=?, default_warehouse_id=?,
+		contact_json=?, remark=?,
+		party_kind=COALESCE(NULLIF(?,''),party_kind),
+		mobile=COALESCE(NULLIF(?,''),mobile), id_card_no=COALESCE(NULLIF(?,''),id_card_no),
+		id_card_front_url=COALESCE(NULLIF(?,''),id_card_front_url), id_card_back_url=COALESCE(NULLIF(?,''),id_card_back_url),
+		bank_card_front_url=COALESCE(NULLIF(?,''),bank_card_front_url), origin=COALESCE(NULLIF(?,''),origin),
+		default_unit_price=COALESCE(?,default_unit_price),
+		legal_mobile=COALESCE(NULLIF(?,''),legal_mobile), license_copy_url=COALESCE(NULLIF(?,''),license_copy_url),
+		updated_at=NOW()
 		WHERE id=?`,
 		strOr(body["name"]), strOr(body["short_name"]), strOr(body["mnemonic"]), strOr(body["supplier_type"]),
 		status, strOr(body["rating"]), pref, strOr(body["uscc"]), strOr(body["legal_person"]), strOr(body["register_address"]),
 		strOr(body["invoice_title"]), strOr(body["tax_no"]), strOr(body["bank_name"]), strOr(body["bank_account"]),
 		strOr(body["settle_method"]), nullInt(body["payment_days"]), nullFloat(body["credit_limit"]),
 		strOr(body["currency"]), nullFloat(body["tax_rate"]), nullInt(body["lead_time_days"]),
-		nullFloat(body["moq"]), nullInt(body["default_warehouse_id"]), jsonify(body["contact_json"]), strOr(body["remark"]), id,
+		nullFloat(body["moq"]), nullInt(body["default_warehouse_id"]), jsonify(body["contact_json"]), strOr(body["remark"]),
+		partyKind, strOr(body["mobile"]), strOr(body["id_card_no"]),
+		strOr(body["id_card_front_url"]), strOr(body["id_card_back_url"]),
+		strOr(body["bank_card_front_url"]), strOr(body["origin"]),
+		nullFloat(body["default_unit_price"]),
+		strOr(body["legal_mobile"]), strOr(body["license_copy_url"]), id,
 	)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
-	api.OK(c, s.loadSupplier(id))
+	if partyKind == "enterprise" && strOr(body["license_copy_url"]) != "" {
+		s.syncSupplierBusinessLicense(id, strOrDef(body["uscc"], strOr(body["license_no"])), strOr(body["license_copy_url"]))
+	}
+	after := s.loadSupplier(id)
+	s.writeSupplierChangeLog(c, id, "update", before, after, "")
+	api.OK(c, after)
 	return true
 }
 
 func (s *Services) deleteSupplier(c *gin.Context) bool {
 	id := paramID(c)
+	before := s.loadSupplier(id)
 	_, _ = s.DB.Exec(`UPDATE pur_supplier SET is_deleted=1, status='eliminated', updated_at=NOW() WHERE id=?`, id)
+	after := gin.H{"id": id, "status": "eliminated", "is_deleted": 1}
+	if before != nil {
+		s.writeSupplierChangeLog(c, id, "delete", before, after, "软删除/淘汰")
+	}
 	api.OK(c, gin.H{"id": id, "deleted": true})
 	return true
 }
 
 func (s *Services) supplierStatusAction(c *gin.Context, act string) bool {
 	id := paramID(c)
-	if s.loadSupplier(id) == nil {
+	before := s.loadSupplier(id)
+	if before == nil {
 		api.FailJSON(c, "NOT_FOUND")
 		return true
 	}
@@ -300,7 +414,9 @@ func (s *Services) supplierStatusAction(c *gin.Context, act string) bool {
 		api.FailJSON(c, "DB_ERROR")
 		return true
 	}
-	api.OK(c, s.loadSupplier(id))
+	after := s.loadSupplier(id)
+	s.writeSupplierChangeLog(c, id, act, before, after, "")
+	api.OK(c, after)
 	return true
 }
 

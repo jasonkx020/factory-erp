@@ -87,7 +87,7 @@ const route = useRoute()
 
 const TITLE_MAP: Record<string, string> = {
   suppliers: '供应商管理',
-  farmers: '农户档案',
+  farmers: '原料供应商查补',
   weigh: '过磅收货',
   'flow-graphs': '过磅流程编排',
   varieties: '过磅品种',
@@ -424,7 +424,7 @@ onMounted(async () => {
       <div class="head">
         <h2>{{ title }}</h2>
         <p class="hint">
-          原料收购（农户过磅闭环，同产品能力包）+ 供应商正式采购（申请→计划→入库过账→质检/退货）。仓管入库见「库存管理/仓管待入库」。
+          原料收购：现场建单在 App；Admin「过磅收货」为运营队列（监控/退回再推/跳转结算）；「原料供应商查补」+「农户结算工作台」。工业品采购（申请→计划→入库过账→质检/退货）。仓管入库见「库存管理/仓管待入库」。
         </p>
       </div>
 

@@ -44,6 +44,7 @@ export const FIN_DIRECTION: Record<string, string> = {
 export const FIN_SUBJECT_TYPE: Record<string, string> = {
   asset: '资产',
   liability: '负债',
+  equity: '权益',
   income: '收入',
   expense: '费用',
 }
@@ -66,7 +67,8 @@ export const FIN_HINT: Record<string, string> = {
   orders: '财务视角销售订单（只读）。收款请到收款核单。',
   miniprogram: '小程序账单（本厂日常少用）。',
   vouchers: '【会计】手工凭证须借贷平衡后审批、过账（过账不另写流水）。业务入账（核销/农户付款/预收预付/退货/调拨等）会自动生成已过账简易凭证，列表可见「自动」标签。',
-  invoices: '进项/销项发票登记。',
+  invoices: '【会计】进销项发票登记（可含明细）。一般纳税人进项先认证再生成拆税凭证；小规模销项按征收率过账，进项通常不抵扣。开票确认收入+税，收款核单只动货币/应收。',
+  'tax-filing': '【会计】增值税台账与申报工作底稿（辅助填报电子税务局，非税局认证开票软件）。可生成期间税表、导出 CSV、票账核对；另含科目余额表/序时账。',
   writeoffs: '【出纳】客户回款核销到订单；确认后入资金账户，并自动生成已过账简易凭证。',
   fx: '外币结汇（本厂日常少用）。',
   'fx-query': '已确认结汇查询。',
@@ -83,7 +85,7 @@ export const FIN_HINT: Record<string, string> = {
   funds: '【出纳】现金/银行账户与内部调拨。调拨过账双边入流水并各生成简易凭证。',
   statements: '数据来源：已过账凭证（含业务自动凭证）。无凭证时回退流水汇总。',
   'cost-traces': '成本核算来源明细（农户货款/计件/领料）。',
-  'month-closes': '【会计】结转后该月禁止流水、核单、调拨、农户付款。结转前可查看本期自动凭证/流水/未付物料应付汇总。',
+  'month-closes': '【会计】结转后该月禁止流水、核单、调拨、农户付款。结转前可查看本期自动凭证/流水/未付物料应付汇总，以及未认证进项/未生成凭证发票预警（不强制阻断）。',
 }
 
 export function finStatusLabel(v: unknown) {

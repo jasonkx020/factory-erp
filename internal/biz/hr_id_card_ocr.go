@@ -1,34 +1,74 @@
 package biz
 
 import (
-	"strings"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/ocr"
 )
 
-// handleIdCardOCR is a pluggable stub. When OCR is disabled, returns OCR_NOT_CONFIGURED
-// so clients can fall back to manual entry.
+// handleIdCardOCR is pluggable. When OCR is disabled/misconfigured → OCR_NOT_CONFIGURED (手填).
 func (s *Services) handleIdCardOCR(c *gin.Context) bool {
-	if !s.OCREnabled {
+	return s.respondIDCardOCR(c)
+}
+
+func (s *Services) respondIDCardOCR(c *gin.Context) bool {
+	if s.OCR == nil || !s.OCR.Ready() {
 		api.FailJSON(c, "OCR_NOT_CONFIGURED")
 		return true
 	}
-	// Accept multipart for future providers; currently no real SDK.
-	fh, err := c.FormFile("file")
+	img, _, err := ocr.ReadUploadImage(c)
 	if err != nil {
-		fh, err = c.FormFile("image")
-	}
-	_ = fh
-	if err != nil && c.ContentType() != "" && !strings.Contains(c.ContentType(), "multipart") {
-		api.FailJSON(c, "INVALID_REQUEST")
+		if errors.Is(err, ocr.ErrInvalidImage) {
+			api.FailJSON(c, "INVALID_REQUEST")
+			return true
+		}
+		api.FailJSON(c, "UPLOAD_READ_FAILED")
 		return true
 	}
-	provider := s.OCRProvider
-	if provider == "" {
-		provider = "stub"
+	side := ocr.SideFromRequest(c)
+	res, err := s.OCR.RecognizeIDCard(c.Request.Context(), img, side)
+	if err != nil {
+		s.failOCR(c, err)
+		return true
 	}
-	api.FailJSON(c, "OCR_PROVIDER_NOT_IMPLEMENTED:"+provider)
+	api.OK(c, res)
 	return true
+}
+
+func (s *Services) respondBusinessLicenseOCR(c *gin.Context) bool {
+	if s.OCR == nil || !s.OCR.Ready() {
+		api.FailJSON(c, "OCR_NOT_CONFIGURED")
+		return true
+	}
+	img, _, err := ocr.ReadUploadImage(c)
+	if err != nil {
+		if errors.Is(err, ocr.ErrInvalidImage) {
+			api.FailJSON(c, "INVALID_REQUEST")
+			return true
+		}
+		api.FailJSON(c, "UPLOAD_READ_FAILED")
+		return true
+	}
+	res, err := s.OCR.RecognizeBusinessLicense(c.Request.Context(), img)
+	if err != nil {
+		s.failOCR(c, err)
+		return true
+	}
+	api.OK(c, res)
+	return true
+}
+
+func (s *Services) failOCR(c *gin.Context, err error) {
+	if errors.Is(err, ocr.ErrNotConfigured) {
+		api.FailJSON(c, "OCR_NOT_CONFIGURED")
+		return
+	}
+	if errors.Is(err, ocr.ErrInvalidImage) {
+		api.FailJSON(c, "INVALID_REQUEST")
+		return
+	}
+	api.FailJSON(c, "OCR_FAILED:"+err.Error())
 }

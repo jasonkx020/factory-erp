@@ -186,12 +186,27 @@ watch(
   },
 )
 
+const errLabel: Record<string, string> = {
+  ID_CARD_REQUIRED: '请填写身份证号',
+  ID_CARD_INVALID: '身份证号格式不正确',
+  ID_CARD_DUPLICATE: '身份证号已存在',
+  MOBILE_REQUIRED: '请填写手机号',
+  MOBILE_INVALID: '手机号格式不正确',
+  NAME_REQUIRED: '请填写姓名',
+  EMP_NO_DUPLICATE: '工号已存在',
+  INVALID_EMP_TYPE: '用工类型无效',
+}
+
 async function save() {
   if (!form.emp_no || !form.name) return ElMessage.warning('请填写工号与姓名')
+  if (!String(form.id_card_no || '').trim()) return ElMessage.warning('请填写身份证号')
+  if (!String(form.mobile || '').trim()) return ElMessage.warning('请填写手机号')
   saving.value = true
   try {
     const body: Record<string, unknown> = {
       ...form,
+      id_card_no: String(form.id_card_no || '').trim(),
+      mobile: String(form.mobile || '').trim(),
       dept_ids: form.dept_ids,
       primary_dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
       dept_id: form.primary_dept_id || form.dept_ids[0] || form.dept_id,
@@ -204,7 +219,7 @@ async function save() {
     } else {
       res = await hrApi.createOnboard(body)
     }
-    if (res.code !== 1) return ElMessage.error(res.msg)
+    if (res.code !== 1) return ElMessage.error(errLabel[res.msg] || res.msg || '保存失败')
     ElMessage.success(isEdit.value ? '草稿已更新' : '已保存入职草稿，请在下方确认入职')
     visible.value = false
     emit('saved')
@@ -221,7 +236,7 @@ async function save() {
       :closable="false"
       show-icon
       style="margin-bottom:12px"
-      title="一次完成：建档信息 + 入职日期 + 角色赋权；保存为草稿后，在列表中确认入职即可生效并可开户登录。影响权限与计件的是「用工类型」，不是工种备注。"
+      title="一次完成：建档信息 + 入职日期 + 角色赋权。姓名、手机、身份证号必填；保存为草稿后，在列表中确认入职即可生效并可开户登录。影响权限与计件的是「用工类型」，不是工种备注。"
     />
     <el-form label-width="100px">
       <el-row :gutter="12">
@@ -249,13 +264,13 @@ async function save() {
           </el-form-item>
         </el-col>
         <el-col :span="12" :xs="24">
-          <el-form-item label="手机">
-            <el-input v-model="form.mobile" />
+          <el-form-item label="手机" required>
+            <el-input v-model="form.mobile" placeholder="11 位手机号" maxlength="11" />
           </el-form-item>
         </el-col>
         <el-col :span="12" :xs="24">
-          <el-form-item label="身份证号">
-            <el-input v-model="form.id_card_no" placeholder="可手填；App 支持 OCR" maxlength="18" />
+          <el-form-item label="身份证号" required>
+            <el-input v-model="form.id_card_no" placeholder="15 或 18 位（必填）" maxlength="18" />
           </el-form-item>
         </el-col>
         <el-col :span="12" :xs="24">

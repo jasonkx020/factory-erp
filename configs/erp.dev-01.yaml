@@ -35,4 +35,7 @@ oauth:
   enabled: false
 ocr:
   enabled: false
-  provider: ""
+  provider: "" # mock | baidu
+  baidu:
+    api_key: ""
+    secret_key: ""

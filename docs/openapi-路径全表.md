@@ -711,6 +711,16 @@
 | 3 | 财务管理 | 发票管理 | DELETE | `/api/v1/finance/invoices/{id}` | 发票-删除 |
 | 3 | 财务管理 | 发票管理 | GET | `/api/v1/finance/invoices/{id}` | 发票-详情 |
 | 3 | 财务管理 | 发票管理 | PUT | `/api/v1/finance/invoices/{id}` | 发票-更新 |
+| 3 | 财务管理 | 发票管理 | POST | `/api/v1/finance/invoices/{id}/certify` | 发票-进项认证 |
+| 3 | 财务管理 | 发票管理 | POST | `/api/v1/finance/invoices/{id}/post-voucher` | 发票-拆税过账 |
+| 1 | 系统管理 | 税务档案 | GET | `/api/v1/finance/tax-profile` | 纳税人档案-获取 |
+| 1 | 系统管理 | 税务档案 | PUT | `/api/v1/finance/tax-profile` | 纳税人档案-保存 |
+| 1 | 财务管理 | 税务申报 | GET | `/api/v1/finance/vat-periods` | 增值税台账-列表 |
+| 1 | 财务管理 | 税务申报 | POST | `/api/v1/finance/vat-periods/generate` | 增值税台账-生成底稿 |
+| 1 | 财务管理 | 税务申报 | GET | `/api/v1/finance/vat-periods/export` | 增值税底稿-导出CSV |
+| 1 | 财务管理 | 税务申报 | GET | `/api/v1/finance/vat-reconcile` | 票账核对 |
+| 1 | 财务管理 | 财务报表 | GET | `/api/v1/finance/trial-balance` | 科目余额表 |
+| 1 | 财务管理 | 财务报表 | GET | `/api/v1/finance/journal` | 序时账 |
 | 3 | 财务管理 | 交易流水账 | GET | `/api/v1/finance/ledger-entries` | 交易流水-列表 |
 | 3 | 财务管理 | 交易流水账 | POST | `/api/v1/finance/ledger-entries` | 交易流水-新建 |
 | 3 | 财务管理 | 交易流水账 | GET | `/api/v1/finance/ledger-entries/{id}` | 交易流水-详情 |

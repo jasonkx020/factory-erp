@@ -5,7 +5,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth_state.dart';
+import '../../core/cn_number_display.dart';
 import '../../core/id_card_ocr.dart';
+import '../../widgets/zoomable_photo_preview.dart';
 
 /// 人事在 App 开户：建档 + 可选 OCR + 确认开户（初始密码 ChangeMe123）
 class HrOnboardPage extends StatefulWidget {
@@ -28,6 +30,7 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
   bool _needAccount = true;
   String _msg = '';
   bool _busy = false;
+  Uint8List? _idPreviewBytes;
 
   static const _types = [
     ('piece', '计件工'),
@@ -57,15 +60,7 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
     super.dispose();
   }
 
-  IdCardOcr _ocr() {
-    final api = context.read<AuthState>().api;
-    return HttpIdCardOcr((bytes, filename) async {
-      final r = await api.postMultipart('/hr/id-card/ocr', bytes, filename: filename, fieldName: 'file');
-      Map<String, dynamic>? data;
-      if (r.data is Map) data = Map<String, dynamic>.from(r.data as Map);
-      return (ok: r.ok, msg: r.msg, data: data);
-    });
-  }
+  final _ocr = NativeIdCardOcr();
 
   Future<void> _pickAndOcr(ImageSource source) async {
     try {
@@ -77,15 +72,16 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
         _busy = true;
         _msg = '识别中…';
       });
-      final result = await _ocr().recognizeBytes(Uint8List.fromList(bytes), filename: file.name);
+      final result = await _ocr.recognizeBytes(Uint8List.fromList(bytes), filename: file.name);
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _idPreviewBytes = Uint8List.fromList(bytes);
         if (result.name.isNotEmpty) _name.text = result.name;
-        if (result.idCardNo.isNotEmpty) _idCard.text = result.idCardNo;
+        if (result.idCardNo.isNotEmpty) _idCard.text = formatCnIdCardDisplay(result.idCardNo);
         _msg = result.message.isNotEmpty
             ? result.message
-            : (result.name.isEmpty && result.idCardNo.isEmpty ? '未识别到信息，请手填' : '已填入识别结果，可手改');
+            : (result.idCardNo.isEmpty ? '未识别到身份证号，请手填' : '已填入识别结果，可手改');
       });
     } catch (e) {
       if (!mounted) return;
@@ -118,7 +114,7 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
       'team_id': 0,
       'job_title': _job.text.trim(),
       'mobile': _mobile.text.trim(),
-      'id_card_no': _idCard.text.trim(),
+      'id_card_no': compactCnIdCard(_idCard.text),
       'onboard_date': DateTime.now().toIso8601String().substring(0, 10),
       'need_account': _needAccount,
       'login_name': _login.text.trim().isEmpty ? empNo : _login.text.trim(),
@@ -167,7 +163,7 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
         children: [
           const Text('新建员工并开户', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 4),
-          const Text('账号仅由人事创建；无 App 自助注册。OCR 未开通时可手填。', style: TextStyle(color: Colors.black54, fontSize: 12)),
+          const Text('账号仅由人事创建；无 App 自助注册。本地识别姓名与身份证号，可手改。', style: TextStyle(color: Colors.black54, fontSize: 12)),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -188,12 +184,24 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          if (_idPreviewBytes != null) ...[
+            const SizedBox(height: 10),
+            const Text('可点 +/- 或双指缩放，下方姓名/证号可继续改', style: TextStyle(fontSize: 12, color: Colors.black54)),
+            const SizedBox(height: 6),
+            ZoomablePhotoPreview(bytes: _idPreviewBytes, height: 190),
+            const SizedBox(height: 10),
+          ] else
+            const SizedBox(height: 12),
           TextField(controller: _empNo, decoration: const InputDecoration(labelText: '工号', border: OutlineInputBorder())),
           const SizedBox(height: 8),
           TextField(controller: _name, decoration: const InputDecoration(labelText: '姓名', border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _idCard, decoration: const InputDecoration(labelText: '身份证号', border: OutlineInputBorder())),
+          TextField(
+            controller: _idCard,
+            keyboardType: TextInputType.visiblePassword,
+            inputFormatters: [CnIdCardInputFormatter()],
+            decoration: const InputDecoration(labelText: '身份证号', border: OutlineInputBorder(), hintText: '110101 19900101 1237'),
+          ),
           const SizedBox(height: 8),
           TextField(controller: _mobile, decoration: const InputDecoration(labelText: '手机', border: OutlineInputBorder())),
           const SizedBox(height: 8),
