@@ -150,7 +150,7 @@ func (s *Services) applyReportWorkConfirm(c *gin.Context, id int64, body map[str
 		_ = s.DB.QueryRow(`SELECT COALESCE(task_id,0), COALESCE(routing_step_id,0) FROM pd_work_order WHERE id=?`, woID).Scan(&taskID, &stepID)
 	}
 	if stepID == 0 && box != "" {
-		_ = s.DB.QueryRow(`SELECT COALESCE(current_step_id,0), COALESCE(task_id,0) FROM inv_box_code WHERE code=?`, box).Scan(&stepID, &taskID)
+		_ = s.DB.QueryRow(`SELECT COALESCE(current_step_id,0), COALESCE(task_id,0) FROM inv_board_code WHERE code=?`, box).Scan(&stepID, &taskID)
 	}
 	flow := s.AfterReportWork(c, id, processID, workerID, outW, box, taskID, woID, stepID, inW, loss, util)
 	s.writeAuditCtx(c, "report_work", id, "confirm", "worker_confirm", m, s.loadReportWork(id))
@@ -221,7 +221,7 @@ func (s *Services) processLossMove(reportID int64, boxCode string, loss float64)
 		return integration.StockMove{}, false
 	}
 	var productID, wh int64
-	_ = s.DB.QueryRow(`SELECT product_id, COALESCE(warehouse_id,1) FROM inv_box_code WHERE code=?`, boxCode).Scan(&productID, &wh)
+	_ = s.DB.QueryRow(`SELECT product_id, COALESCE(warehouse_id,1) FROM inv_board_code WHERE code=?`, boxCode).Scan(&productID, &wh)
 	if productID == 0 {
 		productID = 1
 	}

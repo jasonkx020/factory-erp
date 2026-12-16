@@ -43,7 +43,8 @@ func main() {
 		{"weigh_varieties", "GET", "/purchase/weigh-varieties?status=active", nil, false},
 		{"purchase_tasks", "GET", "/purchase/tasks?page_size=5", nil, false},
 		{"balances", "GET", "/inventory/balances?page_size=5", nil, false},
-		{"box_codes", "GET", "/inventory/box-codes?page_size=5", nil, false},
+		{"board_codes", "GET", "/inventory/board-codes?page_size=5", nil, false},
+		{"box_codes_compat", "GET", "/inventory/box-codes?page_size=5", nil, false},
 		{"stocktakes", "GET", "/inventory/stocktakes?page_size=5", nil, false},
 		{"tasks", "GET", "/production/tasks?page_size=5", nil, false},
 		{"dispatches", "GET", "/production/dispatches?page_size=5", nil, false},
@@ -227,7 +228,7 @@ func pickBase(erp, mes, path string) string {
 	}
 	mesPref := []string{
 		"/production/", "/purchase/weigh", "/purchase/trace-batch", "/purchase/trace-lots",
-		"/inventory/box-codes", "/inventory/weighbridges", "/inventory/workshop-stocktakes",
+		"/inventory/board-codes", "/inventory/box-codes", "/inventory/weighbridges", "/inventory/workshop-stocktakes",
 		"/integration/outbox", "/integration/reconcile",
 	}
 	for _, pre := range mesPref {

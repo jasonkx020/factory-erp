@@ -28,7 +28,7 @@ func (s *Services) resolveOrCreateBoardForTrace(code, trace string, qty float64)
 			return nil, boardTraceMismatchError(code, board.Trace, trace)
 		}
 		if bt == "" {
-			_, _ = s.DB.Exec(`UPDATE inv_box_code SET trace_code=?, updated_at=NOW() WHERE id=?`, trace, board.ID)
+			_, _ = s.DB.Exec(`UPDATE inv_board_code SET trace_code=?, updated_at=NOW() WHERE id=?`, trace, board.ID)
 			board.Trace = trace
 		}
 		return board, nil
@@ -39,7 +39,7 @@ func (s *Services) resolveOrCreateBoardForTrace(code, trace string, qty float64)
 	// Create new board for this trace
 	whID := int64(1)
 	productID := int64(1)
-	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0), COALESCE(warehouse_id,0) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0), COALESCE(warehouse_id,0) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?) AND COALESCE(product_id,0)>0
 		ORDER BY id DESC LIMIT 1`, trace).Scan(&productID, &whID)
 	if productID <= 0 {
@@ -51,7 +51,7 @@ func (s *Services) resolveOrCreateBoardForTrace(code, trace string, qty float64)
 	if qty < 0 {
 		qty = 0
 	}
-	res, err := s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, trace_code, status)
+	res, err := s.DB.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, trace_code, status)
 		VALUES(?,?,?,?,?,?,?,'open')`,
 		code, productID, whID, time.Now().Format("20060102"), 0, 0, trace)
 	if err != nil {
@@ -59,7 +59,7 @@ func (s *Services) resolveOrCreateBoardForTrace(code, trace string, qty float64)
 	}
 	id, _ := res.LastInsertId()
 	if id <= 0 {
-		_ = s.DB.QueryRow(`SELECT id FROM inv_box_code WHERE code=?`, code).Scan(&id)
+		_ = s.DB.QueryRow(`SELECT id FROM inv_board_code WHERE code=?`, code).Scan(&id)
 	}
 	board, errMsg = s.loadBoardByCode(code)
 	if errMsg != "" {
@@ -164,7 +164,7 @@ func (s *Services) stockInTraceProcessKg(board *boardState, toWorkerID int64, kg
 		take := math.Min(b.Weight, need)
 		b.Weight = roundKg(b.Weight - take)
 		need = roundKg(need - take)
-		if _, err := tx.Exec(`UPDATE inv_box_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE inv_board_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
 			return nil, "DB_ERROR:" + err.Error()
 		}
 	}

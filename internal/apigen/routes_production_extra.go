@@ -59,4 +59,5 @@ func RegisterProductionExtra(r *gin.RouterGroup, h Handler) {
 	r.GET("/production/process-yields/traces", h.Dispatch("GET", "/api/v1/production/process-yields/traces", "/production/process-yields/traces", "production/process-yields", "list"))
 	r.POST("/production/piecework-summaries/day-settle", h.Dispatch("POST", "/api/v1/production/piecework-summaries/day-settle", "/production/piecework-summaries/day-settle", "production/piecework-summaries", "action:day-settle"))
 	r.GET("/production/station-flow-logs", h.Dispatch("GET", "/api/v1/production/station-flow-logs", "/production/station-flow-logs", "production/station-flow-logs", "list"))
+	r.GET("/production/lineage", h.Dispatch("GET", "/api/v1/production/lineage", "/production/lineage", "production/lineage", "list"))
 }

@@ -103,7 +103,7 @@ func (s *Services) handleBoxTrace(c *gin.Context) bool {
 	var weight float64
 	_ = s.DB.QueryRow(`SELECT id, COALESCE(farmer_id,0), COALESCE(product_id,0), COALESCE(trace_code,''), COALESCE(origin,''), COALESCE(receive_date,''), COALESCE(source_type,''),
 		COALESCE(status,''), COALESCE(weight, qty, 0)
-		FROM inv_box_code WHERE code=?`, code).Scan(&boxID, &farmerID, &productID, &traceCode, &origin, &receiveDate, &sourceType, &status, &weight)
+		FROM inv_board_code WHERE code=?`, code).Scan(&boxID, &farmerID, &productID, &traceCode, &origin, &receiveDate, &sourceType, &status, &weight)
 	pname, pcat, pcode := s.productMeta(productID)
 	farmer := gin.H{}
 	if farmerID > 0 {
@@ -149,12 +149,12 @@ func (s *Services) handleBoxTrace(c *gin.Context) bool {
 			var id int64
 			var act, mod, tid, created string
 			_ = logs.Scan(&id, &act, &mod, &tid, &created)
-			oplogs = append(oplogs, gin.H{"id": id, "action": act, "module": mod, "trace_id": tid, "created_at": created, "box_code": bc})
+			oplogs = append(oplogs, gin.H{"id": id, "action": act, "module": mod, "trace_id": tid, "created_at": created, "board_code": bc})
 		}
 		logs.Close()
 	}
 	api.OK(c, gin.H{
-		"id": boxID, "box_code": code, "code": code, "related_boxes": codes, "flow_events": events, "operation_logs": oplogs,
+		"id": boxID, "board_code": code, "code": code, "related_boxes": codes, "flow_events": events, "operation_logs": oplogs,
 		"farmer": farmer, "trace_code": traceCode, "origin": origin, "receive_date": receiveDate, "source_type": sourceType,
 		"product_id": productID, "product_name": pname, "product_category": pcat, "product_code": pcode,
 		"status": status, "weight": weight, "qty": weight,
@@ -164,7 +164,7 @@ func (s *Services) handleBoxTrace(c *gin.Context) bool {
 
 func (s *Services) collectBoxFamily(code string) []string {
 	var id, parentID int64
-	err := s.DB.QueryRow(`SELECT id, COALESCE(parent_box_id,0) FROM inv_box_code WHERE code=?`, code).Scan(&id, &parentID)
+	err := s.DB.QueryRow(`SELECT id, COALESCE(parent_board_id,0) FROM inv_board_code WHERE code=?`, code).Scan(&id, &parentID)
 	if err != nil {
 		return nil
 	}
@@ -173,20 +173,20 @@ func (s *Services) collectBoxFamily(code string) []string {
 	for parentID > 0 {
 		rootID = parentID
 		var p int64
-		if err := s.DB.QueryRow(`SELECT COALESCE(parent_box_id,0) FROM inv_box_code WHERE id=?`, parentID).Scan(&p); err != nil {
+		if err := s.DB.QueryRow(`SELECT COALESCE(parent_board_id,0) FROM inv_board_code WHERE id=?`, parentID).Scan(&p); err != nil {
 			break
 		}
 		parentID = p
 	}
 	codes := []string{}
 	rows, err := s.DB.Query(`WITH RECURSIVE fam(id) AS (
-		SELECT ? UNION ALL SELECT b.id FROM inv_box_code b JOIN fam ON b.parent_box_id = fam.id
-	) SELECT code FROM inv_box_code WHERE id IN (SELECT id FROM fam)`, rootID)
+		SELECT ? UNION ALL SELECT b.id FROM inv_board_code b JOIN fam ON b.parent_board_id = fam.id
+	) SELECT code FROM inv_board_code WHERE id IN (SELECT id FROM fam)`, rootID)
 	if err != nil {
 		// sqlite without recursive fallback: just root + direct children
-		_ = s.DB.QueryRow(`SELECT code FROM inv_box_code WHERE id=?`, rootID).Scan(&code)
+		_ = s.DB.QueryRow(`SELECT code FROM inv_board_code WHERE id=?`, rootID).Scan(&code)
 		codes = append(codes, code)
-		ch, _ := s.DB.Query(`SELECT code FROM inv_box_code WHERE parent_box_id=?`, rootID)
+		ch, _ := s.DB.Query(`SELECT code FROM inv_board_code WHERE parent_board_id=?`, rootID)
 		if ch != nil {
 			defer ch.Close()
 			for ch.Next() {
@@ -239,7 +239,7 @@ func (s *Services) handleDataRepair(c *gin.Context, action string) bool {
 		now := time.Now().Format("2006-01-02 15:04:05")
 		switch act {
 		case "reopen_box":
-			_, _ = s.DB.Exec(`UPDATE inv_box_code SET status='open' WHERE id=?`, targetID)
+			_, _ = s.DB.Exec(`UPDATE inv_board_code SET status='open' WHERE id=?`, targetID)
 		case "retry_flow":
 			_, _ = s.DB.Exec(`UPDATE pd_flow_event SET status='ok', error='' WHERE id=?`, targetID)
 		default:

@@ -166,7 +166,7 @@ export const APPROVAL_DOC_TYPE_OPTIONS: FormOption[] = [
 
 export const REPAIR_ACTION_OPTIONS: FormOption[] = [
   { value: 'retry_flow', label: '重试流程' },
-  { value: 'reopen_box', label: '重开箱码' },
+  { value: 'reopen_box', label: '重开板码' },
   { value: 'fix_status', label: '修正状态' },
   { value: 'other', label: '其他' },
 ]
@@ -175,7 +175,7 @@ export const REPAIR_TARGET_TYPE_OPTIONS: FormOption[] = [
   { value: 'sales_order', label: '销售订单' },
   { value: 'prod_task', label: '生产任务' },
   { value: 'stock_txn', label: '库存流水' },
-  { value: 'box_code', label: '箱码' },
+  { value: 'board_code', label: '板码' },
   { value: 'other', label: '其他' },
 ]
 

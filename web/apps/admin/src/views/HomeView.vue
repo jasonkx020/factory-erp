@@ -16,10 +16,12 @@ import {
   capabilityMode,
   setCapabilityMode,
   isMenuVisibleForPlan,
+  buildLeanIACards,
 } from '@erp/shared'
 
 type Row = Record<string, unknown>
-type Kpi = { key: string; title: string; value: unknown; unit?: string }
+type KpiDrill = { domain?: string; module?: string; path?: string }
+type Kpi = { key: string; title: string; value: unknown; unit?: string; drill?: KpiDrill }
 type Shortcut = { domain: string; module: string; title: string; desc: string }
 
 const auth = useAuthStore()
@@ -79,6 +81,10 @@ const domainCards = computed(() =>
     .filter((d) => d.modules.length > 0),
 )
 
+const leanIACards = computed(() =>
+  tenantPlan.value === 'full' ? [] : buildLeanIACards(domainCards.value),
+)
+
 function fmt(v: unknown) {
   if (v == null || v === '') return '—'
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(2)
@@ -86,12 +92,16 @@ function fmt(v: unknown) {
 }
 
 function toKpis(list: Row[] | undefined): Kpi[] {
-  return (list || []).map((k) => ({
-    key: String(k.key || k.metric || k.title || ''),
-    title: String(k.title || k.item || k.metric || k.key || ''),
-    value: k.value ?? k.amount,
-    unit: k.unit ? String(k.unit) : undefined,
-  }))
+  return (list || []).map((k) => {
+    const drillRaw = k.drill as KpiDrill | undefined
+    return {
+      key: String(k.key || k.metric || k.title || ''),
+      title: String(k.title || k.item || k.metric || k.key || ''),
+      value: k.value ?? k.amount,
+      unit: k.unit ? String(k.unit) : undefined,
+      drill: drillRaw?.path || drillRaw?.domain ? drillRaw : undefined,
+    }
+  })
 }
 
 function toKpisFromSummary(s: Row, labels: Record<string, string>): Kpi[] {
@@ -180,6 +190,23 @@ function goReport(section: string) {
   router.push(`/report/hub/${section}`)
 }
 
+function openKpi(k: Kpi) {
+  if (k.drill?.path) {
+    router.push(k.drill.path)
+    return
+  }
+  if (k.drill?.domain && k.drill?.module) {
+    open(k.drill.domain, k.drill.module)
+    return
+  }
+  goReport('boss')
+}
+
+function openLeanGroup(g: { domains: string[]; modules: Array<{ domain: string; module: string }> }) {
+  const first = g.modules[0]
+  if (first) open(first.domain, first.module)
+}
+
 function enterCapability(mode: 'erp' | 'mes', fallback?: Shortcut) {
   setCapabilityMode(mode)
   if (fallback) {
@@ -252,7 +279,7 @@ onMounted(loadDashboard)
           <div>
             <span class="lane-badge mes">MES</span>
             <h3 class="lane-title">{{ MES_CAPABILITY_LABEL }}</h3>
-            <p class="lane-desc">过磅、工艺、过站、箱码与质检——车间现场侧能力</p>
+            <p class="lane-desc">过磅、工艺、过站、板码与质检——车间现场侧能力</p>
           </div>
           <el-button type="success" plain @click="enterCapability('mes', mesShortcuts[0])">进入 MES</el-button>
         </header>
@@ -272,14 +299,15 @@ onMounted(loadDashboard)
     </section>
 
     <section v-if="capabilityMode !== 'mes'" class="section">
-      <h3 class="section-title">经营指标</h3>
+      <h3 class="section-title">经营指标（点击下钻）</h3>
       <el-row v-if="bossKpis.length" :gutter="12">
-        <el-col v-for="k in bossKpis" :key="k.key" :xs="12" :sm="8" :md="6" :lg="3">
-          <el-card shadow="never" class="kpi-card">
+        <el-col v-for="k in bossKpis" :key="k.key" :xs="12" :sm="12" :md="6">
+          <el-card shadow="never" class="kpi-card kpi-click" @click="openKpi(k)">
             <div class="kpi-label">{{ k.title }}</div>
             <div class="kpi-value">
               {{ fmt(k.value) }}<span v-if="k.unit" class="kpi-unit">{{ k.unit }}</span>
             </div>
+            <div v-if="k.drill?.module" class="kpi-drill">→ {{ k.drill.module }}</div>
           </el-card>
         </el-col>
       </el-row>
@@ -350,7 +378,22 @@ onMounted(loadDashboard)
       </el-col>
     </el-row>
 
-    <section class="section">
+    <section v-if="leanIACards.length" class="section">
+      <h3 class="section-title">精简五组</h3>
+      <div class="domain-grid">
+        <div
+          v-for="g in leanIACards"
+          :key="g.title"
+          class="domain-card click"
+          @click="openLeanGroup(g)"
+        >
+          <div class="domain-name">{{ g.title }}</div>
+          <div class="domain-meta">{{ g.hint }} · {{ g.count }} 项</div>
+        </div>
+      </div>
+    </section>
+
+    <section v-else class="section">
       <h3 class="section-title">功能模块</h3>
       <div class="domain-grid">
         <div
@@ -559,6 +602,17 @@ onMounted(loadDashboard)
   font-weight: 600;
   color: #0d7a6f;
   line-height: 1.2;
+}
+.kpi-click {
+  cursor: pointer;
+}
+.kpi-click:hover {
+  border-color: #0d7a6f;
+}
+.kpi-drill {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #6b7c85;
 }
 .kpi-unit {
   margin-left: 4px;

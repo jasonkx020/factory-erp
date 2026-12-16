@@ -1,6 +1,60 @@
 /** 左侧二/三级菜单分组：title=二级，modules=三级；未列入分组的模块归入「其他」 */
 export type MenuGroup = { title: string; modules: string[] }
 
+/** lean 信息架构五组：工作台顶部分组，把多域收成入厂→生产→库存→销售→人财 */
+export type LeanIAGroup = { title: string; domains: string[]; hint: string }
+
+export const LEAN_IA_GROUPS: LeanIAGroup[] = [
+  { title: '原料入厂', domains: ['采购管理'], hint: '过磅 · 溯源 · 农户结算' },
+  { title: '生产过站', domains: ['生产管理'], hint: '工艺 · 流水 · 计件' },
+  { title: '库存成品', domains: ['库存管理', '产品管理'], hint: '板码 · 结存 · 可售' },
+  { title: '销售出货', domains: ['销售管理', '客户管理'], hint: '订单 · 发货 · 出厂结算' },
+  { title: '人财看数', domains: ['工资管理', '财务管理', '人事管理', '统计报表', '系统管理'], hint: '发薪 · 账务 · 驾驶舱' },
+]
+
+/** lean 侧栏精简分组（仅覆盖 LEAN_ONLINE 模块） */
+export const LEAN_MENU_GROUPS: Record<string, MenuGroup[]> = {
+  采购管理: [
+    { title: '过磅入厂', modules: ['过磅收货', '过磅品种', '过磅流程编排', '溯源码', '来料质检'] },
+    { title: '任务与结算', modules: ['采购任务管理', '供应商录入', '农户结算'] },
+  ],
+  生产管理: [
+    { title: '工艺配置', modules: ['工序定义', '工艺流程', '产线班次'] },
+    { title: '计件台账', modules: ['工序流水', '计件工资'] },
+  ],
+  库存管理: [
+    { title: '现场库存', modules: ['仓管待入库', '板码管理'] },
+    { title: '结存可售', modules: ['库存查询', '可用量分析', '出入库记录汇总'] },
+  ],
+  产品管理: [
+    { title: '产品主数据', modules: ['产品档案', '产品单位管理'] },
+  ],
+  销售管理: [
+    { title: '订单发货', modules: ['销售订单', '预发货管理', '发货审批', '出厂结算'] },
+  ],
+  客户管理: [
+    { title: '客户档案', modules: ['客户档案'] },
+  ],
+  工资管理: [
+    { title: '工价档案', modules: ['工人信息管理', '工序工资'] },
+    { title: '核算发放', modules: ['工资批量管理', '薪酬核算', '员工工作台账'] },
+  ],
+  财务管理: [
+    { title: '出纳日常', modules: ['资金管理', '交易流水账', '收款核单'] },
+    { title: '会计月末', modules: ['账目管理', '凭证管理', '发票管理', '税务申报', '月度结转', '财务报表'] },
+  ],
+  人事管理: [
+    { title: '组织人事', modules: ['员工档案', '公司架构', '角色管理'] },
+    { title: '考勤围栏', modules: ['考勤明细', '班次管理', '打卡范围'] },
+  ],
+  统计报表: [
+    { title: '经营看板', modules: ['老板驾驶舱'] },
+  ],
+  系统管理: [
+    { title: '基础运维', modules: ['登录控制', '基础设置', '操作日志', '集成同步', '税务档案'] },
+  ],
+}
+
 export const ERP_MENU_GROUPS: Record<string, MenuGroup[]> = {
   销售管理: [
     { title: 'ERP · 订单业务', modules: ['销售订单', '自助下单', '修改订单', '订单复购', '我的订单'] },
@@ -14,7 +68,7 @@ export const ERP_MENU_GROUPS: Record<string, MenuGroup[]> = {
     { title: 'ERP · 线索资源', modules: ['资源分配', '保护机制', '释放机制', '线索锁定', '线索隐藏'] },
   ],
   采购管理: [
-    { title: 'MES · 过磅溯源', modules: ['过磅收货', '过磅品种', '过磅流程编排', '溯源批号', '原料溯源'] },
+    { title: 'MES · 过磅溯源', modules: ['过磅收货', '过磅品种', '过磅流程编排', '溯源码', '原料溯源'] },
     { title: '原料 · 档案与结算（后台）', modules: ['供应商录入', '农户结算'] },
     { title: 'ERP · 供应商采购', modules: ['供应商管理', '采购申请', '采购计划单', '采购入库', '来料质检', '采购退货', '采购任务管理'] },
     { title: 'ERP · 分析查询', modules: ['采购分析', '历史价格查看'] },
@@ -31,7 +85,7 @@ export const ERP_MENU_GROUPS: Record<string, MenuGroup[]> = {
     { title: 'ERP · 未上线', modules: ['多单整合管理', '联动式领料', '自动BOM', 'MRP物料分析', '委外加工', '受托加工生产流程管控', '成本隐藏', '一单多商品', '进度跟踪'] },
   ],
   库存管理: [
-    { title: 'MES · 现场库存', modules: ['箱码管理', '地磅台账', '车间盘点'] },
+    { title: 'MES · 现场库存', modules: ['板码管理', '地磅台账', '车间盘点'] },
     { title: 'ERP · 库存查询', modules: ['库存查询', '仓管待入库', '可用量分析', '在途量统计', '待用量统计'] },
     { title: 'ERP · 出入库盘点', modules: ['入库质检', '仓库盘点', '仓库盘点记录', '期初入库', '出入库记录汇总'] },
     { title: 'ERP · 调拨预警', modules: ['亏料预警', '过量预警', '物料调拨耗用', '商品调价组装拆分', '物料转应付', '销售退皮', '采购退货'] },
@@ -76,13 +130,18 @@ export const ERP_MENU_GROUPS: Record<string, MenuGroup[]> = {
   ],
 }
 
-/** 按可见模块裁剪分组；未分组模块并入末尾「其他」 */
+/** 按可见模块裁剪分组；lean 优先用 LEAN_MENU_GROUPS；未分组模块并入末尾「其他」 */
 export function buildSidebarGroups(
   domain: string,
   visibleModules: string[],
+  plan?: string | null,
 ): MenuGroup[] {
   const allowed = new Set(visibleModules)
-  const defined = ERP_MENU_GROUPS[domain] || []
+  const lean = String(plan || '').toLowerCase() !== 'full'
+  const defined =
+    (lean ? LEAN_MENU_GROUPS[domain] : undefined) ||
+    ERP_MENU_GROUPS[domain] ||
+    []
   const used = new Set<string>()
   const groups: MenuGroup[] = []
   for (const g of defined) {
@@ -93,4 +152,20 @@ export function buildSidebarGroups(
   const rest = visibleModules.filter((m) => !used.has(m))
   if (rest.length) groups.push({ title: groups.length ? '其他' : '功能菜单', modules: rest })
   return groups
+}
+
+/** lean 工作台：按五组聚合可见域 */
+export function buildLeanIACards(
+  domains: Array<{ domain: string; modules: string[] }>,
+): Array<LeanIAGroup & { modules: Array<{ domain: string; module: string }>; count: number }> {
+  const byDomain = new Map(domains.map((d) => [d.domain, d.modules]))
+  return LEAN_IA_GROUPS.map((g) => {
+    const modules: Array<{ domain: string; module: string }> = []
+    for (const d of g.domains) {
+      for (const m of byDomain.get(d) || []) {
+        modules.push({ domain: d, module: m })
+      }
+    }
+    return { ...g, modules, count: modules.length }
+  }).filter((g) => g.count > 0)
 }

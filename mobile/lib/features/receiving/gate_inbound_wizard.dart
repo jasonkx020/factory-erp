@@ -51,7 +51,7 @@ typedef GateSubmitFn = Future<bool> Function({
   String settleMode,
 });
 
-/// 过磅入厂四步向导（仅 gate）：农户 → 溯源码 → 过磅照片 → 预览确认。
+/// 过磅入厂三步向导（仅 gate）：来货 → 过磅 → 确认交办。
 class GateInboundWizard extends StatefulWidget {
   const GateInboundWizard({
     super.key,
@@ -70,6 +70,10 @@ class GateInboundWizard extends StatefulWidget {
     required this.origin,
     required this.batchOk,
     this.bindingLocked = false,
+    /// 任务已指定供应商：过磅直接绑定，不可清空（可换档另选）
+    this.taskSupplierBound = false,
+    /// 任务未指定供应商：来货步缺供应商时抖动提醒填写
+    this.requireSupplierShake = false,
     required this.photoMaterial,
     required this.photoScale,
     required this.photoCloseup,
@@ -120,6 +124,8 @@ class GateInboundWizard extends StatefulWidget {
   final bool batchOk;
   /// 溯源码已过站中：农户/品种锁定为首单关联信息
   final bool bindingLocked;
+  final bool taskSupplierBound;
+  final bool requireSupplierShake;
   final String? photoMaterial;
   final String? photoScale;
   final String? photoCloseup;
@@ -157,7 +163,7 @@ class GateInboundWizard extends StatefulWidget {
   State<GateInboundWizard> createState() => _GateInboundWizardState();
 }
 
-class _GateInboundWizardState extends State<GateInboundWizard> {
+class _GateInboundWizardState extends State<GateInboundWizard> with SingleTickerProviderStateMixin {
   final _pages = PageController();
   /// 本单先结清再入厂（默认关）
   bool _fieldFirst = false;
@@ -171,18 +177,36 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
   int? _nextAssignee;
   bool _loadingOptions = false;
 
-  static const _titles = ['供应商与溯源', '费用确认', '照片与过磅', '预览确认'];
+  late final AnimationController _shakeCtrl;
+  late final Animation<double> _shakeAnim;
+
+  static const _titles = ['来货', '过磅', '确认交办'];
 
   @override
   void initState() {
     super.initState();
+    _shakeCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
+    _shakeAnim = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0, end: -10), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -10, end: 10), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: 10, end: -8), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: -8, end: 8), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: 8, end: -4), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -4, end: 0), weight: 1),
+    ]).animate(CurvedAnimation(parent: _shakeCtrl, curve: Curves.easeOut));
     _loadPrefs();
   }
 
   @override
   void dispose() {
+    _shakeCtrl.dispose();
     _pages.dispose();
     super.dispose();
+  }
+
+  Future<void> _shakeSupplierFields() async {
+    _shakeCtrl.reset();
+    await _shakeCtrl.forward();
   }
 
   Future<void> _loadPrefs() async {
@@ -296,25 +320,32 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
     return [];
   }
 
+  bool _supplierFilled() {
+    if ((widget.farmerId ?? 0) > 0) return true;
+    if (widget.partyName.text.trim().isNotEmpty) return true;
+    if (widget.batchOk) return true;
+    return false;
+  }
+
   String? _validateStep(int step) {
     switch (step) {
       case 0:
-        // 溯源码与农户/品种强关联：如果溯源码已校验通过，则允许跳过手工填写农户姓名
-        if (widget.partyName.text.trim().isEmpty && !widget.batchOk) return '请填写供应商姓名';
+        if (!_supplierFilled()) {
+          if (widget.requireSupplierShake) {
+            return '任务未指定供应商，请填写或选用供应商';
+          }
+          return '请填写供应商姓名';
+        }
         if (widget.varieties.isEmpty) return '暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置';
         if (widget.varietyId == null) return '请选择品种';
         return null;
       case 1:
-        if (widget.varieties.isEmpty) return '暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置';
-        if (widget.varietyId == null) return '请选择品种';
-        return null;
-      case 2:
         if ((widget.photoMaterial ?? '').isEmpty) return '请拍摄材料过磅照片';
-        if ((widget.photoScale ?? '').isEmpty) return '请拍摄磅显数据特写';
+        if ((widget.photoScale ?? '').isEmpty) return '请拍摄磅显特写';
         if ((widget.photoCloseup ?? '').isEmpty) return '请拍摄近距离照片';
         if ((double.tryParse(widget.gross.text) ?? 0) <= 0) return '请填写入场重量（kg）';
         return null;
-      case 3:
+      case 2:
         if (_nextRole == null || _nextRole!.isEmpty) return '请选择下一处理部门';
         final myId = _myUserId();
         if (_nextAssignee != null && myId > 0 && _nextAssignee == myId) {
@@ -347,8 +378,6 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
 
   Future<void> _goNext() async {
     FormRow.dismissKeyboard();
-    // 第 1 步：用户可能已经在溯源码输入框里填了值，但尚未触发校验完成
-    // 这里兜底：如果溯源码不为空但 batchOk=false，则先校验后再走下一步校验
     if (_step == 0) {
       final code = widget.batchNo.text.trim().toUpperCase();
       if (code.isNotEmpty && !widget.batchOk) {
@@ -359,31 +388,36 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
     }
     final err = _validateStep(_step);
     if (err != null) {
+      if (_step == 0 && !_supplierFilled()) {
+        await _shakeSupplierFields();
+      }
       widget.onMsg(err);
       return;
     }
-    if (_step == 1 && widget.batchNo.text.trim().isEmpty) {
-      final generate = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('生成溯源码'),
-          content: const Text('未填溯源码，是否新生成？'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('否')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('是')),
-          ],
-        ),
-      );
-      if (generate != true) return;
-      final ok = await widget.onGenerateTraceCode();
-      if (!ok) return;
-      await widget.onShowGeneratedQr();
-    } else if (_step == 1 && !widget.batchOk) {
-      final ok = await widget.onValidateBatch();
-      if (!ok) return;
+    if (_step == 0) {
+      if (widget.batchNo.text.trim().isEmpty) {
+        final generate = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('生成溯源码'),
+            content: const Text('未填溯源码，是否新生成？'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('否')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('是')),
+            ],
+          ),
+        );
+        if (generate != true) return;
+        final ok = await widget.onGenerateTraceCode();
+        if (!ok) return;
+        await widget.onShowGeneratedQr();
+      } else if (!widget.batchOk) {
+        final ok = await widget.onValidateBatch();
+        if (!ok) return;
+      }
     }
-    if (_step < 3) {
-      if (_step + 1 == 3) await _loadNextOptions();
+    if (_step < 2) {
+      if (_step + 1 == 2) await _loadNextOptions();
       setState(() => _step++);
       await _pages.animateToPage(_step, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
       return;
@@ -419,7 +453,8 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
   }
 
   Future<void> _jumpToStep(int step) async {
-    if (step < 0 || step > 3 || step == _step) return;
+    if (step < 0 || step > 2 || step == _step) return;
+    if (step == 2) await _loadNextOptions();
     setState(() => _step = step);
     await _pages.animateToPage(_step, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
@@ -440,9 +475,16 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
         return '半成品库';
       case 'fg':
         return '成品库';
+      case 'fresh':
+        return '原料库';
       default:
-        return '保鲜库';
+        return '原料库';
     }
+  }
+
+  String _feeSummary() {
+    return '单价 ${widget.unitPrice.text} · 扣损 ${widget.deductRate.text}% · '
+        '运/装/磅 ${widget.freight.text}/${widget.loadingFee.text}/${widget.weighFee.text}';
   }
 
   double _previewNet() {
@@ -465,15 +507,15 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('步骤 ${_step + 1}/4 · ${_titles[_step]}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text('步骤 ${_step + 1}/3 · ${_titles[_step]}', style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               Row(
-                children: List.generate(4, (i) {
+                children: List.generate(3, (i) {
                   final active = i <= _step;
                   return Expanded(
                     child: Container(
                       height: 4,
-                      margin: EdgeInsets.only(right: i < 3 ? 4 : 0),
+                      margin: EdgeInsets.only(right: i < 2 ? 4 : 0),
                       decoration: BoxDecoration(
                         color: active ? Theme.of(context).colorScheme.primary : Colors.black12,
                         borderRadius: BorderRadius.circular(2),
@@ -491,7 +533,6 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
             physics: const NeverScrollableScrollPhysics(),
             children: [
               _stepFarmer(),
-              _stepTrace(),
               _stepWeighPhotos(),
               _stepNextDept(),
             ],
@@ -523,7 +564,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
                 Expanded(
                   child: FilledButton(
                     onPressed: _busy ? null : _goNext,
-                    child: Text(_busy ? '提交中…' : (_step < 3 ? '下一步' : '确认创建并绑定')),
+                    child: Text(_busy ? '提交中…' : (_step < 2 ? '下一步' : '确认入厂')),
                   ),
                 ),
               ],
@@ -555,20 +596,35 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 0, 4, 6),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
           child: Text(
-            '搜手机/姓名选用个人供应商；未建档可点「供应商录入」完整 KYC，或填姓名确认过磅时简易建档。溯源与供应商强绑定',
-            style: TextStyle(fontSize: 13, color: Colors.black54),
+            widget.requireSupplierShake
+                ? '本任务未指定供应商，请先搜选或填写后再过磅。有码先扫，没有下一步可生成。'
+                : (widget.taskSupplierBound
+                    ? '已带入任务指定供应商；有码先扫，没有下一步可生成。'
+                    : '搜姓名/手机选用农户；无档案可填姓名继续。有码先扫，没有下一步可生成。'),
+            style: TextStyle(
+              fontSize: 13,
+              color: widget.requireSupplierShake ? Colors.deepOrange.shade800 : Colors.black54,
+              fontWeight: widget.requireSupplierShake ? FontWeight.w600 : FontWeight.normal,
+            ),
           ),
         ),
-        ..._farmerFields(),
+        AnimatedBuilder(
+          animation: _shakeAnim,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(_shakeAnim.value, 0),
+            child: child,
+          ),
+          child: Column(children: _farmerFields()),
+        ),
         TraceCodeField(
           controller: widget.batchNo,
           label: '溯源码',
-          hint: '扫码绑定；空则可下一步生成（现场无法打印时用）',
+          hint: '扫码或手输；可空，下一步可生成',
           validated: widget.batchOk,
-          scannerTitle: '扫描溯源批号',
+          scannerTitle: '扫描溯源码',
           compact: true,
           requiredMark: false,
           onChanged: widget.onBatchChanged,
@@ -587,7 +643,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '已选过站中码：农户与品种锁定为首单信息，本单可追加重量等',
+              '已选过站中码：农户与品种锁定，本单可追加重量',
               style: TextStyle(fontSize: 12, color: Colors.blue.shade800),
             ),
           ),
@@ -631,119 +687,15 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
     );
   }
 
-  Widget _stepTrace() {
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-          child: widget.batchOk
-              ? Text(
-                  '溯源码已校验：如需更换请返回上一步修改',
-                  style: const TextStyle(fontSize: 13, color: Colors.black54),
-                )
-              : const Text(
-                  '扫码绑定，或点输入框手输；可不填，下一步将询问是否新生成',
-                  style: TextStyle(fontSize: 13, color: Colors.black54),
-                ),
-        ),
-        if (!widget.batchOk)
-          TraceCodeField(
-            controller: widget.batchNo,
-            label: '溯源码',
-            hint: '扫码或点击手输，可空',
-            validated: widget.batchOk,
-            scannerTitle: '扫描溯源批号',
-            compact: true,
-            requiredMark: false,
-            onChanged: widget.onBatchChanged,
-            onEditingComplete: () {
-              widget.onValidateBatch();
-            },
-            onTapManual: () {
-              widget.onTapManualTrace();
-            },
-            onScanned: (_) async {
-              widget.onBatchChanged(widget.batchNo.text);
-              await widget.onValidateBatch();
-            },
-          ),
-        if (widget.bindingLocked)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              '已选过站中码：农户与品种锁定为首单信息，本单可追加重量等',
-              style: TextStyle(fontSize: 12, color: Colors.blue.shade800),
-            ),
-          ),
-        if (!widget.batchOk) ...[
-          if (widget.varieties.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('暂无过磅品种，请联系管理员在 Admin「过磅品种」中配置', style: TextStyle(color: Colors.orange)),
-            )
-          else
-            FormRow(
-              label: '品种',
-              requiredMark: true,
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  isExpanded: true,
-                  value: widget.varietyId,
-                  alignment: AlignmentDirectional.centerEnd,
-                  hint: const Text('请选择', textAlign: TextAlign.right),
-                  items: widget.varieties.map((e) {
-                    final m = Map<String, dynamic>.from(e as Map);
-                    return DropdownMenuItem(
-                      value: (m['id'] as num?)?.toInt(),
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text('${m['name'] ?? m['code']}', textAlign: TextAlign.right),
-                    );
-                  }).toList(),
-                  onChanged: widget.bindingLocked
-                      ? null
-                      : (v) {
-                          if (v == null) return;
-                          final hit = widget.varieties
-                              .cast<dynamic>()
-                              .map((e) => Map<String, dynamic>.from(e as Map))
-                              .where((m) => (m['id'] as num?)?.toInt() == v);
-                          if (hit.isNotEmpty) widget.onApplyVariety(hit.first);
-                        },
-                ),
-              ),
-            ),
-        ] else if (widget.varietyId != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '当前品种：${_varietyLabel()}',
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-          ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 14, 4, 6),
-          child: Text('常用项（本地记忆）', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-        ),
-        _textRow('单价（元）', widget.unitPrice, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-        _textRow('扣损率（%）', widget.deductRate, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-        _textRow('运费（元）', widget.freight, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-        _textRow('装卸费（元）', widget.loadingFee, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-        _textRow('过磅费（元）', widget.weighFee, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-      ],
-    );
-  }
-
   List<Widget> _farmerFields() {
-    if (widget.bindingLocked) {
+    if (widget.bindingLocked || (widget.taskSupplierBound && (widget.farmerId ?? 0) > 0)) {
       return [
         FormRow(
-          label: '已锁定供应商',
+          label: widget.taskSupplierBound ? '任务供应商' : '已锁定供应商',
           child: Align(
             alignment: Alignment.centerRight,
             child: InputChip(
-              avatar: const Icon(Icons.lock_outline, size: 16),
+              avatar: Icon(widget.taskSupplierBound ? Icons.task_alt : Icons.lock_outline, size: 16),
               label: Text(
                 '${widget.farmerId != null ? '#${widget.farmerId} ' : ''}${widget.partyName.text}'.trim(),
               ),
@@ -752,6 +704,14 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
         ),
         _previewRow('电话', widget.partyMobile.text.trim().isEmpty ? '-' : widget.partyMobile.text.trim()),
         _previewRow('产地', widget.origin.text.trim().isEmpty ? '-' : widget.origin.text.trim()),
+        if (widget.taskSupplierBound && !widget.bindingLocked)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: widget.onClearFarmer,
+              child: const Text('更换供应商'),
+            ),
+          ),
       ];
     }
     final typed = widget.partyName.text.trim().isNotEmpty || widget.partyMobile.text.trim().isNotEmpty;
@@ -759,7 +719,7 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       FormRow.text(
         label: '姓名',
         controller: widget.partyName,
-        hint: '输入后自动搜索',
+        hint: widget.requireSupplierShake ? '必填：搜选或手填' : '输入后自动搜索',
         requiredMark: true,
         onChanged: widget.onNameChanged,
       ),
@@ -794,21 +754,29 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       if (typed && !widget.searchingFarmer && widget.farmerHits.isEmpty && widget.farmerId == null) ...[
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 6),
-          child: Text('未找到档案：可完整录入，或确认过磅时简易建个人供应商', style: TextStyle(color: Colors.black45, fontSize: 13)),
+          child: Text('未找到档案：可用此姓名继续，确认入厂时简易建档', style: TextStyle(color: Colors.black45, fontSize: 13)),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonal(
+            onPressed: () {
+              FormRow.dismissKeyboard();
+            },
+            child: const Text('用此姓名继续'),
+          ),
         ),
         if (widget.onOpenSupplierOnboard != null)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: TextButton(
               onPressed: widget.onOpenSupplierOnboard,
-              icon: const Icon(Icons.badge_outlined, size: 18),
-              label: const Text('去供应商录入'),
+              child: const Text('去供应商录入（完整 KYC）'),
             ),
           ),
       ],
       if (widget.farmerId != null)
         FormRow(
-          label: '已关联',
+          label: '已选用',
           child: Align(
             alignment: Alignment.centerRight,
             child: InputChip(
@@ -827,168 +795,165 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
-        const Text('先拍三张照片，再填写重量', style: TextStyle(fontSize: 12, color: Colors.black54)),
-        const SizedBox(height: 8),
-        _photoSlot(
-          slot: 'material',
-          title: '1. 材料过磅照片',
-          hint: '拍物料上磅的全景',
-          url: widget.photoMaterial,
-        ),
-        _photoSlot(
-          slot: 'scale_display',
-          title: '2. 磅显数据特写',
-          hint: '拍秤上数字，清晰可读（后续用于识别重量）',
-          url: widget.photoScale,
-        ),
-        _photoSlot(
-          slot: 'closeup',
-          title: '3. 近距离照片',
-          hint: '拍物料近景',
-          url: widget.photoCloseup,
-        ),
-        const SizedBox(height: 8),
-        FormRow(
-          label: '过磅方式',
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: SegmentedButton<String>(
-              style: const ButtonStyle(visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-              segments: const [
-                ButtonSegment(value: 'internal', label: Text('厂内秤')),
-                ButtonSegment(value: 'external', label: Text('外磅单')),
-              ],
-              selected: {widget.channel},
-              onSelectionChanged: (s) => widget.onChannelChanged(s.first),
-            ),
-          ),
-        ),
         _textRow(
           '入场重量（kg）',
           widget.gross,
-          hint: '对照磅显特写填写',
+          hint: '对照磅显填写',
           requiredMark: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
         ),
-        _textRow('车牌号', widget.plate, hint: '选填'),
-        _textRow('收货地址', widget.recvAddr, hint: '选填'),
-        FormRow(
-          label: '目标库',
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              value: widget.coldStore,
-              alignment: AlignmentDirectional.centerEnd,
-              items: const [
-                DropdownMenuItem(value: 'fresh', alignment: AlignmentDirectional.centerEnd, child: Text('保鲜库', textAlign: TextAlign.right)),
-                DropdownMenuItem(value: 'semi', alignment: AlignmentDirectional.centerEnd, child: Text('半成品库', textAlign: TextAlign.right)),
-              ],
-              onChanged: (v) => widget.onColdStoreChanged(v ?? 'fresh'),
+        const SizedBox(height: 8),
+        const Text('必拍三张（全景 / 磅显 / 近景）', style: TextStyle(fontSize: 12, color: Colors.black54)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _photoSlotCompact(
+                slot: 'material',
+                title: '全景',
+                url: widget.photoMaterial,
+              ),
             ),
-          ),
-        ),
-        FormRow(
-          label: '等级',
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              value: widget.grade,
-              alignment: AlignmentDirectional.centerEnd,
-              items: const [
-                DropdownMenuItem(value: 'A', alignment: AlignmentDirectional.centerEnd, child: Text('A', textAlign: TextAlign.right)),
-                DropdownMenuItem(value: 'B', alignment: AlignmentDirectional.centerEnd, child: Text('B', textAlign: TextAlign.right)),
-                DropdownMenuItem(value: 'C', alignment: AlignmentDirectional.centerEnd, child: Text('C', textAlign: TextAlign.right)),
-              ],
-              onChanged: (v) => widget.onGradeChanged(v ?? 'A'),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _photoSlotCompact(
+                slot: 'scale_display',
+                title: '磅显',
+                url: widget.photoScale,
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _photoSlotCompact(
+                slot: 'closeup',
+                title: '近景',
+                url: widget.photoCloseup,
+              ),
+            ),
+          ],
         ),
-        _textRow('备注', widget.remark, hint: '选填'),
+        const SizedBox(height: 12),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('结算费用（可改）', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          subtitle: Text(_feeSummary(), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          children: [
+            _textRow('单价（元）', widget.unitPrice, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            _textRow('扣损率（%）', widget.deductRate, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            _textRow('运费（元）', widget.freight, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            _textRow('装卸费（元）', widget.loadingFee, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+            _textRow('过磅费（元）', widget.weighFee, hint: '0', keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+          ],
+        ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('车辆与其它', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          children: [
+            FormRow(
+              label: '过磅方式',
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SegmentedButton<String>(
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  segments: const [
+                    ButtonSegment(value: 'internal', label: Text('厂内秤')),
+                    ButtonSegment(value: 'external', label: Text('外磅单')),
+                  ],
+                  selected: {widget.channel},
+                  onSelectionChanged: (s) => widget.onChannelChanged(s.first),
+                ),
+              ),
+            ),
+            _textRow('车牌号', widget.plate, hint: '选填'),
+            _textRow('收货地址', widget.recvAddr, hint: '选填'),
+            FormRow(
+              label: '目标库',
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: widget.coldStore,
+                  alignment: AlignmentDirectional.centerEnd,
+                  items: const [
+                    DropdownMenuItem(value: 'fresh', alignment: AlignmentDirectional.centerEnd, child: Text('原料库', textAlign: TextAlign.right)),
+                    DropdownMenuItem(value: 'semi', alignment: AlignmentDirectional.centerEnd, child: Text('半成品库', textAlign: TextAlign.right)),
+                  ],
+                  onChanged: (v) => widget.onColdStoreChanged(v ?? 'fresh'),
+                ),
+              ),
+            ),
+            FormRow(
+              label: '等级',
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: widget.grade,
+                  alignment: AlignmentDirectional.centerEnd,
+                  items: const [
+                    DropdownMenuItem(value: 'A', alignment: AlignmentDirectional.centerEnd, child: Text('A', textAlign: TextAlign.right)),
+                    DropdownMenuItem(value: 'B', alignment: AlignmentDirectional.centerEnd, child: Text('B', textAlign: TextAlign.right)),
+                    DropdownMenuItem(value: 'C', alignment: AlignmentDirectional.centerEnd, child: Text('C', textAlign: TextAlign.right)),
+                  ],
+                  onChanged: (v) => widget.onGradeChanged(v ?? 'A'),
+                ),
+              ),
+            ),
+            _textRow('备注', widget.remark, hint: '选填'),
+          ],
+        ),
       ],
     );
   }
 
-  Widget _photoSlot({
+  Widget _photoSlotCompact({
     required String slot,
     required String title,
-    required String hint,
     required String? url,
   }) {
     final api = context.read<AuthState>().api;
     final resolved = (url ?? '').isEmpty ? '' : api.resolveMediaUrl(url!);
     final taken = resolved.isNotEmpty;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-      decoration: BoxDecoration(
-        border: Border.all(color: taken ? const Color(0xFFB7D8C8) : const Color(0xFFE2E8F0)),
+    return Material(
+      color: taken ? const Color(0xFFF3FAF6) : const Color(0xFFFAFBFC),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        color: taken ? const Color(0xFFF3FAF6) : const Color(0xFFFAFBFC),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                    children: [
-                      TextSpan(text: title),
-                      const TextSpan(text: ' *', style: TextStyle(color: Colors.redAccent)),
-                    ],
+        onTap: () => widget.onTakePhoto(slot),
+        onLongPress: taken ? () => _showPhotoPreview(context, resolved) : null,
+        child: Container(
+          height: 110,
+          decoration: BoxDecoration(
+            border: Border.all(color: taken ? const Color(0xFFB7D8C8) : const Color(0xFFE2E8F0)),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            children: [
+              Expanded(
+                child: taken
+                    ? ClipRRect(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(9)),
+                        child: Image.network(
+                          resolved,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                        ),
+                      )
+                    : const Center(child: Icon(Icons.add_a_photo_outlined, color: Colors.black38)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  taken ? '$title · 重拍' : '$title *',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: taken ? Colors.teal.shade800 : Colors.black87,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(hint, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => widget.onTakePhoto(slot),
-                      icon: Icon(taken ? Icons.cameraswitch_outlined : Icons.photo_camera, size: 18),
-                      label: Text(taken ? '重拍' : '拍照'),
-                    ),
-                    if (taken)
-                      TextButton(
-                        onPressed: () => widget.onRemovePhoto(slot),
-                        child: const Text('删除'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Material(
-            color: Colors.black12,
-            borderRadius: BorderRadius.circular(8),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: taken ? () => _showPhotoPreview(context, resolved) : () => widget.onTakePhoto(slot),
-              child: taken
-                  ? Image.network(
-                      resolved,
-                      width: 84,
-                      height: 84,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox(
-                        width: 84,
-                        height: 84,
-                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                      ),
-                    )
-                  : const SizedBox(
-                      width: 84,
-                      height: 84,
-                      child: Center(child: Icon(Icons.add_a_photo_outlined, color: Colors.black38)),
-                    ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1045,39 +1010,37 @@ class _GateInboundWizardState extends State<GateInboundWizard> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
-        const Text('请核对单据，有误请点「修改」或底栏「上一步」', style: TextStyle(fontSize: 12, color: Colors.black54)),
+        const Text('请核对后选择下一处理人；有误点「修改」', style: TextStyle(fontSize: 12, color: Colors.black54)),
         const SizedBox(height: 8),
-        _previewSection('供应商', 0, [
-          _previewRow('供应商ID', widget.farmerId == null ? '确认过磅时自动建档' : '#${widget.farmerId}'),
-          _previewRow('姓名', widget.partyName.text.trim().isEmpty ? '-' : widget.partyName.text.trim()),
-          _previewRow('电话', widget.partyMobile.text.trim().isEmpty ? '-' : widget.partyMobile.text.trim()),
-          _previewRow('产地', widget.origin.text.trim().isEmpty ? '-' : widget.origin.text.trim()),
-        ]),
-        _previewSection('溯源码与品种', 1, [
-          _previewRow('溯源批号', widget.batchNo.text.trim().toUpperCase()),
+        _previewSection('来货', 0, [
+          _previewRow('供应商', widget.farmerId == null
+              ? (widget.partyName.text.trim().isEmpty ? '确认入厂时建档' : '${widget.partyName.text.trim()}（简易建档）')
+              : '#${widget.farmerId} ${widget.partyName.text.trim()}'),
           _previewRow('品种', _varietyLabel()),
-          _previewRow('扣损率(%)', widget.deductRate.text),
-          _previewRow('单价', unit.toString()),
-          _previewRow('运/装/磅费', '$freight / $loading / $weigh'),
+          _previewRow('溯源码', widget.batchNo.text.trim().toUpperCase()),
         ]),
-        _previewSection('照片与过磅', 2, [
-          _previewRow('渠道', widget.channel == 'external' ? '外磅' : '厂内'),
-          _previewRow('材料过磅照', (widget.photoMaterial ?? '').isEmpty ? '未拍' : '已拍'),
-          _previewRow('磅显特写', (widget.photoScale ?? '').isEmpty ? '未拍' : '已拍'),
-          _previewRow('近距离照片', (widget.photoCloseup ?? '').isEmpty ? '未拍' : '已拍'),
+        _previewSection('重量与费用', 1, [
           _previewRow('入场重量(kg)', gross.toString()),
           _previewRow('预估净重(kg)', net.toStringAsFixed(2)),
+          _previewRow('单价 / 扣损', '$unit / ${widget.deductRate.text}%'),
+          _previewRow('运/装/磅费', '$freight / $loading / $weigh'),
           _previewRow('预估结算', settle.toStringAsFixed(2)),
-          _previewRow('车牌', widget.plate.text.trim().isEmpty ? '-' : widget.plate.text.trim()),
-          _previewRow('收货地址', widget.recvAddr.text.trim().isEmpty ? '-' : widget.recvAddr.text.trim()),
+          _previewRow(
+            '三张照片',
+            (widget.photoMaterial ?? '').isNotEmpty &&
+                    (widget.photoScale ?? '').isNotEmpty &&
+                    (widget.photoCloseup ?? '').isNotEmpty
+                ? '已齐'
+                : '未齐',
+          ),
           _previewRow('目标库', _coldLabel(widget.coldStore)),
-          _previewRow('等级', widget.grade),
-          _previewRow('备注', widget.remark.text.trim().isEmpty ? '-' : widget.remark.text.trim()),
+          if (widget.plate.text.trim().isNotEmpty) _previewRow('车牌', widget.plate.text.trim()),
+          if (widget.remark.text.trim().isNotEmpty) _previewRow('备注', widget.remark.text.trim()),
         ]),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('本单先结清再入厂'),
-          subtitle: const Text('田间现结合计后入厂；仓管未结清不可入厂确认'),
+          subtitle: const Text('仅登记现金/微信凭证，不代替财务支付；仓管未结清不可入厂确认'),
           value: _fieldFirst,
           onChanged: (v) => setState(() => _fieldFirst = v),
         ),

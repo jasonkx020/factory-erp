@@ -320,7 +320,7 @@ func (s *Services) loadTraceProduction(id int64) gin.H {
 }
 
 func (s *Services) calcTraceSessionYield(trace string) (inputKg, outputKg, lossRate float64) {
-	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(weight),0) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(weight),0) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)`, trace).Scan(&inputKg)
 	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(kg),0) FROM pd_process_move
 		WHERE UPPER(COALESCE(trace_code,''))=UPPER(?) AND move_kind='stock_in'`, trace).Scan(&outputKg)
@@ -442,7 +442,7 @@ func (s *Services) getTraceProductionReport(c *gin.Context) bool {
 	farmerID, farmerName := s.traceFarmerInfo(trace)
 	var stockKg float64
 	var boardCnt int
-	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(COALESCE(weight,qty,0)),0), COUNT(1) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(COALESCE(weight,qty,0)),0), COUNT(1) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
 		  AND COALESCE(status,'') NOT IN ('destroyed','void')`, trace).Scan(&stockKg, &boardCnt)
 	session := gin.H{"id": sessionID, "status": sessionStatus, "ui_status": uiStatus}
@@ -462,7 +462,7 @@ func (s *Services) getTraceProductionReport(c *gin.Context) bool {
 	}
 	boards := []gin.H{}
 	brows, err := s.DB.Query(`SELECT id, code, COALESCE(current_process_id,0), COALESCE(weight, qty, 0), COALESCE(status,'')
-		FROM inv_box_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
+		FROM inv_board_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
 		  AND COALESCE(status,'') NOT IN ('destroyed','void')`, trace)
 	if err == nil {
 		for brows.Next() {

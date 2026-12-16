@@ -217,7 +217,7 @@ func (s *Services) ensureInvBoxCodeImageColumn() {
 	if s == nil || s.DB == nil {
 		return
 	}
-	_, _ = s.DB.Exec(`ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`)
+	_, _ = s.DB.Exec(`ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`)
 }
 
 // ---------- weigh tickets ----------
@@ -365,10 +365,10 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 	qargs := append(append([]interface{}{}, args...), pageSize, (pageNum-1)*pageSize)
 	nameExpr := `COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), NULLIF(TRIM(w.party_name),''), '')`
 	s.ensureFinanceCashColumns()
-	rows, err := s.DB.Query(`SELECT w.id, w.doc_no, w.farmer_id, COALESCE(w.supplier_id,0), `+nameExpr+`, w.channel, w.product_id,
+	rows, err := s.DB.Query(`SELECT w.id, w.doc_no, COALESCE(w.farmer_id,0), COALESCE(w.supplier_id,0), `+nameExpr+`, w.channel, w.product_id,
 		w.variety, w.gross_weight, w.deduct_rate, w.deduct_weight, w.net_weight, w.qc_result, w.status,
 		COALESCE(w.trace_code,''), COALESCE(w.origin,''), w.biz_date, COALESCE(w.source_type,'self'),
-		COALESCE(w.image_url,''), COALESCE(w.box_code,''), w.created_at,
+		COALESCE(w.image_url,''), COALESCE(w.board_code,''), w.created_at,
 		COALESCE(w.receive_kind,''), COALESCE(w.batch_no,''), COALESCE(w.unit_price,0), COALESCE(w.settle_amount,0),
 		COALESCE(w.bag_qty,0), COALESCE(w.cold_store_type,''), COALESCE(w.party_name,''), COALESCE(w.party_mobile,''),
 		COALESCE(w.settle_mode,'after_inbound'),
@@ -410,7 +410,7 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 			"product_id": productID, "product_name": productName, "variety": variety,
 			"gross_weight": gross, "deduct_rate": deductRate, "deduct_weight": deductWeight, "net_weight": net,
 			"qc_result": qc, "status": status, "trace_code": trace, "origin": origin, "biz_date": bizDate,
-			"source_type": source, "image_url": image, "box_code": box, "created_at": created,
+			"source_type": source, "image_url": image, "board_code": box, "created_at": created,
 			"receive_kind": kind, "batch_no": batch, "unit_price": unitPrice, "settle_amount": settle,
 			"bag_qty": bagQty, "cold_store_type": cold, "party_name": partyName, "party_mobile": partyMobile,
 			"settle_mode": settleMode,
@@ -1353,7 +1353,7 @@ func (s *Services) applyVerifiedWeighStockIn(c *gin.Context, id int64, body map[
 			}
 		} else {
 			payload := gin.H{
-				"box_code": m["box_code"], "net_weight": m["net_weight"], "doc_no": m["doc_no"],
+				"board_code": m["board_code"], "net_weight": m["net_weight"], "doc_no": m["doc_no"],
 				"inbound_loss_kg": inboundLoss,
 			}
 			s.Notify.NotifyNext(c, notify.Event{
@@ -1587,7 +1587,7 @@ func (s *Services) completeBoxStockInWeighTicket(c *gin.Context) bool {
 			FromRole: "warehouse", ToRoles: []string{"purchase"}, CreateTask: false,
 			Title: "分板入库完成", Body: fmt.Sprintf("%s 板合计 %.2f 仓前损耗 %.2f", m["doc_no"], boxSum, inboundLoss),
 			Payload: gin.H{
-				"box_code": m["box_code"], "inbound_loss_kg": inboundLoss, "inbound_loss_rate": lossRate,
+				"board_code": m["board_code"], "inbound_loss_kg": inboundLoss, "inbound_loss_rate": lossRate,
 				"box_sum_kg": boxSum, "ticket_count": len(lotIDs),
 			},
 		})
@@ -1982,7 +1982,7 @@ func (s *Services) weighBoxedProgress(trace string) (count int, sum float64) {
 	if trace == "" {
 		return 0, 0
 	}
-	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(weight),0) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(weight),0) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)`, trace).Scan(&count, &sum)
 	return count, sum
 }
@@ -1994,7 +1994,7 @@ func (s *Services) listWeighBoxes(trace string) []gin.H {
 		return out
 	}
 	rows, err := s.DB.Query(`SELECT id, code, COALESCE(weight,0), COALESCE(image_url,''), COALESCE(status,''), COALESCE(created_at,'')
-		FROM inv_box_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
+		FROM inv_board_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
 		ORDER BY id`, trace)
 	if err != nil {
 		return out
@@ -2009,7 +2009,7 @@ func (s *Services) listWeighBoxes(trace string) []gin.H {
 		if img != "" {
 			imgs = append(imgs, img)
 		}
-		for _, e := range s.listEvidence("box_code", id) {
+		for _, e := range s.listEvidence("board_code", id) {
 			if u := strOr(e["file_url"]); u != "" {
 				dup := false
 				for _, x := range imgs {
@@ -2106,7 +2106,7 @@ func (s *Services) allocInboundBoxCode(trace string, seq int) string {
 	code := base
 	for i := 0; i < 20; i++ {
 		var n int
-		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_box_code WHERE code=? AND COALESCE(is_deleted,0)=0`, code).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_board_code WHERE code=? AND COALESCE(is_deleted,0)=0`, code).Scan(&n)
 		if n == 0 {
 			return code
 		}
@@ -2217,12 +2217,12 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 		if len(ln.ImageURLs) > 0 {
 			img0 = ln.ImageURLs[0]
 		}
-		res, err := tx.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
+		res, err := tx.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?)`,
 			code, productID, wh, bizDate, ln.Weight, ln.Weight, farmerID, trace, origin, bizDate, sourceType, procID, stepID, img0)
 		if err != nil {
 			code = fmt.Sprintf("BD%d", time.Now().UnixNano()%1e12)
-			res, err = tx.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
+			res, err = tx.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, origin, receive_date, source_type, status, current_process_id, current_step_id, image_url)
 				VALUES(?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?)`,
 				code, productID, wh, bizDate, ln.Weight, ln.Weight, farmerID, trace, origin, bizDate, sourceType, procID, stepID, img0)
 			if err != nil {
@@ -2260,7 +2260,7 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 	}); err != nil {
 		return false, "STOCK_TXN_ERROR:" + err.Error(), 0, nil
 	}
-	if _, err := tx.Exec(`UPDATE pur_weigh_ticket SET product_id=?, box_code=COALESCE(NULLIF(box_code,''),?), warehouse_id=?, updated_at=NOW() WHERE id=?`,
+	if _, err := tx.Exec(`UPDATE pur_weigh_ticket SET product_id=?, board_code=COALESCE(NULLIF(board_code,''),?), warehouse_id=?, updated_at=NOW() WHERE id=?`,
 		productID, firstBox, wh, id); err != nil {
 		return false, "DB_ERROR:" + err.Error(), 0, nil
 	}
@@ -2272,11 +2272,11 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 	}
 	for _, b := range created {
 		for _, u := range b.imgs {
-			_, _ = s.addEvidence(c, "box_code", b.id, "box_reweigh", u, map[string]interface{}{
-				"weigh_ticket_id": id, "box_code": b.code, "weight": b.weight,
+			_, _ = s.addEvidence(c, "board_code", b.id, "box_reweigh", u, map[string]interface{}{
+				"weigh_ticket_id": id, "board_code": b.code, "weight": b.weight,
 			})
 			_, _ = s.addEvidence(c, "weigh_ticket", id, "box_reweigh", u, map[string]interface{}{
-				"box_id": b.id, "box_code": b.code, "weight": b.weight,
+				"box_id": b.id, "board_code": b.code, "weight": b.weight,
 			})
 		}
 	}
@@ -2321,9 +2321,9 @@ func (s *Services) finalizeWeighBoxStockIn(id int64) (inboundLoss float64, errCo
 		wh = 1
 	}
 	bizDate := strOr(m["biz_date"])
-	firstBox := strOr(m["box_code"])
+	firstBox := strOr(m["board_code"])
 	if firstBox == "" {
-		_ = s.DB.QueryRow(`SELECT code FROM inv_box_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?) ORDER BY id LIMIT 1`, trace).Scan(&firstBox)
+		_ = s.DB.QueryRow(`SELECT code FROM inv_board_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?) ORDER BY id LIMIT 1`, trace).Scan(&firstBox)
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -2338,7 +2338,7 @@ func (s *Services) finalizeWeighBoxStockIn(id int64) (inboundLoss float64, errCo
 		}
 	}
 	for _, tid := range ids {
-		if _, err := tx.Exec(`UPDATE pur_weigh_ticket SET status='stocked', box_code=COALESCE(NULLIF(?,''),box_code), updated_at=NOW() WHERE id=? AND LOWER(COALESCE(status,''))='gate_accepted'`,
+		if _, err := tx.Exec(`UPDATE pur_weigh_ticket SET status='stocked', board_code=COALESCE(NULLIF(?,''),board_code), updated_at=NOW() WHERE id=? AND LOWER(COALESCE(status,''))='gate_accepted'`,
 			firstBox, tid); err != nil {
 			return 0, "DB_ERROR:" + err.Error()
 		}
@@ -2366,10 +2366,11 @@ func (s *Services) loadWeighTicket(id int64) gin.H {
 	var plate, recvAddr, kind, cold, partyName, partyMobile, productName string
 	var gross, deductRate, deductWeight, net, passRate, reject, freight, loading, weighFee, unitPrice, settle, bagQty float64
 	var farmerName string
-	err := s.DB.QueryRow(`SELECT w.doc_no, w.farmer_id, COALESCE(f.name,''), w.channel, COALESCE(w.ticket_template,''), w.product_id, w.variety,
+	// farmer_id 常为 NULL（仅绑 supplier）；须 COALESCE，否则 Scan 失败 → 误报 NOT_FOUND
+	err := s.DB.QueryRow(`SELECT w.doc_no, COALESCE(w.farmer_id,0), COALESCE(f.name,''), w.channel, COALESCE(w.ticket_template,''), w.product_id, w.variety,
 		w.gross_weight, w.deduct_rate, w.deduct_weight, w.net_weight, COALESCE(w.qc_result,''), w.status,
 		COALESCE(w.trace_code,''), COALESCE(w.origin,''), w.biz_date, COALESCE(w.source_type,'self'),
-		COALESCE(w.image_url,''), COALESCE(w.box_code,''), COALESCE(w.warehouse_id,0), COALESCE(w.remark,''), w.created_at,
+		COALESCE(w.image_url,''), COALESCE(w.board_code,''), COALESCE(w.warehouse_id,0), COALESCE(w.remark,''), w.created_at,
 		COALESCE(w.arrival_id,0), COALESCE(w.grade,''), COALESCE(w.batch_no,''),
 		COALESCE(w.plate_no,''), COALESCE(w.receive_address,''), COALESCE(w.pass_rate,0), COALESCE(w.reject_weight,0),
 		COALESCE(w.freight_fee,0), COALESCE(w.loading_fee,0), COALESCE(w.weigh_fee,0),
@@ -2391,7 +2392,7 @@ func (s *Services) loadWeighTicket(id int64) gin.H {
 		"ticket_template": template, "product_id": productID, "product_name": productName, "variety": variety,
 		"gross_weight": gross, "deduct_rate": deductRate, "deduct_weight": deductWeight, "net_weight": net,
 		"qc_result": qc, "status": status, "trace_code": trace, "origin": origin, "biz_date": bizDate,
-		"source_type": source, "image_url": image, "box_code": box, "warehouse_id": warehouseID,
+		"source_type": source, "image_url": image, "board_code": box, "warehouse_id": warehouseID,
 		"remark": remark, "created_at": created, "arrival_id": arrivalID, "grade": grade, "batch_no": batch,
 		"receive_kind": kind, "unit_price": unitPrice, "settle_amount": settle, "bag_qty": bagQty,
 		"cold_store_type": cold, "party_name": partyName, "party_mobile": partyMobile,
@@ -3050,9 +3051,9 @@ func (s *Services) traceTimeline(c *gin.Context, code string) bool {
 	// box（按码精确命中时仍保留单箱/家族步骤）
 	var boxID int64
 	var boxCode string
-	_ = s.DB.QueryRow(`SELECT id, code FROM inv_box_code WHERE code=? OR trace_code=? LIMIT 1`, code, code).Scan(&boxID, &boxCode)
+	_ = s.DB.QueryRow(`SELECT id, code FROM inv_board_code WHERE code=? OR trace_code=? LIMIT 1`, code, code).Scan(&boxID, &boxCode)
 	if boxID > 0 {
-		events = append(events, gin.H{"step": "box", "box_id": boxID, "box_code": boxCode})
+		events = append(events, gin.H{"step": "box", "box_id": boxID, "board_code": boxCode})
 		family := s.collectBoxFamily(boxCode)
 		events = append(events, gin.H{"step": "box_family", "related_boxes": family})
 	}

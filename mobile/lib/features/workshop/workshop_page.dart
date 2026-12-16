@@ -392,7 +392,7 @@ class _WorkshopPageState extends State<WorkshopPage> {
           return ListTile(
             dense: true,
             title: Text('${m['event_type'] ?? m['status'] ?? m['id']}'),
-            subtitle: Text('${m['box_code'] ?? m['doc_no'] ?? ''}'),
+            subtitle: Text('${m['board_code'] ?? m['box_code'] ?? m['doc_no'] ?? ''}'),
           );
         }),
       ],

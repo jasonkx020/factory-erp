@@ -23,7 +23,7 @@ void main() {
       expect(api.rootFor('/payroll/sheets'), erp);
       expect(api.rootFor('/production/piecework-summaries/mine'), erp);
       expect(api.rootFor('/purchase/weigh-tickets'), erp);
-      expect(api.rootFor('/inventory/box-codes'), erp);
+      expect(api.rootFor('/inventory/board-codes'), erp);
       expect(api.hasExplicitMesBase, isFalse);
     });
 

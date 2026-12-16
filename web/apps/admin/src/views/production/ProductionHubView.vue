@@ -182,7 +182,7 @@ const scrapCols: MobileCardColumn[] = [
 ]
 const processReturnCols = computed<MobileCardColumn[]>(() => [
   { prop: 'doc_no', label: '单号', primary: true },
-  { prop: 'box_code', label: codeLabel.value },
+  { prop: 'board_code', label: codeLabel.value },
   { prop: 'return_weight', label: '退回kg' },
   { prop: 'reason', label: '原因' },
   { prop: 'status', label: '状态' },
@@ -485,7 +485,7 @@ const processForm = reactive({ code: '', name: '', process_type: 'other', pay_mo
 const processDlg = ref(false)
 const bomForm = reactive({ product_id: 3, name: '生产BOM', component_product_id: 1, qty: 1.2, scrap_rate: 0.05 })
 const scrapForm = reactive({ product_id: 1, qty: 10, scrap_type: 'cut_defect', process_id: 1, remark: '' })
-const returnForm = reactive({ box_code: '', return_weight: 30, warehouse_id: 1, reason: '提前下班' })
+const returnForm = reactive({ board_code: '', return_weight: 30, warehouse_id: 1, reason: '提前下班' })
 const returnStatusFilter = ref('')
 const transferUserId = ref<number | null>(null)
 const qcForm = reactive({ qc_type: 'process', product_id: 3, process_id: 1, qty: 100 })
@@ -964,7 +964,7 @@ async function createScrap() {
 }
 
 async function createProcessReturn() {
-  if (!returnForm.box_code.trim()) return ElMessage.warning(`请填写${codeLabel.value}`)
+  if (!returnForm.board_code.trim()) return ElMessage.warning(`请填写${codeLabel.value}`)
   const res = await productionApi.createProcessReturn({ ...returnForm })
   if (res.code !== 1) return ElMessage.error(res.msg)
   ElMessage.success(`退库单 ${(res.data as Row)?.doc_no}`)
@@ -2060,7 +2060,7 @@ onMounted(async () => {
         </el-card>
       </template>
 
-      <!-- 工序扣损：按溯源批号汇总，结束溯源生产后按溯源汇总扣损 -->
+      <!-- 工序扣损：按溯源码汇总，结束溯源生产后按溯源汇总扣损 -->
       <template v-else-if="active==='process-yield'">
         <div class="row mb">
           <el-input v-model="yieldTraceCode" clearable placeholder="溯源码" style="width:180px" @keyup.enter="refresh" />
@@ -2272,7 +2272,7 @@ onMounted(async () => {
         />
         <el-card header="申请退未用完料" class="mb">
           <el-form inline size="small">
-            <el-form-item :label="codeLabel"><el-input v-model="returnForm.box_code" style="width:160px" /></el-form-item>
+            <el-form-item :label="codeLabel"><el-input v-model="returnForm.board_code" style="width:160px" /></el-form-item>
             <el-form-item label="退回kg"><el-input-number v-model="returnForm.return_weight" :min="0.01" :step="1" /></el-form-item>
             <el-form-item label="仓库"><WarehouseSelect v-model="returnForm.warehouse_id" /></el-form-item>
             <el-form-item label="原因"><el-input v-model="returnForm.reason" style="width:120px" /></el-form-item>
@@ -2293,7 +2293,7 @@ onMounted(async () => {
         <TableOrCards :data="list" :loading="loading" :columns="processReturnCols">
           <el-table :data="list" size="small">
             <el-table-column prop="doc_no" label="单号" width="150" />
-            <el-table-column prop="box_code" :label="codeLabel" width="130" />
+            <el-table-column prop="board_code" :label="codeLabel" width="130" />
             <el-table-column prop="return_weight" label="退回kg" width="90" />
             <el-table-column prop="warehouse_id" label="仓" width="60" />
             <el-table-column prop="reason" label="原因" min-width="100" />
@@ -2310,7 +2310,7 @@ onMounted(async () => {
           </el-table>
           <template #extra="{ row }">
             <el-tag size="small">{{ row.status }}</el-tag>
-            <span class="hint">{{ row.return_weight }}kg · {{ row.box_code }}</span>
+            <span class="hint">{{ row.return_weight }}kg · {{ (row.board_code || row.box_code) }}</span>
           </template>
           <template #actions="{ row }">
             <el-button v-if="row.status==='draft'" link type="primary" @click="actProcessReturn(Number(row.id),'submit')">提交</el-button>

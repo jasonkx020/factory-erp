@@ -21,7 +21,7 @@ func (s *Services) resolveTraceProductID(trace string) int64 {
 		return 0
 	}
 	var productID int64
-	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
 		  AND COALESCE(product_id,0)>0 LIMIT 1`, trace).Scan(&productID)
 	if productID > 0 {

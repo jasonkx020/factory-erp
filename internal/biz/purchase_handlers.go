@@ -1537,26 +1537,38 @@ func (s *Services) convertPlanToInbound(c *gin.Context) bool {
 	return true
 }
 
+func (s *Services) ensurePurchaseTaskColumns() {
+	for _, stmt := range []string{
+		`ALTER TABLE pur_purchase_task ADD COLUMN IF NOT EXISTS title TEXT`,
+		`ALTER TABLE pur_purchase_task ADD COLUMN IF NOT EXISTS supplier_id BIGINT`,
+		`ALTER TABLE pur_purchase_task ADD COLUMN IF NOT EXISTS remark TEXT`,
+		`ALTER TABLE pur_purchase_task ADD COLUMN IF NOT EXISTS unit TEXT NOT NULL DEFAULT 'kg'`,
+		`ALTER TABLE pur_purchase_task ADD COLUMN IF NOT EXISTS received_qty DOUBLE PRECISION NOT NULL DEFAULT 0`,
+	} {
+		_, _ = s.DB.Exec(stmt)
+	}
+}
+
 func (s *Services) handlePurchaseTasks(c *gin.Context, method, action string) bool {
+	s.ensurePurchaseTaskColumns()
 	switch {
 	case action == "list":
-		return s.listDocTable(c, `SELECT * FROM pur_purchase_task WHERE COALESCE(is_deleted,0)=0`)
+		return s.listPurchaseTasks(c)
 	case action == "create":
 		body := bindBody(c)
 		docNo := strOrDef(body["doc_no"], fmt.Sprintf("PT%s", time.Now().Format("060102150405")))
-		res, err := s.DB.Exec(`INSERT INTO pur_purchase_task(doc_no, title, assignee_id, product_id, qty, supplier_id, status, due_date, remark)
-			VALUES(?,?,?,?,?,?,'open',?,?)`,
+		unit := strOrDef(body["unit"], "kg")
+		due := strOr(body["due_date"])
+		if due == "" {
+			due = time.Now().Format("2006-01-02")
+		}
+		res, err := s.DB.Exec(`INSERT INTO pur_purchase_task(doc_no, title, assignee_id, product_id, qty, unit, supplier_id, status, due_date, remark, received_qty)
+			VALUES(?,?,?,?,?,?,?,'open',?,?,0)`,
 			docNo, strOrDef(body["title"], "采购任务"), nullInt(body["assignee_id"]), nullInt(body["product_id"]),
-			nullFloat(body["qty"]), nullInt(body["supplier_id"]), strOr(body["due_date"]), strOr(body["remark"]))
+			nullFloat(body["qty"]), unit, nullInt(body["supplier_id"]), due, strOr(body["remark"]))
 		if err != nil {
-			// fallback without extended columns
-			res, err = s.DB.Exec(`INSERT INTO pur_purchase_task(doc_no, assignee_id, product_id, qty, status, due_date)
-				VALUES(?,?,?,?,'open',?)`,
-				docNo, nullInt(body["assignee_id"]), nullInt(body["product_id"]), nullFloat(body["qty"]), strOr(body["due_date"]))
-			if err != nil {
-				api.FailJSON(c, "DB_ERROR:"+err.Error())
-				return true
-			}
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
 		}
 		id, _ := res.LastInsertId()
 		api.OK(c, s.loadPurchaseTask(id))
@@ -1573,19 +1585,24 @@ func (s *Services) handlePurchaseTasks(c *gin.Context, method, action string) bo
 		id := paramID(c)
 		body := bindBody(c)
 		_, err := s.DB.Exec(`UPDATE pur_purchase_task SET
+			title=COALESCE(NULLIF(?,''),title),
 			assignee_id=COALESCE(?,assignee_id), product_id=COALESCE(?,product_id), qty=COALESCE(?,qty),
+			unit=COALESCE(NULLIF(?,''),unit), supplier_id=COALESCE(?,supplier_id),
 			due_date=COALESCE(NULLIF(?,''),due_date), status=COALESCE(NULLIF(?,''),status),
+			remark=COALESCE(NULLIF(?,''),remark),
+			received_qty=COALESCE(?,received_qty),
 			updated_at=NOW() WHERE id=?`,
+			strOr(body["title"]),
 			nullInt(body["assignee_id"]), nullInt(body["product_id"]), nullFloat(body["qty"]),
-			strOr(body["due_date"]), strOr(body["status"]), id)
+			strOr(body["unit"]), nullInt(body["supplier_id"]),
+			strOr(body["due_date"]), strOr(body["status"]),
+			strOr(body["remark"]),
+			nullFloat(body["received_qty"]),
+			id)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
-		// best-effort extended fields
-		_, _ = s.DB.Exec(`UPDATE pur_purchase_task SET title=COALESCE(NULLIF(?,''),title), remark=COALESCE(NULLIF(?,''),remark),
-			supplier_id=COALESCE(?,supplier_id) WHERE id=?`,
-			strOr(body["title"]), strOr(body["remark"]), nullInt(body["supplier_id"]), id)
 		api.OK(c, s.loadPurchaseTask(id))
 		return true
 	case action == "action:assign":
@@ -1600,29 +1617,185 @@ func (s *Services) handlePurchaseTasks(c *gin.Context, method, action string) bo
 		return true
 	case action == "action:complete":
 		id := paramID(c)
-		_, _ = s.DB.Exec(`UPDATE pur_purchase_task SET status='done', updated_at=NOW() WHERE id=?`, id)
-		api.OK(c, s.loadPurchaseTask(id))
+		body := bindBody(c)
+		suggested := s.suggestPurchaseTaskReceivedQty(id)
+		rq, hasRQ := asFloat(body["received_qty"])
+		if !hasRQ || rq <= 0 {
+			if suggested > 0 {
+				rq = suggested
+				hasRQ = true
+			}
+		}
+		if hasRQ {
+			_, _ = s.DB.Exec(`UPDATE pur_purchase_task SET status='done', received_qty=?, updated_at=NOW() WHERE id=?`, rq, id)
+		} else {
+			_, _ = s.DB.Exec(`UPDATE pur_purchase_task SET status='done', updated_at=NOW() WHERE id=?`, id)
+		}
+		row := s.loadPurchaseTask(id)
+		if row != nil {
+			row["suggested_received_qty"] = suggested
+			row["received_from_weigh"] = suggested > 0 && hasRQ && roundKg(rq) == roundKg(suggested)
+		}
+		api.OK(c, row)
 		return true
-	case action == "delete":
-		_, _ = s.DB.Exec(`UPDATE pur_purchase_task SET is_deleted=1, updated_at=NOW() WHERE id=?`, paramID(c))
-		api.OK(c, gin.H{})
+	case action == "action:cancel", action == "delete":
+		id := paramID(c)
+		// 撤销仅改状态，保留列表可见；不软删
+		res, err := s.DB.Exec(`UPDATE pur_purchase_task SET status='cancelled', updated_at=NOW()
+			WHERE id=? AND COALESCE(is_deleted,0)=0 AND status='open'`, id)
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			api.FailJSON(c, "仅待认领任务可撤销")
+			return true
+		}
+		api.OK(c, s.loadPurchaseTask(id))
 		return true
 	}
 	_ = method
 	return true
 }
 
+func (s *Services) listPurchaseTasks(c *gin.Context) bool {
+	pageNum, pageSize := sqlutil.Page(c)
+	where := ` WHERE COALESCE(t.is_deleted,0)=0`
+	args := []interface{}{}
+	if due := strings.TrimSpace(c.Query("due_date")); due != "" {
+		where += ` AND t.due_date=?`
+		args = append(args, due)
+	}
+	if from := strings.TrimSpace(c.Query("due_date_from")); from != "" {
+		where += ` AND t.due_date>=?`
+		args = append(args, from)
+	}
+	if to := strings.TrimSpace(c.Query("due_date_to")); to != "" {
+		where += ` AND t.due_date<=?`
+		args = append(args, to)
+	}
+	if st := strings.TrimSpace(c.Query("status")); st != "" {
+		where += ` AND t.status=?`
+		args = append(args, st)
+	}
+	if aid := strings.TrimSpace(c.Query("assignee_id")); aid != "" {
+		where += ` AND t.assignee_id=?`
+		args = append(args, aid)
+	}
+	if strings.TrimSpace(c.Query("mine")) == "1" {
+		uid := claimsUserID(c)
+		if uid > 0 {
+			where += ` AND t.status<>'cancelled' AND (t.assignee_id=? OR (COALESCE(t.assignee_id,0)=0 AND t.status='open'))`
+			args = append(args, uid)
+		}
+	}
+	if q := strings.TrimSpace(c.Query("q")); q != "" {
+		like := "%" + q + "%"
+		where += ` AND (t.doc_no LIKE ? OR COALESCE(t.title,'') LIKE ? OR COALESCE(t.remark,'') LIKE ? OR COALESCE(p.name,'') LIKE ?)`
+		args = append(args, like, like, like, like)
+	}
+	join := ` FROM pur_purchase_task t
+		LEFT JOIN prd_product p ON p.id=t.product_id
+		LEFT JOIN pur_supplier s ON s.id=t.supplier_id
+		LEFT JOIN iam_user u ON u.id=t.assignee_id
+		LEFT JOIN hr_employee e ON e.id=u.employee_id `
+	var total int
+	_ = s.DB.QueryRow(`SELECT COUNT(1)`+join+where, args...).Scan(&total)
+	qargs := append(append([]interface{}{}, args...), pageSize, (pageNum-1)*pageSize)
+	rows, err := s.DB.Query(`SELECT t.id, t.doc_no, COALESCE(t.title,''), COALESCE(t.assignee_id,0), COALESCE(t.product_id,0),
+		COALESCE(t.qty,0), COALESCE(t.unit,'kg'), COALESCE(t.received_qty,0), COALESCE(t.supplier_id,0),
+		COALESCE(t.status,'open'), COALESCE(t.due_date,''), COALESCE(t.remark,''), COALESCE(t.created_at,''),
+		COALESCE(p.name,''), COALESCE(s.name,''), COALESCE(NULLIF(e.name,''), u.login_name, '')
+		`+join+where+` ORDER BY t.created_at DESC, t.id DESC
+		LIMIT ? OFFSET ?`, qargs...)
+	if err != nil {
+		api.FailJSON(c, "DB_ERROR:"+err.Error())
+		return true
+	}
+	defer rows.Close()
+	list := []gin.H{}
+	for rows.Next() {
+		var id, assigneeID, productID, supplierID int64
+		var docNo, title, unit, status, due, remark, created, productName, supplierName, assigneeName string
+		var qty, received float64
+		if err := rows.Scan(&id, &docNo, &title, &assigneeID, &productID, &qty, &unit, &received, &supplierID,
+			&status, &due, &remark, &created, &productName, &supplierName, &assigneeName); err != nil {
+			continue
+		}
+		list = append(list, gin.H{
+			"id": id, "doc_no": docNo, "title": title, "assignee_id": assigneeID, "product_id": productID,
+			"qty": qty, "unit": unit, "received_qty": received, "supplier_id": supplierID,
+			"status": status, "due_date": due, "remark": remark, "created_at": created,
+			"product_name": productName, "supplier_name": supplierName, "assignee_name": assigneeName,
+		})
+	}
+	api.PageOK(c, list, total, pageNum, pageSize)
+	return true
+}
+
 func (s *Services) loadPurchaseTask(id int64) gin.H {
-	rows, err := s.DB.Query(`SELECT * FROM pur_purchase_task WHERE id=? AND COALESCE(is_deleted,0)=0`, id)
+	s.ensurePurchaseTaskColumns()
+	var assigneeID, productID, supplierID int64
+	var docNo, title, unit, status, due, remark, created, productName, supplierName, assigneeName string
+	var qty, received float64
+	err := s.DB.QueryRow(`SELECT t.doc_no, COALESCE(t.title,''), COALESCE(t.assignee_id,0), COALESCE(t.product_id,0),
+		COALESCE(t.qty,0), COALESCE(t.unit,'kg'), COALESCE(t.received_qty,0), COALESCE(t.supplier_id,0),
+		COALESCE(t.status,'open'), COALESCE(t.due_date,''), COALESCE(t.remark,''), COALESCE(t.created_at,''),
+		COALESCE(p.name,''), COALESCE(s.name,''), COALESCE(NULLIF(e.name,''), u.login_name, '')
+		FROM pur_purchase_task t
+		LEFT JOIN prd_product p ON p.id=t.product_id
+		LEFT JOIN pur_supplier s ON s.id=t.supplier_id
+		LEFT JOIN iam_user u ON u.id=t.assignee_id
+		LEFT JOIN hr_employee e ON e.id=u.employee_id
+		WHERE t.id=? AND COALESCE(t.is_deleted,0)=0`, id).
+		Scan(&docNo, &title, &assigneeID, &productID, &qty, &unit, &received, &supplierID,
+			&status, &due, &remark, &created, &productName, &supplierName, &assigneeName)
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
-	list, _ := rowsToMaps(rows)
-	if len(list) == 0 {
-		return nil
+	suggested := s.suggestPurchaseTaskReceivedQty(id)
+	return gin.H{
+		"id": id, "doc_no": docNo, "title": title, "assignee_id": assigneeID, "product_id": productID,
+		"qty": qty, "unit": unit, "received_qty": received, "supplier_id": supplierID,
+		"status": status, "due_date": due, "remark": remark, "created_at": created,
+		"product_name": productName, "supplier_name": supplierName, "assignee_name": assigneeName,
+		"suggested_received_qty": suggested,
 	}
-	return gin.H(list[0])
+}
+
+// suggestPurchaseTaskReceivedQty 按任务供应商 + 到期日汇总过磅净重，关单有据可回填。
+func (s *Services) suggestPurchaseTaskReceivedQty(taskID int64) float64 {
+	if taskID <= 0 {
+		return 0
+	}
+	var supplierID int64
+	var due, created string
+	var productID int64
+	err := s.DB.QueryRow(`SELECT COALESCE(supplier_id,0), COALESCE(due_date,''), COALESCE(created_at,''), COALESCE(product_id,0)
+		FROM pur_purchase_task WHERE id=? AND COALESCE(is_deleted,0)=0`, taskID).
+		Scan(&supplierID, &due, &created, &productID)
+	if err != nil || supplierID <= 0 {
+		return 0
+	}
+	bizDate := due
+	if bizDate == "" && len(created) >= 10 {
+		bizDate = created[:10]
+	}
+	if bizDate == "" {
+		return 0
+	}
+	q := `SELECT COALESCE(SUM(net_weight),0) FROM pur_weigh_ticket
+		WHERE COALESCE(is_deleted,0)=0 AND COALESCE(supplier_id,0)=?
+		  AND biz_date=? AND LOWER(COALESCE(status,'')) NOT IN ('void','draft','returned')`
+	args := []interface{}{supplierID, bizDate}
+	if productID > 0 {
+		q += ` AND COALESCE(product_id,0)=?`
+		args = append(args, productID)
+	}
+	var sum float64
+	_ = s.DB.QueryRow(q, args...).Scan(&sum)
+	return roundKg(sum)
 }
 
 func (s *Services) listDocTable(c *gin.Context, baseSQL string) bool {
@@ -1654,6 +1827,17 @@ func strOr(v interface{}) string {
 	default:
 		return fmt.Sprint(t)
 	}
+}
+
+// boardCodeFrom prefers board_code; accepts legacy box_code for one season.
+func boardCodeFrom(m map[string]interface{}) string {
+	if m == nil {
+		return ""
+	}
+	if v := strings.TrimSpace(strOr(m["board_code"])); v != "" {
+		return v
+	}
+	return strings.TrimSpace(strOr(m["box_code"]))
 }
 
 func strOrDef(v interface{}, def string) string {

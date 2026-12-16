@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"erp/internal/alert"
 	"erp/internal/api"
 	"erp/internal/integration"
 	"erp/internal/middleware"
@@ -267,6 +268,7 @@ func (s *Services) dispatchOutbox(kind, payload string) (int64, error) {
 }
 
 func (s *Services) notifyOutboxDead(id int64, key, msg string) {
+	alert.Default.Warn("outbox_dead", fmt.Sprintf("id=%d key=%s err=%s", id, key, msg))
 	db := s.ledgerDB()
 	payload, _ := json.Marshal(gin.H{"idempotency_key": key, "error": msg})
 	for _, role := range []string{"finance", "warehouse"} {

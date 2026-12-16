@@ -45,12 +45,17 @@ func (h *Handler) Health(c *gin.Context) {
 		WHERE is_deleted = 0 AND status NOT IN ('closed','settled','cancelled')
 		  AND COALESCE(tenant_id,1) = ?`, tid)
 	metrics["piecework_day_today"] = countQ(h.DB, `
-		SELECT COUNT(1) FROM pd_piecework_day
-		WHERE work_date = ? AND COALESCE(tenant_id,1) = ?`, today, tid)
+		SELECT COUNT(1) FROM pd_piecework_summary WHERE biz_date = ?`, today)
 	metrics["unsynced_piecework"] = countQ(h.DB, `
 		SELECT COUNT(1) FROM int_piecework_entry
 		WHERE COALESCE(sync_status,'pending') IN ('pending','failed')
 		  AND COALESCE(tenant_id,1) = ?`, tid)
+	// outbox：积压 / 死信（表可能在 mes schema；查不到则计 0）
+	metrics["outbox_pending_old"] = countQ(h.DB, `
+		SELECT COUNT(1) FROM int_outbox
+		WHERE status='pending' AND created_at <= NOW() - INTERVAL '10 minutes'`)
+	metrics["outbox_dead"] = countQ(h.DB, `
+		SELECT COUNT(1) FROM int_outbox WHERE status='dead'`)
 	out["metrics"] = metrics
 	api.OK(c, out)
 }
@@ -90,8 +95,7 @@ func (h *Handler) Alerts(c *gin.Context) {
 	}
 
 	if n := countQ(h.DB, `
-		SELECT COUNT(1) FROM pd_piecework_day
-		WHERE work_date = ? AND COALESCE(tenant_id,1) = ?`, today, tid); n == 0 {
+		SELECT COUNT(1) FROM pd_piecework_summary WHERE biz_date = ?`, today); n == 0 {
 		hour := time.Now().Hour()
 		if hour >= 18 {
 			alerts = append(alerts, gin.H{
@@ -108,6 +112,24 @@ func (h *Handler) Alerts(c *gin.Context) {
 		alerts = append(alerts, gin.H{
 			"code": "LOSS_ANOMALY", "level": "warn",
 			"title": "损耗异常偏高", "detail": n, "hint": "建议人工复核过站重量（只读提醒）",
+		})
+	}
+
+	if n := countQ(h.DB, `
+		SELECT COUNT(1) FROM int_outbox WHERE status='dead'`); n > 0 {
+		alerts = append(alerts, gin.H{
+			"code": "OUTBOX_DEAD", "level": "critical",
+			"title": "集成投递死信", "detail": n,
+			"hint": "系统管理→集成同步：replay；或 POST /integration/outbox/{id}/replay；勿手改 inv_balance",
+		})
+	}
+	if n := countQ(h.DB, `
+		SELECT COUNT(1) FROM int_outbox
+		WHERE status='pending' AND created_at <= NOW() - INTERVAL '10 minutes'`); n > 0 {
+		alerts = append(alerts, gin.H{
+			"code": "OUTBOX_PENDING_BACKLOG", "level": "warn",
+			"title": "集成投递积压", "detail": n,
+			"hint": "检查 mes/combined outbox worker；值班看 wf_task(integration.dead) 与集成同步页",
 		})
 	}
 
@@ -137,16 +159,21 @@ func (h *Handler) DailyBrief(c *gin.Context) {
 		WHERE is_deleted = 0 AND status NOT IN ('closed','settled','cancelled')
 		  AND COALESCE(tenant_id,1) = ?`, tid)
 	daySettle := countQ(h.DB, `
-		SELECT COUNT(1) FROM pd_piecework_day
-		WHERE work_date = ? AND COALESCE(tenant_id,1) = ?`, today, tid)
+		SELECT COUNT(1) FROM pd_piecework_summary WHERE biz_date = ?`, today)
 	unsync := countQ(h.DB, `
 		SELECT COUNT(1) FROM int_piecework_entry
 		WHERE COALESCE(sync_status,'pending') IN ('pending','failed')
 		  AND COALESCE(tenant_id,1) = ?`, tid)
+	outboxDead := countQ(h.DB, `SELECT COUNT(1) FROM int_outbox WHERE status='dead'`)
+	outboxOld := countQ(h.DB, `
+		SELECT COUNT(1) FROM int_outbox
+		WHERE status='pending' AND created_at <= NOW() - INTERVAL '10 minutes'`)
 
 	summary := "【建议非凭证】" + today + " 运营摘要：待入库 " + strconv.FormatInt(pending, 10) +
 		" 单，未闭环过磅 " + strconv.FormatInt(openWeigh, 10) + " 单，今日计件日结 " + strconv.FormatInt(daySettle, 10) +
-		" 条，待同步发薪 " + strconv.FormatInt(unsync, 10) + " 条。请人工确认后再操作账务。"
+		" 条，待同步发薪 " + strconv.FormatInt(unsync, 10) +
+		" 条，outbox 死信 " + strconv.FormatInt(outboxDead, 10) +
+		" / 积压 " + strconv.FormatInt(outboxOld, 10) + "。请人工确认后再操作账务。"
 
 	api.OK(c, gin.H{
 		"tenant_id":   tid,

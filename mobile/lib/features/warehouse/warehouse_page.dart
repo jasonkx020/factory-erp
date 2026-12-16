@@ -320,7 +320,7 @@ class _WarehousePageState extends State<WarehousePage> {
   }
 
   Future<void> _loadBoxes() async {
-    final res = await context.read<AuthState>().api.get('/inventory/box-codes?page_size=50');
+    final res = await context.read<AuthState>().api.get('/inventory/board-codes?page_size=50');
     if (!mounted) return;
     if (res.ok) setState(() => _boxes = ApiClient.listOf(res.data));
   }
@@ -424,7 +424,7 @@ class _WarehousePageState extends State<WarehousePage> {
     final code = _boxQuery.text.trim();
     if (code.isEmpty) return;
     final api = context.read<AuthState>().api;
-    final r = await api.get('/inventory/box-codes/trace/${Uri.encodeComponent(code)}');
+    final r = await api.get('/inventory/board-codes/trace/${Uri.encodeComponent(code)}');
     if (!mounted) return;
     if (r.ok) {
       await RecentCodeStore.remember(RecentCodeStore.board, code);
@@ -441,7 +441,7 @@ class _WarehousePageState extends State<WarehousePage> {
     final code = _txnScan.text.trim();
     if (code.isEmpty) return;
     final r = await context.read<AuthState>().api.get(
-          '/inventory/box-codes/trace/${Uri.encodeComponent(code)}',
+          '/inventory/board-codes/trace/${Uri.encodeComponent(code)}',
         );
     if (!mounted || !r.ok || r.data is! Map) return;
     final m = Map<String, dynamic>.from(r.data as Map);
@@ -491,7 +491,7 @@ class _WarehousePageState extends State<WarehousePage> {
       _prompt('请填写销毁原因');
       return;
     }
-    final r = await context.read<AuthState>().api.post('/inventory/box-codes/$id/destroy', {'reason': reason});
+    final r = await context.read<AuthState>().api.post('/inventory/board-codes/$id/destroy', {'reason': reason});
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.ok ? '已销毁' : r.msg)));
     if (r.ok) {
@@ -546,7 +546,7 @@ class _WarehousePageState extends State<WarehousePage> {
     final reason = reasonCtrl.text.trim();
     reasonCtrl.dispose();
     if (ok != true || !mounted) return;
-    final r = await context.read<AuthState>().api.post('/inventory/box-codes/$id/recycle', {
+    final r = await context.read<AuthState>().api.post('/inventory/board-codes/$id/recycle', {
       'reason': reason.isEmpty ? '仓管回收板码' : reason,
       'confirm_clear': confirmClear,
     });

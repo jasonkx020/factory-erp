@@ -331,7 +331,7 @@ func (s *Services) handleIssueReturnApprove(c *gin.Context) bool {
 	// return weight to board available pool
 	boardID := asInt64Or0(row["board_id"])
 	processID := asInt64Or0(row["process_id"])
-	_, _ = s.DB.Exec(`UPDATE inv_box_code SET weight=COALESCE(weight,0)+?, qty=COALESCE(qty,0)+?,
+	_, _ = s.DB.Exec(`UPDATE inv_board_code SET weight=COALESCE(weight,0)+?, qty=COALESCE(qty,0)+?,
 		current_process_id=COALESCE(NULLIF(current_process_id,0),?), updated_at=NOW() WHERE id=?`,
 		approveKg, approveKg, processID, boardID)
 	empID, _, _, _ := s.currentEmployeeInfo(c)
@@ -385,8 +385,12 @@ func (s *Services) handleIssueConfirmDone(c *gin.Context) bool {
 		api.OK(c, row)
 		return true
 	}
-	if strOr(row["biz_status"]) == "return_pending" {
-		api.FailJSON(c, "RETURN_PENDING")
+	issueKg := asFloatOr0(row["issue_kg"])
+	returnedKg := asFloatOr0(row["returned_kg"])
+	completedKg := asFloatOr0(row["completed_kg"])
+	if fail := assertIssueClearForWorkDone(strOr(row["biz_status"]), issueKg, returnedKg, completedKg); fail != "" {
+		// 中途离岗：未退净/未转下道的料禁止结束 → 无法按全额耍赖计件
+		api.FailJSON(c, fail)
 		return true
 	}
 	empID, _, _, _ := s.currentEmployeeInfo(c)
@@ -396,12 +400,20 @@ func (s *Services) handleIssueConfirmDone(c *gin.Context) bool {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
+	wageBase := roundKg(issueKg - returnedKg)
 	s.appendStationFlowLog(stationFlowEvent{
 		EventType: "work_done", BoardID: asInt64Or0(row["board_id"]), BoardCode: strOr(row["board_code"]),
 		TraceCode: strOr(row["trace_code"]), ProcessID: asInt64Or0(row["process_id"]),
 		WorkerID: asInt64Or0(row["worker_id"]), ActorUserID: claimsUserID(c), OperatorEmployeeID: empID,
-		RefType: "pd_process_issue", RefID: id,
+		Kg: wageBase, RefType: "pd_process_issue", RefID: id,
+		Payload: gin.H{
+			"issue_kg": issueKg, "returned_kg": returnedKg, "completed_kg": completedKg,
+			"wage_base_kg": wageBase, "remain_kg": 0,
+		},
 	})
+	s.writeAuditCtx(c, "process_issue", id, "confirm_done", "lineage clear before wage", gin.H{
+		"issue_kg": issueKg, "returned_kg": returnedKg, "completed_kg": completedKg, "wage_base_kg": wageBase,
+	}, gin.H{"biz_status": "work_done"})
 	api.OK(c, s.loadProcessIssueRow(id))
 	return true
 }
@@ -469,7 +481,7 @@ func (s *Services) handleIssueWarehouseApprove(c *gin.Context) bool {
 		api.FailJSON(c, "NOT_ISSUE_PENDING")
 		return true
 	}
-	boardCode := strings.TrimSpace(strOrDef(body["board_code"], strOr(body["box_code"])))
+	boardCode := boardCodeFrom(body)
 	if boardCode == "" {
 		api.FailJSON(c, "BOX_REQUIRED")
 		return true

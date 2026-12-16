@@ -286,7 +286,7 @@ func (s *Services) compileProductionGraph(routingID int64, code, name, gjson str
 	return routingID, ""
 }
 
-// upsertRoutingSteps updates steps by step_code (fallback seq_no) to preserve IDs referenced by inv_box_code.
+// upsertRoutingSteps updates steps by step_code (fallback seq_no) to preserve IDs referenced by inv_board_code.
 func (s *Services) upsertRoutingSteps(routingID int64, steps []compiledStep) string {
 	type exist struct {
 		id   int64
@@ -349,7 +349,7 @@ func (s *Services) upsertRoutingSteps(routingID int64, steps []compiledStep) str
 			continue
 		}
 		var refs int
-		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_box_code WHERE current_step_id=? AND COALESCE(is_deleted,0)=0`, e.id).Scan(&refs)
+		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_board_code WHERE current_step_id=? AND COALESCE(is_deleted,0)=0`, e.id).Scan(&refs)
 		if refs > 0 {
 			// keep orphaned step row so WIP boxes stay valid; clear from active path by bumping seq high
 			_, _ = s.DB.Exec(`UPDATE pd_routing_step SET seq_no=seq_no+1000, step_name=COALESCE(step_name,'')||'(archived)' WHERE id=? AND seq_no<1000`, e.id)

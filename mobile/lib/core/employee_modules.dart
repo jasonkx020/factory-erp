@@ -33,7 +33,7 @@ const employeeModules = [
   EmployeeModuleInfo(EmployeeModule.mine, '我的', '今日核对、假勤、工具与消息', '/mine', 'person'),
 ];
 
-/// Copy of [employeeModules] with carrier code label substituted (板码/箱码).
+/// Copy of [employeeModules] with carrier code label substituted (板码).
 List<EmployeeModuleInfo> employeeModulesWithLabel(String codeLabel) => [
       EmployeeModuleInfo(EmployeeModule.station, '生产', '指定工序后扫工牌+$codeLabel，按 kg 领取/退库/入库', '/station', 'precision_manufacturing'),
       const EmployeeModuleInfo(EmployeeModule.receiving, '采购', '农户过磅、质检、出码推仓', '/receiving', 'scale'),

@@ -22,7 +22,7 @@ func (s *Services) listTraceProductionsConsole(c *gin.Context) bool {
 		SELECT UPPER(TRIM(b.trace_code)) AS tc,
 			COALESCE(SUM(COALESCE(b.weight, b.qty, 0)),0) AS stock_kg,
 			COUNT(1) AS board_count
-		FROM inv_box_code b
+		FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND TRIM(COALESCE(b.trace_code,''))<>''
 		  AND COALESCE(b.status,'') NOT IN ('destroyed','void')
 		GROUP BY UPPER(TRIM(b.trace_code))
@@ -97,7 +97,7 @@ func (s *Services) listTraceProductionsConsole(c *gin.Context) bool {
 	}
 	var total int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM (
-		SELECT 1 FROM inv_box_code b
+		SELECT 1 FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND TRIM(COALESCE(b.trace_code,''))<>''
 		  AND COALESCE(b.status,'') NOT IN ('destroyed','void')
 		GROUP BY UPPER(TRIM(b.trace_code))) t`).Scan(&total)
@@ -132,7 +132,7 @@ func (s *Services) traceFarmerInfo(trace string) (farmerID int64, farmerName str
 		return farmerID, farmerName
 	}
 	_ = s.DB.QueryRow(`SELECT COALESCE(b.farmer_id,0), COALESCE(f.name,'')
-		FROM inv_box_code b LEFT JOIN pur_farmer f ON f.id=b.farmer_id
+		FROM inv_board_code b LEFT JOIN pur_farmer f ON f.id=b.farmer_id
 		WHERE UPPER(COALESCE(b.trace_code,''))=? AND COALESCE(b.farmer_id,0)>0
 		LIMIT 1`, trace).Scan(&farmerID, &farmerName)
 	return farmerID, farmerName
@@ -153,7 +153,7 @@ func (s *Services) getTraceProductionWip(c *gin.Context) bool {
 	routingSteps, currentIdx, canCompletePID := s.buildTraceRoutingTimeline(trace, wipMap)
 	boardCountByProc := map[int64]int{}
 	brows, err := s.DB.Query(`SELECT id, code, COALESCE(current_process_id,0), COALESCE(weight, qty, 0), COALESCE(status,'')
-		FROM inv_box_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
+		FROM inv_board_code WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
 		  AND COALESCE(status,'') NOT IN ('destroyed','void')`, trace)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())

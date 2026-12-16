@@ -199,7 +199,7 @@ func (s *Services) approveProcessStockIn(c *gin.Context) bool {
 		kg = asFloatOr0(row["apply_kg"])
 	}
 	kg = roundKg(kg)
-	boardCode := strings.TrimSpace(strOrDef(body["board_code"], strOr(body["box_code"])))
+	boardCode := boardCodeFrom(body)
 	trace := strings.ToUpper(strings.TrimSpace(strOr(row["trace_code"])))
 	processID := asInt64Or0(row["process_id"])
 	if boardCode == "" {

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"erp/internal/api"
+	"erp/internal/integration"
 	"erp/internal/middleware"
 	"erp/internal/persistence/sqlutil"
 )
@@ -693,38 +694,102 @@ func (s *Services) deliveryShip(c *gin.Context) bool {
 		wh = 3
 	}
 	orderID, _ := asInt64(d["order_id"])
-	txnNo := fmt.Sprintf("ST-SO-%d", id)
-	tres, err := s.DB.Exec(`INSERT INTO inv_stock_txn(doc_no, doc_type, biz_date, status, warehouse_id, remark) VALUES(?,?,date('now'),'draft',?,?)`,
-		txnNo, "sales_out", wh, fmt.Sprintf("delivery #%d", id))
+	psID, _ := asInt64(d["pre_shipment_id"])
+	bizDate := time.Now().Format("2006-01-02")
+	lines, _ := d["lines"].([]gin.H)
+	body := bindBody(c)
+
+	// 可售校验先于入队；不足则不落域状态、不入 outbox
+	for _, ln := range lines {
+		pid, _ := asInt64(ln["product_id"])
+		qty, _ := asFloat(ln["qty"])
+		if fail := s.assertSellableShip(wh, pid, qty); fail != "" {
+			api.FailJSON(c, fail)
+			return true
+		}
+	}
+
+	tx, err := s.DB.Begin()
 	if err != nil {
-		api.FailJSON(c, "STOCK_TXN_ERROR:"+err.Error())
+		api.FailJSON(c, "DB_ERROR")
 		return true
 	}
-	tid, _ := tres.LastInsertId()
-	lines, _ := d["lines"].([]gin.H)
+	defer func() { _ = tx.Rollback() }()
+
+	var cur string
+	if err := tx.QueryRow(`SELECT status FROM sl_delivery_approval WHERE id=? FOR UPDATE`, id).Scan(&cur); err != nil {
+		api.FailJSON(c, "NOT_FOUND")
+		return true
+	}
+	if cur == "shipped" {
+		api.FailJSON(c, "ALREADY_SHIPPED")
+		return true
+	}
+	if cur != "approved" && cur != "pending" && cur != "draft" {
+		api.FailJSON(c, "INVALID_STATUS")
+		return true
+	}
+
+	flushKeys := make([]string, 0, len(lines))
 	for i, ln := range lines {
 		pid, _ := asInt64(ln["product_id"])
 		qty, _ := asFloat(ln["qty"])
-		_, _ = s.DB.Exec(`INSERT INTO inv_stock_txn_line(txn_id, line_no, product_id, qty, base_qty, direction) VALUES(?,?,?,?,?,'out')`,
-			tid, i+1, pid, qty, qty)
-		if err := s.adjustBalance(wh, pid, -qty); err != nil {
-			api.FailJSON(c, "INSUFFICIENT_STOCK")
+		key := fmt.Sprintf("sales-out:delivery-%d:line-%d", id, i+1)
+		docNo := fmt.Sprintf("ST-SO-%d-%d", id, i+1)
+		move := integration.StockMove{
+			IdempotencyKey: key,
+			DocNo:          docNo,
+			DocType:        "sales_out",
+			BizDate:        bizDate,
+			WarehouseID:    wh,
+			ProductID:      pid,
+			Qty:            qty,
+			Direction:      "out",
+			Remark:         fmt.Sprintf("delivery #%d order #%d", id, orderID),
+		}
+		if err := s.enqueueIntegration(tx, "stock_move", key, move); err != nil {
+			api.FailJSON(c, "DB_ERROR")
 			return true
 		}
-		_, _ = s.DB.Exec(`UPDATE sl_sales_order_line SET delivered_qty = delivered_qty + ? WHERE order_id=? AND product_id=?`,
-			qty, orderID, pid)
+		flushKeys = append(flushKeys, key)
+		if _, err := tx.Exec(`UPDATE sl_sales_order_line SET delivered_qty = delivered_qty + ? WHERE order_id=? AND product_id=?`,
+			qty, orderID, pid); err != nil {
+			api.FailJSON(c, "DB_ERROR")
+			return true
+		}
 	}
-	_, _ = s.DB.Exec(`UPDATE inv_stock_txn SET status='posted' WHERE id=?`, tid)
-	_, _ = s.DB.Exec(`UPDATE inv_reservation SET status='closed' WHERE source_doc_type='sales_order' AND source_doc_id=? AND status='active'`, orderID)
-	psID, _ := asInt64(d["pre_shipment_id"])
+	if _, err := tx.Exec(`UPDATE inv_reservation SET status='closed' WHERE source_doc_type='sales_order' AND source_doc_id=? AND status='active'`, orderID); err != nil {
+		api.FailJSON(c, "DB_ERROR")
+		return true
+	}
 	if psID > 0 {
-		_, _ = s.DB.Exec(`UPDATE inv_reservation SET status='closed' WHERE source_doc_type='pre_shipment' AND source_doc_id=? AND status='active'`, psID)
+		if _, err := tx.Exec(`UPDATE inv_reservation SET status='closed' WHERE source_doc_type='pre_shipment' AND source_doc_id=? AND status='active'`, psID); err != nil {
+			api.FailJSON(c, "DB_ERROR")
+			return true
+		}
 	}
 	now := time.Now().Format("2006-01-02 15:04:05")
-	body := bindBody(c)
-	_, _ = s.DB.Exec(`UPDATE sl_delivery_approval SET status='shipped', shipped_at=?, logistics_no=COALESCE(NULLIF(?,''),logistics_no), updated_at=NOW() WHERE id=?`,
-		now, strOr(body["logistics_no"]), id)
-	_, _ = s.DB.Exec(`UPDATE sl_sales_order SET status='shipped', updated_at=NOW() WHERE id=?`, orderID)
+	if _, err := tx.Exec(`UPDATE sl_delivery_approval SET status='shipped', shipped_at=?, logistics_no=COALESCE(NULLIF(?,''),logistics_no), updated_at=NOW() WHERE id=?`,
+		now, strOr(body["logistics_no"]), id); err != nil {
+		api.FailJSON(c, "DB_ERROR")
+		return true
+	}
+	if _, err := tx.Exec(`UPDATE sl_sales_order SET status='shipped', updated_at=NOW() WHERE id=?`, orderID); err != nil {
+		api.FailJSON(c, "DB_ERROR")
+		return true
+	}
+	if err := tx.Commit(); err != nil {
+		api.FailJSON(c, "DB_ERROR")
+		return true
+	}
+
+	// Commit 后投递；失败只表示 SYNC_PENDING，outbox 已与域单同提交，后台补投且幂等
+	for _, key := range flushKeys {
+		if err := s.flushOutboxKey(key); err != nil {
+			api.FailJSON(c, "SYNC_PENDING")
+			return true
+		}
+	}
 	api.OK(c, s.loadDelivery(id))
 	return true
 }

@@ -18,7 +18,7 @@ var MesTables = []string{
 	"pd_dispatch", "pd_report_work", "pd_piece_issue_line", "pd_piece_issue_sheet",
 	"pd_process_return", "pd_process_return_log", "pd_qc_order", "pd_rework_order", "pd_scrap_record",
 	"pd_shift", "pd_shift_member", "pd_station_flow_log",
-	"inv_box_code", "pur_trace_batch_code", "pur_trace_lot", "pur_weigh_ticket", "pur_weigh_variety",
+	"inv_board_code", "pur_trace_batch_code", "pur_trace_lot", "pur_weigh_ticket", "pur_weigh_variety",
 }
 
 // SplitMes creates the MES database, applies migrations/mes/schema.sql, and copies rows once.

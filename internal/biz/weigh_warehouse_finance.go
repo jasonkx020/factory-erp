@@ -56,7 +56,7 @@ func maskWeighPayloadForWarehouse(src map[string]interface{}) map[string]interfa
 		"reject_weight": true, "net_weight": true, "image_url": true, "image_urls": true, "cold_store_type": true,
 		"warehouse_id": true, "receive_kind": true, "status": true, "bag_qty": true, "channel": true,
 		"biz_date": true, "ticket_id": true, "id": true, "weigh_ticket_id": true, "stockin_ready": true, "reason": true,
-		"box_code": true, "qc_result": true, "grade": true,
+		"board_code": true, "qc_result": true, "grade": true,
 		"evidences": true, "verify_images": true, "site_photos": true,
 		"process_phase": true, "settlement_status": true, "current_assignee_name": true,
 		"party_name": true, "farmer_name": true, "settle_amount": true, "date_from": true, "date_to": true,

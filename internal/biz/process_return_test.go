@@ -39,11 +39,11 @@ func openSmokeDB(t *testing.T) *sql.DB {
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = pdb.Close() })
 	stmts := []string{
-		`CREATE TEMP TABLE IF NOT EXISTS inv_box_code(
+		`CREATE TEMP TABLE IF NOT EXISTS inv_board_code(
 			id BIGSERIAL PRIMARY KEY, code TEXT UNIQUE, product_id INTEGER, warehouse_id INTEGER,
 			qty DOUBLE PRECISION, weight DOUBLE PRECISION, current_process_id INTEGER, current_step_id INTEGER,
 			task_id INTEGER, work_order_id INTEGER, farmer_id INTEGER, trace_code TEXT,
-			origin TEXT, receive_date TEXT, source_type TEXT, status TEXT, parent_box_id INTEGER,
+			origin TEXT, receive_date TEXT, source_type TEXT, status TEXT, parent_board_id INTEGER,
 			batch_no TEXT, updated_at TEXT)`,
 		`CREATE TEMP TABLE IF NOT EXISTS inv_stock_txn(
 			id BIGSERIAL PRIMARY KEY, doc_no TEXT, doc_type TEXT, biz_date TEXT,
@@ -53,7 +53,7 @@ func openSmokeDB(t *testing.T) *sql.DB {
 			qty DOUBLE PRECISION, base_qty DOUBLE PRECISION, direction TEXT, batch_no TEXT)`,
 		`CREATE TEMP TABLE IF NOT EXISTS inv_balance(
 			id BIGSERIAL PRIMARY KEY, warehouse_id INTEGER, location_id INTEGER,
-			product_id INTEGER, batch_no TEXT, box_code_id INTEGER, qty DOUBLE PRECISION)`,
+			product_id INTEGER, batch_no TEXT, board_code_id INTEGER, qty DOUBLE PRECISION)`,
 		`CREATE TEMP TABLE IF NOT EXISTS pd_routing_step(
 			id BIGSERIAL PRIMARY KEY, routing_id INTEGER, seq_no INTEGER, process_id INTEGER,
 			step_code TEXT, step_name TEXT, is_piecework INTEGER, is_inbound_checkpoint INTEGER,
@@ -70,7 +70,7 @@ func openSmokeDB(t *testing.T) *sql.DB {
 		`CREATE TEMP TABLE IF NOT EXISTS pay_process_wage_rate(id BIGSERIAL PRIMARY KEY, process_id INTEGER, rate DOUBLE PRECISION, status TEXT)`,
 		`CREATE TEMP TABLE IF NOT EXISTS pd_process(id BIGSERIAL PRIMARY KEY, is_piecework INTEGER)`,
 		`CREATE TEMP TABLE IF NOT EXISTS pd_process_return(
-			id BIGSERIAL PRIMARY KEY, doc_no TEXT UNIQUE, box_code TEXT, process_id INTEGER,
+			id BIGSERIAL PRIMARY KEY, doc_no TEXT UNIQUE, board_code TEXT, process_id INTEGER,
 			step_id INTEGER, warehouse_id INTEGER, return_weight DOUBLE PRECISION, reason TEXT, status TEXT,
 			applicant_user_id INTEGER, foreman_user_id INTEGER, warehouse_user_id INTEGER,
 			current_assignee_user_id INTEGER, report_work_id INTEGER, stock_txn_id INTEGER,
@@ -93,9 +93,9 @@ func openSmokeDB(t *testing.T) *sql.DB {
 		`CREATE TEMP TABLE IF NOT EXISTS iam_user(id BIGSERIAL PRIMARY KEY, is_deleted INTEGER DEFAULT 0, status TEXT DEFAULT 'active')`,
 		`CREATE TEMP TABLE IF NOT EXISTS iam_user_role(user_id INTEGER, role_id INTEGER)`,
 		`CREATE TEMP TABLE IF NOT EXISTS iam_role(id BIGSERIAL PRIMARY KEY, code TEXT)`,
-		`INSERT INTO inv_box_code(id,code,product_id,warehouse_id,qty,weight,status) VALUES(1,'BX-SMOKE',1,1,100,100,'open')`,
-		`INSERT INTO inv_balance(warehouse_id,location_id,product_id,batch_no,box_code_id,qty) VALUES(1,0,1,'',0,500)`,
-		`INSERT INTO inv_balance(warehouse_id,location_id,product_id,batch_no,box_code_id,qty) VALUES(2,0,1,'',0,0)`,
+		`INSERT INTO inv_board_code(id,code,product_id,warehouse_id,qty,weight,status) VALUES(1,'BX-SMOKE',1,1,100,100,'open')`,
+		`INSERT INTO inv_balance(warehouse_id,location_id,product_id,batch_no,board_code_id,qty) VALUES(1,0,1,'',0,500)`,
+		`INSERT INTO inv_balance(warehouse_id,location_id,product_id,batch_no,board_code_id,qty) VALUES(2,0,1,'',0,0)`,
 		`INSERT INTO pd_routing_step(id,routing_id,seq_no,process_id,step_code,step_name,is_piecework,is_inbound_checkpoint,checkpoint_bind_warehouse,auto_next,auto_stock_in,auto_stock_out,warehouse_id)
 			VALUES(10,1,1,1,'CP','卡点绑仓',0,1,1,0,1,1,2)`,
 		`INSERT INTO pd_routing_step(id,routing_id,seq_no,process_id,step_code,step_name,is_piecework,is_inbound_checkpoint,checkpoint_bind_warehouse,auto_next,auto_stock_in,auto_stock_out,warehouse_id)
@@ -119,7 +119,7 @@ func openSmokeDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func TestCheckpointBindStockOrderAndPieceworkGate(t *testing.T) {
+func TestAfterReportWorkSideEffectsIsolated(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := openSmokeDB(t)
 	defer db.Close()
@@ -128,28 +128,19 @@ func TestCheckpointBindStockOrderAndPieceworkGate(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Set(middleware.CtxClaims, &security.Claims{UserID: 1, Roles: []string{"piece"}})
 
+	// P1/P2: AfterReportWork 旁路记账已隔离，不得写计件/自动出入库
 	out := s.AfterReportWork(c, 100, 1, 0, 50, "BX-SMOKE", 0, 0, 10, 50, 0, 1)
-	next, _ := out["next"].(gin.H)
-	if next["stock_order"] != "in_then_out" {
-		t.Fatalf("checkpoint bind expect in_then_out, got %#v", next["stock_order"])
+	if out["feature"] != "REMOVED" || out["piecework"] != false {
+		t.Fatalf("legacy side effects must be isolated, got %#v", out)
 	}
-	if out["piecework"] != false {
-		t.Fatalf("checkpoint non-piecework should not write piecework")
-	}
-
 	out2 := s.AfterReportWork(c, 101, 2, 7, 40, "BX-SMOKE", 0, 0, 11, 40, 0, 1)
-	if out2["piecework"] != true {
-		t.Fatalf("piecework step should write piecework")
+	if out2["piecework"] != false {
+		t.Fatalf("piecework must not write via AfterReportWork")
 	}
-	var pwQty float64
-	_ = db.QueryRow(`SELECT qty FROM pd_piecework_summary WHERE worker_id=7 AND process_id=2`).Scan(&pwQty)
-	if pwQty != 40 {
-		t.Fatalf("piecework qty want 40 got %v", pwQty)
-	}
-
-	out3 := s.AfterReportWork(c, 102, 3, 7, 10, "BX-SMOKE", 0, 0, 12, 10, 0, 1)
-	if out3["piecework"] != false {
-		t.Fatalf("non-piecework step must skip piecework")
+	var pwN int
+	_ = db.QueryRow(`SELECT COUNT(1) FROM pd_piecework_summary WHERE worker_id=7 AND process_id=2`).Scan(&pwN)
+	if pwN != 0 {
+		t.Fatalf("piecework_summary must stay empty, got %d", pwN)
 	}
 }
 
@@ -178,7 +169,7 @@ func TestProcessReturnTwoStageKeepsPiecework(t *testing.T) {
 
 	c := mk([]string{"piece"})
 	withBody(c, map[string]interface{}{
-		"box_code": "BX-SMOKE", "return_weight": 30.0, "warehouse_id": 1.0, "reason": "提前下班",
+		"board_code": "BX-SMOKE", "return_weight": 30.0, "warehouse_id": 1.0, "reason": "提前下班",
 	})
 	if !s.createProcessReturn(c) {
 		t.Fatal("create not handled")

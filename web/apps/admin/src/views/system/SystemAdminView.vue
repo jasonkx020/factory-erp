@@ -79,7 +79,6 @@ const SETTINGS: Record<string, { title: string; fields: FieldDef[] }> = {
         type: 'select',
         options: [
           { value: 'board', label: '板码' },
-          { value: 'box', label: '箱码' },
         ],
       },
       { key: 'amap_web_key', label: '高德 Web Key' },

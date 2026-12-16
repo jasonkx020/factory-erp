@@ -64,14 +64,16 @@ export const inventoryApi = {
   getTxn: (id: number) => api.get(`/inventory/stock-txns/${id}`),
   postTxn: (id: number) => api.post(`/inventory/stock-txns/${id}/post`, {}),
   cancelTxn: (id: number) => api.post(`/inventory/stock-txns/${id}/cancel`, {}),
-  boxTrace: (code: string) => api.get(`/inventory/box-codes/trace/${encodeURIComponent(code)}`),
+  boxTrace: (code: string) => api.get(`/inventory/board-codes/trace/${encodeURIComponent(code)}`),
   listBoxes: (params?: string) =>
-    api.get<PageData>(`/inventory/box-codes${params ? `?${params}` : ''}`),
-  createBox: (body: Record<string, unknown>) => api.post('/inventory/box-codes', body),
+    api.get<PageData>(`/inventory/board-codes${params ? `?${params}` : ''}`),
+  createBox: (body: Record<string, unknown>) => api.post('/inventory/board-codes', body),
   bindBox: (id: number, body?: Record<string, unknown>) =>
-    api.post(`/inventory/box-codes/${id}/bind`, body || {}),
+    api.post(`/inventory/board-codes/${id}/bind`, body || {}),
   destroyBox: (id: number, body: { reason: string }) =>
-    api.post(`/inventory/box-codes/${id}/destroy`, body),
+    api.post(`/inventory/board-codes/${id}/destroy`, body),
+  recycleBox: (id: number, body?: Record<string, unknown>) =>
+    api.post(`/inventory/board-codes/${id}/recycle`, body || {}),
   // 盘点
   stocktakes: (workshop = false) =>
     api.get<PageData>(workshop ? '/inventory/workshop-stocktakes' : '/inventory/stocktakes'),
@@ -151,7 +153,8 @@ export const productionApi = {
   postRequisition: (id: number) => api.post(`/production/requisitions/${id}/post`, {}),
   scan: (body: {
     badge_code: string
-    box_code: string
+    board_code?: string
+    box_code?: string
     net_weight?: number
     input_weight?: number
     output_weight?: number
@@ -159,7 +162,8 @@ export const productionApi = {
   }) => api.post('/production/scan', body),
   scanResolve: (body: {
     badge_code: string
-    box_code: string
+    board_code?: string
+    box_code?: string
     net_weight?: number
     input_weight?: number
     output_weight?: number
@@ -861,11 +865,13 @@ export const purchaseApi = {
   createReturn: (body: Record<string, unknown>) => api.post('/purchase/returns', body),
   getReturn: (id: number) => api.get(`/purchase/returns/${id}`),
   postReturn: (id: number) => api.post(`/purchase/returns/${id}/post`, {}),
-  tasks: () => api.get<PageData>('/purchase/tasks'),
+  tasks: (params?: string) => api.get<PageData>(`/purchase/tasks${params ? `?${params}` : ''}`),
   createTask: (body: Record<string, unknown>) => api.post('/purchase/tasks', body),
   assignTask: (id: number, body?: Record<string, unknown>) =>
     api.post(`/purchase/tasks/${id}/assign`, body || {}),
-  completeTask: (id: number) => api.post(`/purchase/tasks/${id}/complete`, {}),
+  completeTask: (id: number, body?: Record<string, unknown>) =>
+    api.post(`/purchase/tasks/${id}/complete`, body || {}),
+  cancelTask: (id: number) => api.post(`/purchase/tasks/${id}/cancel`, {}),
 }
 
 export const plantingApi = {

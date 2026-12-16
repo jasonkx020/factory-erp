@@ -254,7 +254,41 @@ ORDER BY id DESC;
 
 ---
 
-## 7. 禁止事项
+## 7. 故障矩阵（数据是否丢账 / 怎么修）
+
+| 场景 | 现象 | 是否丢账 | 处理 |
+|------|------|----------|------|
+| DB 事务中途失败 | API `DB_ERROR`；域表与 outbox 均未提交 | 否（已回滚） | 查 `X-Trace-Id`；修库后客户端重试 |
+| Commit 成功、立即投递失败 | API `SYNC_PENDING`；域单已成功，outbox=`pending` | 否（已入队） | 等 worker 补投；可幂等重试同一操作；查集成同步页 |
+| 投递对端（ERP）挂 | outbox 退避重试；≥8 次 → `dead` + `wf_task` + `[ALERT] outbox_dead` | 否 | 恢复对端后 `POST /integration/outbox/{id}/replay`；**禁止手改 `inv_balance`** |
+| outbox 积压 >10 分钟 | `/ops/alerts` → `OUTBOX_PENDING_BACKLOG`；摘要含积压数 | 否 | 确认 `mes`/`combined` 起了 OutboxWorker；查 `peer_base` / token |
+| outbox 死信 | `/ops/alerts` → `OUTBOX_DEAD`；`[ALERT] outbox_dead` | 否（待重放） | 集成同步页 replay 或 reconcile；同幂等键只入账一次 |
+| 可售不足发货 | `INSUFFICIENT_SELLABLE` / `SELLABLE_WAREHOUSE_REQUIRED` | 否 | 不入队、不改发货状态 |
+| 审计表不可写 | 写请求仍成功；`data/logs/audit-fallback.log` 追加行；`[ALERT] audit_db` | 业务不丢 | 修 `sys_operation_log` 后可从文件回补；路径可用 `ERP_AUDIT_FALLBACK_PATH` |
+| DB 整体不可用 | `/ready` 503；`[ALERT] db` | 新业务写不进 | 修库；已 Commit 的 outbox 在库恢复后由 worker 继续 |
+| 迁移只打了本机库 | App 连远程库报 `relation "inv_board_code" does not exist` | 否 | **对 API 实际 DSN 执行** `erp-db upgrade --all`（见 `configs/erp.dev.yaml`） |
+| public/mes 双副本漂移 | combined 读 public，现场曾写 mes；板码/过磅数对不上 | 否（数在另一 schema） | 跑 `v1.0.43` 同步；以后 combined 只写 public，或 mes-api 与 combined 不要混写同一业务表 |
+| 幽灵表名 | 代码/告警查 `pd_piecework_day` 等不存在的表 | 否 | 日结真源为 `pd_piecework_summary`；运维助手已改 |
+
+**`SYNC_PENDING` 语义**：业务事务与 `int_outbox` 已同提交；账本投递尚未 `sent`。客户端可安全重试（幂等键不变）；结存只会出现一次。
+
+值班入口：管理端「系统管理 → 集成同步」、`/api/v1/ops/alerts`、`wf_task(event_key=integration.dead)`。
+
+### 7.1 改名/升级后自检（防同类问题）
+
+```powershell
+# 必须指向 App/API 正在用的库（例如 192.168.1.116，而不是 127.0.0.1）
+$env:ERP_DATABASE_DSN = "postgres://erp:...@192.168.1.116:5432/erp_factory?sslmode=disable"
+go run ./cmd/erp-db status
+go run ./cmd/erp-db upgrade --all
+.\scripts\Check-SchemaDrift.ps1 -Dsn $env:ERP_DATABASE_DSN
+```
+
+重点确认：`public.inv_board_code` 存在；`mes`/`public` 板码与过磅行数接近；无 pending `v1.0.42+`。
+
+---
+
+## 8. 禁止事项
 
 - 不要为同一业务另造新的幂等键再推一次。旧键仍可能成功，结果是两笔记账。
 - 不要删除 `sent` 行来“清理”。对账和审计靠这些行。
@@ -264,7 +298,7 @@ ORDER BY id DESC;
 
 ---
 
-## 8. 发布检查
+## 9. 发布检查
 
 - [ ] ERP、MES 都已用同一版本启动，`peer_base` 互相指向对方  
 - [ ] `erp-db status` 已含 `v1.0.27`  

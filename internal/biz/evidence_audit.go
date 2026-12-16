@@ -71,8 +71,16 @@ func (s *Services) requireEvidence(bizType string, bizID int64, types ...string)
 }
 
 func (s *Services) listEvidence(bizType string, bizID int64) []gin.H {
-	rows, err := s.DB.Query(`SELECT id, evidence_type, COALESCE(file_url,''), COALESCE(meta_json,'{}'), COALESCE(uploaded_by,0), uploaded_at, COALESCE(voided_at,'')
-		FROM biz_evidence WHERE biz_type=? AND biz_id=? ORDER BY id`, bizType, bizID)
+	// board_code 一季内仍可读旧 biz_type=box_code
+	q := `SELECT id, evidence_type, COALESCE(file_url,''), COALESCE(meta_json,'{}'), COALESCE(uploaded_by,0), uploaded_at, COALESCE(voided_at,'')
+		FROM biz_evidence WHERE biz_type=? AND biz_id=? ORDER BY id`
+	args := []interface{}{bizType, bizID}
+	if bizType == "board_code" {
+		q = `SELECT id, evidence_type, COALESCE(file_url,''), COALESCE(meta_json,'{}'), COALESCE(uploaded_by,0), uploaded_at, COALESCE(voided_at,'')
+			FROM biz_evidence WHERE biz_type IN ('board_code','box_code') AND biz_id=? ORDER BY id`
+		args = []interface{}{bizID}
+	}
+	rows, err := s.DB.Query(q, args...)
 	if err != nil {
 		return nil
 	}

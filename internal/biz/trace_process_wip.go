@@ -39,12 +39,12 @@ func (s *Services) computeTraceProcessWip(trace string) map[int64]*traceProcessW
 		out[pid] = r
 		return r
 	}
-	balExpr := `COALESCE((SELECT SUM(l.qty) FROM inv_balance l WHERE l.box_code_id=b.id),0)`
+	balExpr := `COALESCE((SELECT SUM(l.qty) FROM inv_balance l WHERE l.board_code_id=b.id),0)`
 	if s.splitLedger() {
 		balExpr = `0`
 	}
 	brows, err := s.DB.Query(`SELECT b.id, COALESCE(b.current_process_id,0), COALESCE(b.weight, b.qty, 0), `+balExpr+`
-		FROM inv_box_code b
+		FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND UPPER(COALESCE(b.trace_code,''))=UPPER(?)
 		  AND COALESCE(b.status,'') NOT IN ('destroyed','void')`, trace)
 	if err == nil {

@@ -7080,7 +7080,7 @@ paths:
   /api/v1/inventory/box-codes:
     get:
       tags: [库存管理]
-      summary: 箱码查询
+      summary: 板码查询
       parameters:
         - name: code
           in: query
@@ -7097,12 +7097,12 @@ paths:
   # ---------- 生产管理（一期） ----------
     post:
       tags: [库存管理]
-      summary: 箱码-生成
+      summary: 板码-生成
       operationId: post_api_v1_inventory_box_codes
       description: |
-        功能模块：箱码管理；分期：1
+        功能模块：板码管理；分期：1
       x-erp-phase: 1
-      x-erp-module: 箱码管理
+      x-erp-module: 板码管理
       requestBody:
         required: false
         content:
@@ -7121,12 +7121,12 @@ paths:
   /api/v1/inventory/box-codes/trace/{code}:
     get:
       tags: [库存管理]
-      summary: 箱码-追溯
+      summary: 板码-追溯
       operationId: get_api_v1_inventory_box_codes_trace_code
       description: |
-        功能模块：箱码管理；分期：1
+        功能模块：板码管理；分期：1
       x-erp-phase: 1
-      x-erp-module: 箱码管理
+      x-erp-module: 板码管理
       parameters:
         - name: code
           in: path
@@ -7144,12 +7144,12 @@ paths:
   /api/v1/inventory/box-codes/{id}:
     get:
       tags: [库存管理]
-      summary: 箱码-详情
+      summary: 板码-详情
       operationId: get_api_v1_inventory_box_codes_id
       description: |
-        功能模块：箱码管理；分期：1
+        功能模块：板码管理；分期：1
       x-erp-phase: 1
-      x-erp-module: 箱码管理
+      x-erp-module: 板码管理
       parameters:
         - name: id
           in: path
@@ -7168,12 +7168,12 @@ paths:
   /api/v1/inventory/box-codes/{id}/bind:
     post:
       tags: [库存管理]
-      summary: 箱码-绑定
+      summary: 板码-绑定
       operationId: post_api_v1_inventory_box_codes_id_bind
       description: |
-        功能模块：箱码管理；分期：1
+        功能模块：板码管理；分期：1
       x-erp-phase: 1
-      x-erp-module: 箱码管理
+      x-erp-module: 板码管理
       parameters:
         - name: id
           in: path
@@ -7199,13 +7199,13 @@ paths:
   /api/v1/inventory/box-codes/{id}/destroy:
     post:
       tags: [库存管理]
-      summary: 箱码-销毁
+      summary: 板码-销毁
       operationId: post_api_v1_inventory_box_codes_id_destroy
       description: |
-        功能模块：箱码管理；分期：1
+        功能模块：板码管理；分期：1
         因损耗等用不了的箱码标注销毁，退出在制并扣减库存。
       x-erp-phase: 1
-      x-erp-module: 箱码管理
+      x-erp-module: 板码管理
       parameters:
         - name: id
           in: path

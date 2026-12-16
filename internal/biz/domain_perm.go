@@ -32,7 +32,7 @@ var resourceDomainModule = map[string]domainModule{
 	"sales/self-orders":      {"销售管理", "自助下单"}, "sales/my-orders": {"销售管理", "我的订单"},
 	// purchase
 	"purchase/suppliers": {"采购管理", "供应商管理"}, "purchase/farmers": {"采购管理", "供应商录入"},
-	"purchase/weigh-tickets": {"采购管理", "过磅收货"}, "purchase/weigh-varieties": {"采购管理", "过磅品种"}, "purchase/trace-batch-codes": {"采购管理", "溯源批号"}, "purchase/farmer-settlements": {"采购管理", "农户结算"},
+	"purchase/weigh-tickets": {"采购管理", "过磅收货"}, "purchase/weigh-varieties": {"采购管理", "过磅品种"}, "purchase/trace-batch-codes": {"采购管理", "溯源码"}, "purchase/farmer-settlements": {"采购管理", "农户结算"},
 	"purchase/role-users": {"采购管理", "过磅收货"},
 	"purchase/trace":      {"采购管理", "原料溯源"}, "purchase/requests": {"采购管理", "采购申请"},
 	"purchase/plans": {"采购管理", "采购计划单"}, "purchase/inbounds": {"采购管理", "采购入库"},
@@ -57,6 +57,7 @@ var resourceDomainModule = map[string]domainModule{
 	"production/qc":                {"生产管理", "质检管理"}, "production/scraps": {"生产管理", "废料管理"},
 	"production/process-returns": {"生产管理", "退库未用完还仓"},
 	"production/board-issues":    {"生产管理", "工序流水"},
+	"production/lineage":         {"生产管理", "工序流水"},
 	"production/process-issues":  {"生产管理", "工序流水"},
 	"production/process-stock-ins": {"生产管理", "工序流水"},
 	"production/board-moves":     {"生产管理", "工序流水"},
@@ -68,7 +69,7 @@ var resourceDomainModule = map[string]domainModule{
 	// inventory
 	"inventory/balances": {"库存管理", "库存查询"}, "inventory/stock-txns": {"库存管理", "出入库记录汇总"},
 	"inventory/warehouses": {"库存管理", "库存查询"}, "inventory/stocktakes": {"库存管理", "仓库盘点"},
-	"inventory/transfers": {"库存管理", "物料调拨耗用"}, "inventory/box-codes": {"库存管理", "箱码管理"},
+	"inventory/transfers": {"库存管理", "物料调拨耗用"}, "inventory/board-codes": {"库存管理", "板码管理"}, "inventory/box-codes": {"库存管理", "板码管理"},
 	"inventory/openings": {"库存管理", "期初入库"}, "inventory/inbound-qcs": {"库存管理", "入库质检"},
 	// finance
 	"finance/subjects": {"财务管理", "账目管理"}, "finance/ledger": {"财务管理", "交易流水账"},
@@ -137,9 +138,9 @@ var allDomainMenus = []struct {
 }{
 	{"销售管理", []string{"销售订单", "自助下单", "询价管理", "合同管理", "修改订单", "发货审批", "预发货管理", "单据打印", "订单复购", "数据排行榜", "销售锁价", "询价审批", "历史报价查询", "销售BOM", "我的订单", "成本预算", "报价计算器", "出厂结算"}},
 	{"客户管理", []string{"CRM客户管理", "商机管理", "客户档案", "客户跟进", "资源分配", "保护机制", "释放机制", "询价管理", "导入客户", "线索锁定", "线索隐藏", "任务提醒"}},
-	{"采购管理", []string{"供应商管理", "供应商录入", "过磅收货", "过磅品种", "溯源批号", "农户结算", "原料溯源", "采购申请", "采购计划单", "采购入库", "来料质检", "采购退货", "采购分析", "历史价格查看", "采购任务管理"}},
+	{"采购管理", []string{"供应商管理", "供应商录入", "过磅收货", "过磅品种", "溯源码", "农户结算", "原料溯源", "采购申请", "采购计划单", "采购入库", "来料质检", "采购退货", "采购分析", "历史价格查看", "采购任务管理"}},
 	{"生产管理", []string{"多单整合管理", "生产任务单", "图纸分发", "工序定义", "产线班次", "例外派岗", "灵活派发工单", "工序流水", "计件工资", "计件领料表", "自动BOM", "MRP物料分析", "联动式领料", "车间工作台", "工序在制", "委外加工", "受托加工生产流程管控", "成本隐藏", "一单多商品", "进度跟踪", "质检管理", "返修单", "废料管理", "退库未用完还仓"}},
-	{"库存管理", []string{"库存查询", "仓管待入库", "地磅台账", "亏料预警", "过量预警", "入库质检", "仓库盘点", "车间盘点", "仓库盘点记录", "销售退皮", "物料调拨耗用", "商品调价组装拆分", "物料转应付", "在途量统计", "待用量统计", "可用量分析", "期初入库", "出入库记录汇总", "采购退货", "箱码管理"}},
+	{"库存管理", []string{"库存查询", "仓管待入库", "地磅台账", "亏料预警", "过量预警", "入库质检", "仓库盘点", "车间盘点", "仓库盘点记录", "销售退皮", "物料调拨耗用", "商品调价组装拆分", "物料转应付", "在途量统计", "待用量统计", "可用量分析", "期初入库", "出入库记录汇总", "采购退货", "板码管理"}},
 	{"产品管理", []string{"产品档案", "产品单位管理", "APP产品排序", "生产规格绑定"}},
 	{"固定资产管理", []string{"固定资产类别", "固定资产项目", "固定资产内部转移", "固定资产统计"}},
 	{"财务管理", []string{"账目管理", "交易流水账", "收入支出明细", "订单管理", "小程序管理", "凭证管理", "发票管理", "税务申报", "收款核单", "外币结汇", "结汇查询", "分摊撤销", "收款预警", "出纳对账", "预收预付管理", "成本核算", "合同利润", "销售认款", "销售退货退单", "往来调整单", "财务审批", "资金管理", "财务报表", "成本明细溯源表", "月度结转"}},

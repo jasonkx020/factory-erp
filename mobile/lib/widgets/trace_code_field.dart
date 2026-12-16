@@ -4,7 +4,7 @@ import '../core/recent_code_store.dart';
 import '../features/receiving/batch_code_scanner_page.dart';
 import 'form_row.dart';
 
-/// 溯源号/批号/板码/箱码统一录入：支持扫码 + 本地最近历史点选。
+/// 溯源号/批号/板码统一录入：支持扫码 + 本地最近历史点选。
 class TraceCodeField extends StatefulWidget {
   const TraceCodeField({
     super.key,

@@ -86,7 +86,7 @@ func (s *Services) getProcessReturn(c *gin.Context) bool {
 		}
 	}
 	m["logs"] = logs
-	m["returnable_weight"] = s.processReturnAvailable(strOr(m["box_code"]), id)
+	m["returnable_weight"] = s.processReturnAvailable(strOr(m["board_code"]), id)
 	api.OK(c, m)
 	return true
 }
@@ -109,7 +109,7 @@ func (s *Services) processReturnAvailable(boxCode string, excludeID int64) float
 		return 0
 	}
 	var boxW float64
-	_ = s.DB.QueryRow(`SELECT COALESCE(NULLIF(weight,0), COALESCE(qty,0), 0) FROM inv_box_code WHERE code=?`, boxCode).Scan(&boxW)
+	_ = s.DB.QueryRow(`SELECT COALESCE(NULLIF(weight,0), COALESCE(qty,0), 0) FROM inv_board_code WHERE code=?`, boxCode).Scan(&boxW)
 	var issued float64
 	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(l.qty),0) FROM inv_stock_txn t
 		JOIN inv_stock_txn_line l ON l.txn_id=t.id
@@ -128,11 +128,11 @@ func (s *Services) processReturnAvailable(boxCode string, excludeID int64) float
 	var used float64
 	if excludeID > 0 {
 		_ = s.DB.QueryRow(`SELECT COALESCE(SUM(return_weight),0) FROM pd_process_return
-			WHERE box_code=? AND COALESCE(is_deleted,0)=0 AND id!=?
+			WHERE board_code=? AND COALESCE(is_deleted,0)=0 AND id!=?
 			  AND status IN ('draft','pending_foreman','pending_warehouse','posted')`, boxCode, excludeID).Scan(&used)
 	} else {
 		_ = s.DB.QueryRow(`SELECT COALESCE(SUM(return_weight),0) FROM pd_process_return
-			WHERE box_code=? AND COALESCE(is_deleted,0)=0
+			WHERE board_code=? AND COALESCE(is_deleted,0)=0
 			  AND status IN ('draft','pending_foreman','pending_warehouse','posted')`, boxCode).Scan(&used)
 	}
 	avail := capW - used
@@ -147,7 +147,7 @@ func (s *Services) createProcessReturn(c *gin.Context) bool {
 		return true
 	}
 	body := bindBody(c)
-	box := strings.TrimSpace(strOr(body["box_code"]))
+	box := boardCodeFrom(body)
 	if box == "" {
 		api.FailJSON(c, "BOX_CODE_REQUIRED")
 		return true
@@ -159,7 +159,7 @@ func (s *Services) createProcessReturn(c *gin.Context) bool {
 	}
 	var productID, whID, processID, stepID int64
 	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0), COALESCE(warehouse_id,0), COALESCE(current_process_id,0), COALESCE(current_step_id,0)
-		FROM inv_box_code WHERE code=?`, box).Scan(&productID, &whID, &processID, &stepID)
+		FROM inv_board_code WHERE code=?`, box).Scan(&productID, &whID, &processID, &stepID)
 	if productID == 0 {
 		api.FailJSON(c, "BOX_NOT_FOUND")
 		return true
@@ -187,7 +187,7 @@ func (s *Services) createProcessReturn(c *gin.Context) bool {
 	}
 	docNo := strOrDef(body["doc_no"], fmt.Sprintf("PR%s", time.Now().Format("060102150405")))
 	reportID, _ := asInt64(body["report_work_id"])
-	res, err := s.DB.Exec(`INSERT INTO pd_process_return(doc_no, box_code, process_id, step_id, warehouse_id, return_weight, reason, status,
+	res, err := s.DB.Exec(`INSERT INTO pd_process_return(doc_no, board_code, process_id, step_id, warehouse_id, return_weight, reason, status,
 		applicant_user_id, current_assignee_user_id, report_work_id, remark)
 		VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?)`,
 		docNo, box, nullIf0(processID), nullIf0(stepID), whID, retW, strOrDef(body["reason"], "提前下班"),
@@ -234,9 +234,9 @@ func (s *Services) submitProcessReturn(c *gin.Context) bool {
 	if s.Notify != nil {
 		s.Notify.NotifyNext(c, notify.Event{
 			Key: "production.process_return_submit", BizType: "process_return", BizID: id,
-			DocNo: strOr(m["doc_no"]), TraceCode: strOr(m["box_code"]),
+			DocNo: strOr(m["doc_no"]), TraceCode: strOr(m["board_code"]),
 			FromRole: "piece", ToRoles: []string{"foreman"}, CreateTask: true,
-			Payload: gin.H{"box_code": m["box_code"], "return_weight": m["return_weight"], "reason": m["reason"]},
+			Payload: gin.H{"board_code": m["board_code"], "return_weight": m["return_weight"], "reason": m["reason"]},
 		})
 	}
 	api.OK(c, s.loadProcessReturn(id))
@@ -275,9 +275,9 @@ func (s *Services) approveProcessReturn(c *gin.Context) bool {
 	if s.Notify != nil {
 		s.Notify.NotifyNext(c, notify.Event{
 			Key: "production.process_return_approve", BizType: "process_return", BizID: id,
-			DocNo: strOr(m["doc_no"]), TraceCode: strOr(m["box_code"]),
+			DocNo: strOr(m["doc_no"]), TraceCode: strOr(m["board_code"]),
 			FromRole: "foreman", ToRoles: []string{"warehouse"}, CreateTask: true,
-			Payload: gin.H{"box_code": m["box_code"], "return_weight": m["return_weight"]},
+			Payload: gin.H{"board_code": m["board_code"], "return_weight": m["return_weight"]},
 		})
 	}
 	api.OK(c, s.loadProcessReturn(id))
@@ -349,9 +349,9 @@ func (s *Services) transferProcessReturn(c *gin.Context) bool {
 	if s.Notify != nil {
 		s.Notify.NotifyNext(c, notify.Event{
 			Key: "production.process_return_transfer", BizType: "process_return", BizID: id,
-			DocNo: strOr(m["doc_no"]), TraceCode: strOr(m["box_code"]),
+			DocNo: strOr(m["doc_no"]), TraceCode: strOr(m["board_code"]),
 			FromRole: "foreman", ToRoles: []string{"foreman", "warehouse"}, CreateTask: true,
-			Payload: gin.H{"to_user_id": toUID, "status": st, "box_code": m["box_code"]},
+			Payload: gin.H{"to_user_id": toUID, "status": st, "board_code": m["board_code"]},
 		})
 	}
 	api.OK(c, s.loadProcessReturn(id))
@@ -372,14 +372,14 @@ func (s *Services) warehouseConfirmProcessReturn(c *gin.Context) bool {
 		api.FailJSON(c, "INVALID_STATUS")
 		return true
 	}
-	box := strOr(m["box_code"])
+	box := strOr(m["board_code"])
 	retW, _ := asFloat(m["return_weight"])
 	whID, _ := asInt64(m["warehouse_id"])
 	if whID <= 0 {
 		whID = 1
 	}
 	var productID int64
-	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0) FROM inv_box_code WHERE code=?`, box).Scan(&productID)
+	_ = s.DB.QueryRow(`SELECT COALESCE(product_id,0) FROM inv_board_code WHERE code=?`, box).Scan(&productID)
 	if productID == 0 {
 		productID = 1
 	}
@@ -391,7 +391,7 @@ func (s *Services) warehouseConfirmProcessReturn(c *gin.Context) bool {
 		return true
 	}
 	// 箱码挂回仓库，次日可再出库；不回冲已确认计件
-	_, _ = s.DB.Exec(`UPDATE inv_box_code SET warehouse_id=?, qty=?, weight=?, status='open', updated_at=NOW() WHERE code=?`,
+	_, _ = s.DB.Exec(`UPDATE inv_board_code SET warehouse_id=?, qty=?, weight=?, status='open', updated_at=NOW() WHERE code=?`,
 		whID, retW, retW, box)
 	var uid int64
 	if cl := middleware.Claims(c); cl != nil {
@@ -410,7 +410,7 @@ func (s *Services) warehouseConfirmProcessReturn(c *gin.Context) bool {
 			Key: "production.process_return_posted", BizType: "process_return", BizID: id,
 			DocNo: strOr(m["doc_no"]), TraceCode: box,
 			FromRole: "warehouse", ToRoles: []string{"foreman", "piece"}, CreateTask: false,
-			Payload: gin.H{"box_code": box, "return_weight": retW, "stock_txn_id": tid, "piecework_reversed": false},
+			Payload: gin.H{"board_code": box, "return_weight": retW, "stock_txn_id": tid, "piecework_reversed": false},
 		})
 	}
 	out := s.loadProcessReturn(id)

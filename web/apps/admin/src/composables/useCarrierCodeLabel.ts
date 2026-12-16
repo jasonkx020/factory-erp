@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { systemApi } from '@erp/shared'
 
-export type CarrierCodeUnit = 'board' | 'box'
+export type CarrierCodeUnit = 'board'
 
 export type CarrierCodeLabels = {
   unit: CarrierCodeUnit
@@ -14,16 +14,7 @@ export type CarrierCodeLabels = {
 const unitRef = ref<CarrierCodeUnit>('board')
 let loadPromise: Promise<void> | null = null
 
-export function resolveCarrierLabels(unit: string | null | undefined): CarrierCodeLabels {
-  if (String(unit || '').toLowerCase() === 'box') {
-    return {
-      unit: 'box',
-      codeLabel: '箱码',
-      short: '箱',
-      manageTitle: '箱码管理',
-      splitVerb: '分箱',
-    }
-  }
+export function resolveCarrierLabels(_unit?: string | null | undefined): CarrierCodeLabels {
   return {
     unit: 'board',
     codeLabel: '板码',
@@ -33,8 +24,8 @@ export function resolveCarrierLabels(unit: string | null | undefined): CarrierCo
   }
 }
 
-export function setCarrierCodeUnit(unit: string | null | undefined) {
-  unitRef.value = resolveCarrierLabels(unit).unit
+export function setCarrierCodeUnit(_unit?: string | null | undefined) {
+  unitRef.value = 'board'
 }
 
 export async function loadCarrierCodeUnit(force = false): Promise<CarrierCodeUnit> {
@@ -44,24 +35,22 @@ export async function loadCarrierCodeUnit(force = false): Promise<CarrierCodeUni
   }
   loadPromise = (async () => {
     try {
-      const r = await systemApi.settings()
-      const data = (r.data || {}) as { list?: Record<string, unknown>[]; carrier_code_unit?: string }
-      const row = Array.isArray(data.list) && data.list.length ? data.list[0] : (data as Record<string, unknown>)
-      setCarrierCodeUnit(String(row?.carrier_code_unit || 'board'))
+      await systemApi.settings()
     } catch {
       /* keep default board */
     }
+    unitRef.value = 'board'
   })()
   await loadPromise
   return unitRef.value
 }
 
-/** Permission / menu module key stays fixed; only display title changes. */
-export const CARRIER_MODULE_KEY = '箱码管理'
+/** Permission / menu module key. */
+export const CARRIER_MODULE_KEY = '板码管理'
 
 export function displayModuleTitle(moduleName: string): string {
-  if (moduleName === CARRIER_MODULE_KEY) {
-    return resolveCarrierLabels(unitRef.value).manageTitle
+  if (moduleName === CARRIER_MODULE_KEY || moduleName === '箱码管理') {
+    return '板码管理'
   }
   return moduleName
 }
@@ -80,11 +69,8 @@ export function useCarrierCodeLabel() {
     short,
     manageTitle,
     splitVerb,
-    labels,
-    ensureLoaded: () => loadCarrierCodeUnit(false),
-    refresh: () => loadCarrierCodeUnit(true),
-    setUnit: setCarrierCodeUnit,
-    displayModuleTitle,
-    CARRIER_MODULE_KEY,
+    unitRef,
+    load: loadCarrierCodeUnit,
+    ensureLoaded: loadCarrierCodeUnit,
   }
 }

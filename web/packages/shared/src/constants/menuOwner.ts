@@ -26,9 +26,9 @@ export const MENU_OWNER_MES = new Set<string>([
   '过磅收货',
   '过磅品种',
   '过磅流程编排',
-  '溯源批号',
+  '溯源码',
   '原料溯源',
-  '箱码管理',
+  '板码管理',
   '地磅台账',
   '车间盘点',
   '集成同步',
@@ -40,7 +40,7 @@ export const MES_HOME_SHORTCUTS: { domain: string; module: string; title: string
   { domain: '生产管理', module: '工序定义', title: '工序与工艺', desc: '工序、工艺、班次配置' },
   { domain: '生产管理', module: '工序流水', title: '工序流水', desc: '过站与计件台账' },
   { domain: '库存管理', module: '仓管待入库', title: '待入库', desc: '仓管确认入库' },
-  { domain: '库存管理', module: '箱码管理', title: '箱码管理', desc: '板码在制与追溯' },
+  { domain: '库存管理', module: '板码管理', title: '板码管理', desc: '板码在制与追溯' },
   { domain: '系统管理', module: '集成同步', title: '集成同步', desc: '计件事实同步发薪' },
 ]
 

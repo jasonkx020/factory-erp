@@ -35,7 +35,7 @@ func (s *Services) productStockFromBoxes() []gin.H {
 	rows, err := s.DB.Query(`SELECT COALESCE(b.product_id,0), COALESCE(MAX(p.name),''), COALESCE(MAX(p.category),''), COALESCE(MAX(p.code),''),
 		COUNT(1),
 		COALESCE(SUM(CASE WHEN LOWER(COALESCE(b.status,'')) NOT IN ('destroyed','void','finished') THEN COALESCE(b.weight, b.qty, 0) ELSE 0 END),0)
-		FROM inv_box_code b
+		FROM inv_board_code b
 		LEFT JOIN prd_product p ON p.id=b.product_id
 		WHERE COALESCE(b.is_deleted,0)=0
 		GROUP BY COALESCE(b.product_id,0)
@@ -87,7 +87,7 @@ func (s *Services) summarizeTraceBoxProgress() []gin.H {
 	rows, err := s.DB.Query(`SELECT UPPER(COALESCE(b.trace_code,'')), COALESCE(b.product_id,0),
 		COALESCE(MAX(p.name),''), COALESCE(MAX(p.category),''),
 		COUNT(1), COALESCE(SUM(COALESCE(b.weight, b.qty, 0)),0)
-		FROM inv_box_code b
+		FROM inv_board_code b
 		LEFT JOIN prd_product p ON p.id=b.product_id
 		WHERE COALESCE(b.is_deleted,0)=0 AND COALESCE(b.trace_code,'')<>''
 		AND LOWER(COALESCE(b.status,'')) NOT IN ('destroyed','void')

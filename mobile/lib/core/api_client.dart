@@ -175,7 +175,7 @@ class ApiClient {
     '/purchase/weigh',
     '/purchase/trace-batch',
     '/purchase/trace-lots',
-    '/inventory/box-codes',
+    '/inventory/board-codes',
     '/inventory/weighbridges',
     '/inventory/workshop-stocktakes',
     '/integration/outbox',

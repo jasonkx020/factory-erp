@@ -68,10 +68,7 @@ func (s *Services) handleBoardClose(c *gin.Context, method, openapiPath, action 
 }
 
 func (s *Services) loadBoardForCloseFromBody(body map[string]interface{}) (*boardState, string) {
-	code := strings.TrimSpace(strOr(body["board_code"]))
-	if code == "" {
-		code = strings.TrimSpace(strOr(body["box_code"]))
-	}
+	code := boardCodeFrom(body)
 	if code == "" {
 		return nil, "BOX_REQUIRED"
 	}
@@ -100,10 +97,7 @@ func (s *Services) handleBoardCloseHTTP(c *gin.Context) bool {
 
 func (s *Services) parseBoardAction(c *gin.Context) (body map[string]interface{}, board *boardState, workerID int64, workerName, badge string, kg float64, errMsg string) {
 	body = bindBody(c)
-	code := strings.TrimSpace(strOr(body["board_code"]))
-	if code == "" {
-		code = strings.TrimSpace(strOr(body["box_code"]))
-	}
+	code := boardCodeFrom(body)
 	if code == "" {
 		return body, nil, 0, "", "", 0, "BOX_REQUIRED"
 	}
@@ -171,7 +165,7 @@ func (s *Services) loadBoardByCode(code string) (*boardState, string) {
 	err := s.DB.QueryRow(`SELECT id, COALESCE(code,''), COALESCE(product_id,0), COALESCE(warehouse_id,0),
 		COALESCE(current_process_id,0), COALESCE(current_step_id,0), COALESCE(task_id,0), COALESCE(work_order_id,0),
 		COALESCE(weight, qty, 0), COALESCE(trace_code,''), COALESCE(status,'')
-		FROM inv_box_code WHERE code=? AND COALESCE(is_deleted,0)=0`, code).
+		FROM inv_board_code WHERE code=? AND COALESCE(is_deleted,0)=0`, code).
 		Scan(&b.ID, &b.Code, &b.ProductID, &b.WarehouseID, &b.ProcessID, &b.StepID, &b.TaskID, &b.WoID, &b.Weight, &b.Trace, &b.Status)
 	if err != nil {
 		return nil, "BOX_NOT_FOUND"
@@ -213,7 +207,7 @@ func (s *Services) reloadBoardTx(tx *sql.Tx, id int64) (*boardState, string) {
 	err := tx.QueryRow(`SELECT id, COALESCE(code,''), COALESCE(product_id,0), COALESCE(warehouse_id,0),
 		COALESCE(current_process_id,0), COALESCE(current_step_id,0), COALESCE(task_id,0), COALESCE(work_order_id,0),
 		COALESCE(weight, qty, 0), COALESCE(trace_code,''), COALESCE(status,'')
-		FROM inv_box_code WHERE id=? FOR UPDATE`, id).
+		FROM inv_board_code WHERE id=? FOR UPDATE`, id).
 		Scan(&b.ID, &b.Code, &b.ProductID, &b.WarehouseID, &b.ProcessID, &b.StepID, &b.TaskID, &b.WoID, &b.Weight, &b.Trace, &b.Status)
 	if err != nil {
 		return nil, "BOX_NOT_FOUND"
@@ -285,7 +279,7 @@ func (s *Services) attachBoardPreview(dst gin.H, boardID int64, code string, pro
 	var trace string
 	var curProc, curStep, productID int64
 	_ = s.DB.QueryRow(`SELECT COALESCE(weight, qty, 0), COALESCE(trace_code,''), COALESCE(current_process_id,0), COALESCE(current_step_id,0), COALESCE(product_id,0)
-		FROM inv_box_code WHERE id=?`, boardID).Scan(&weight, &trace, &curProc, &curStep, &productID)
+		FROM inv_board_code WHERE id=?`, boardID).Scan(&weight, &trace, &curProc, &curStep, &productID)
 	if processID <= 0 {
 		processID = curProc
 	}
@@ -299,7 +293,7 @@ func (s *Services) attachBoardPreview(dst gin.H, boardID int64, code string, pro
 	procOpen := s.processOpenKg(boardID, processID)
 	dst["board_id"] = boardID
 	dst["board_code"] = code
-	dst["box_code"] = code
+	dst["board_code"] = code
 	dst["trace_code"] = trace
 	dst["product_id"] = productID
 	pname, pcat, pcode := s.productMeta(productID)
@@ -337,7 +331,7 @@ func (s *Services) attachBoardPreview(dst gin.H, boardID int64, code string, pro
 		dst["is_piecework"] = step.IsPiecework
 		wh := step.WarehouseID
 		if wh <= 0 {
-			_ = s.DB.QueryRow(`SELECT COALESCE(warehouse_id,0) FROM inv_box_code WHERE id=?`, boardID).Scan(&wh)
+			_ = s.DB.QueryRow(`SELECT COALESCE(warehouse_id,0) FROM inv_board_code WHERE id=?`, boardID).Scan(&wh)
 		}
 		if wh > 0 {
 			dst["stock_in_warehouse_id"] = wh
@@ -345,7 +339,7 @@ func (s *Services) attachBoardPreview(dst gin.H, boardID int64, code string, pro
 	} else if processID > 0 {
 		dst["is_piecework"] = s.isPieceworkProcess(processID, 0)
 		var wh int64
-		_ = s.DB.QueryRow(`SELECT COALESCE(warehouse_id,0) FROM inv_box_code WHERE id=?`, boardID).Scan(&wh)
+		_ = s.DB.QueryRow(`SELECT COALESCE(warehouse_id,0) FROM inv_board_code WHERE id=?`, boardID).Scan(&wh)
 		if wh > 0 {
 			dst["stock_in_warehouse_id"] = wh
 		}
@@ -363,11 +357,13 @@ func (s *Services) issueBoardKg(board *boardState, workerID, processID, stepID i
 	if board == nil || workerID <= 0 || processID <= 0 || kg <= kgEps {
 		return nil, "INVALID_QTY"
 	}
-	if strings.TrimSpace(board.Trace) == "" {
-		return nil, "TRACE_CODE_REQUIRED"
+	if fail := assertBoardIssueLineage(board); fail != "" {
+		return nil, fail
 	}
-	if board.Status == "finished" {
-		return nil, "BOARD_FINISHED"
+	// 生产顺序：前序工序未完成不得领本工序料
+	if fail := s.assertPriorRoutingStepsDone(board.Trace, processID); fail != "" && fail != "ROUTING_REQUIRED" {
+		// ROUTING_REQUIRED：无工艺图时放行现场灵活领料；有工艺则硬拦跳序
+		return nil, fail
 	}
 	if issuedBy <= 0 {
 		issuedBy = workerID
@@ -406,13 +402,13 @@ func (s *Services) issueBoardKg(board *boardState, workerID, processID, stepID i
 		b.Weight = roundKg(b.Weight - take)
 		need = roundKg(need - take)
 		if reentry || b.ProcessID != processID {
-			if _, err := tx.Exec(`UPDATE inv_box_code SET current_process_id=?, current_step_id=?, weight=?, qty=?, updated_at=NOW() WHERE id=?`,
+			if _, err := tx.Exec(`UPDATE inv_board_code SET current_process_id=?, current_step_id=?, weight=?, qty=?, updated_at=NOW() WHERE id=?`,
 				processID, stepID, b.Weight, b.Weight, b.ID); err != nil {
 				return nil, "DB_ERROR:" + err.Error()
 			}
 			b.ProcessID = processID
 			b.StepID = stepID
-		} else if _, err := tx.Exec(`UPDATE inv_box_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
+		} else if _, err := tx.Exec(`UPDATE inv_board_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
 			return nil, "DB_ERROR:" + err.Error()
 		}
 	}
@@ -654,7 +650,7 @@ func (s *Services) returnBoardKg(board *boardState, workerID int64, kg float64) 
 	for procID, addKg := range byProcess {
 		if b.ProcessID == procID {
 			b.Weight = roundKg(b.Weight + addKg)
-			if _, err := tx.Exec(`UPDATE inv_box_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
+			if _, err := tx.Exec(`UPDATE inv_board_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
 				return nil, "DB_ERROR:" + err.Error()
 			}
 			continue
@@ -692,7 +688,7 @@ func (s *Services) boardProcessRemainKg(boardID, processID int64) float64 {
 	var weight float64
 	var curProc int64
 	_ = s.DB.QueryRow(`SELECT COALESCE(weight, qty, 0), COALESCE(current_process_id,0)
-		FROM inv_box_code WHERE id=? AND COALESCE(is_deleted,0)=0`, boardID).Scan(&weight, &curProc)
+		FROM inv_board_code WHERE id=? AND COALESCE(is_deleted,0)=0`, boardID).Scan(&weight, &curProc)
 	remain := roundKg(s.processOpenKg(boardID, processID) + s.poolOpenKg(boardID, processID))
 	if curProc == processID {
 		remain = roundKg(remain + weight)
@@ -763,7 +759,7 @@ func writeoffBoardProcessRemainTx(tx *sql.Tx, b *boardState, processID int64) (f
 	if b.ProcessID == processID && b.Weight > kgEps {
 		writeoff = roundKg(writeoff + b.Weight)
 		b.Weight = 0
-		if _, err := tx.Exec(`UPDATE inv_box_code SET weight=0, qty=0, updated_at=NOW() WHERE id=?`, b.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE inv_board_code SET weight=0, qty=0, updated_at=NOW() WHERE id=?`, b.ID); err != nil {
 			return 0, "DB_ERROR:" + err.Error()
 		}
 	}
@@ -885,7 +881,7 @@ func (s *Services) moveBoardKg(board *boardState, toWorkerID int64, kg float64, 
 		take := math.Min(b.Weight, need)
 		b.Weight = roundKg(b.Weight - take)
 		need = roundKg(need - take)
-		if _, err := tx.Exec(`UPDATE inv_box_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE inv_board_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
 			return nil, "DB_ERROR:" + err.Error()
 		}
 	}
@@ -930,7 +926,7 @@ func (s *Services) moveBoardKg(board *boardState, toWorkerID int64, kg float64, 
 	fromRemain := boardProcessRemainKgTx(tx, b.ID, fromProcess, b.ProcessID, b.Weight)
 	if fromRemain <= kgEps {
 		if kind == "stock_in" {
-			if _, err := tx.Exec(`UPDATE inv_box_code SET weight=0, qty=0, updated_at=NOW() WHERE id=?`, b.ID); err != nil {
+			if _, err := tx.Exec(`UPDATE inv_board_code SET weight=0, qty=0, updated_at=NOW() WHERE id=?`, b.ID); err != nil {
 				return nil, "DB_ERROR:" + err.Error()
 			}
 			b.Weight = 0
@@ -946,7 +942,7 @@ func (s *Services) moveBoardKg(board *boardState, toWorkerID int64, kg float64, 
 			} else {
 				b.Weight = 0
 			}
-			if _, err := tx.Exec(`UPDATE inv_box_code SET current_process_id=?, current_step_id=?, weight=?, qty=?, updated_at=NOW() WHERE id=?`,
+			if _, err := tx.Exec(`UPDATE inv_board_code SET current_process_id=?, current_step_id=?, weight=?, qty=?, updated_at=NOW() WHERE id=?`,
 				toProcessID, toStepID, b.Weight, b.Weight, b.ID); err != nil {
 				return nil, "DB_ERROR:" + err.Error()
 			}
@@ -1046,7 +1042,7 @@ func (s *Services) boxBalanceKg(boardID int64) float64 {
 		return 0
 	}
 	var v float64
-	_ = s.ledgerDB().QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE box_code_id=?`, boardID).Scan(&v)
+	_ = s.ledgerDB().QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE board_code_id=?`, boardID).Scan(&v)
 	return roundKg(v)
 }
 
@@ -1055,7 +1051,7 @@ func boardWarehouseKgTx(tx *sql.Tx, boardID int64) float64 {
 		return 0
 	}
 	var v float64
-	_ = tx.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE box_code_id=?`, boardID).Scan(&v)
+	_ = tx.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE board_code_id=?`, boardID).Scan(&v)
 	return roundKg(v)
 }
 
@@ -1078,7 +1074,7 @@ func (s *Services) boardCloseProcessIDs(boardID int64) []int64 {
 	collect(`SELECT DISTINCT process_id FROM pd_process_issue WHERE board_id=?`, boardID)
 	collect(`SELECT DISTINCT from_process_id FROM pd_process_move WHERE board_id=?`, boardID)
 	var cur int64
-	_ = s.DB.QueryRow(`SELECT COALESCE(current_process_id,0) FROM inv_box_code WHERE id=?`, boardID).Scan(&cur)
+	_ = s.DB.QueryRow(`SELECT COALESCE(current_process_id,0) FROM inv_board_code WHERE id=?`, boardID).Scan(&cur)
 	if cur > 0 {
 		seen[cur] = struct{}{}
 	}
@@ -1170,13 +1166,13 @@ func (s *Services) closeBoard(board *boardState, confirmLoss bool) (gin.H, strin
 		ProductID:      pid,
 		Direction:      "out",
 		BatchNo:        b.Trace,
-		BoxCodeID:      b.ID,
+		BoardCodeID:      b.ID,
 		ClearBox:       true,
 		Remark:         "board close",
 	}); err != nil {
 		return nil, "DB_ERROR:" + err.Error()
 	}
-	if _, err := tx.Exec(`UPDATE inv_box_code SET weight=0, qty=0, status='finished', updated_at=NOW() WHERE id=?`, b.ID); err != nil {
+	if _, err := tx.Exec(`UPDATE inv_board_code SET weight=0, qty=0, status='finished', updated_at=NOW() WHERE id=?`, b.ID); err != nil {
 		return nil, "DB_ERROR:" + err.Error()
 	}
 	b.Weight = 0

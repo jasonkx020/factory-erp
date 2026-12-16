@@ -149,7 +149,7 @@ const sidebarGroups = computed(() => {
   const mods = q
     ? entry.modules.filter((m) => m.includes(q))
     : entry.modules
-  return buildSidebarGroups(domain, mods)
+  return buildSidebarGroups(domain, mods, tenantPlan.value)
 })
 
 function setCapabilityMode(mode: CapabilityMode) {

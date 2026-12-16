@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { reportApi } from '@erp/shared'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
@@ -113,6 +113,7 @@ const statementLineCols: MobileCardColumn[] = [
 ]
 
 const route = useRoute()
+const router = useRouter()
 const TITLE_MAP: Record<string, string> = {
   enterprise: '企业报表',
   boss: '老板驾驶舱',
@@ -371,6 +372,17 @@ async function refresh() {
 
 const showKpis = computed(() => KPI_SECTIONS.has(active.value) && kpis.value.length > 0)
 
+function openKpiDrill(k: Row) {
+  const drill = k.drill as { path?: string; domain?: string; module?: string } | undefined
+  if (drill?.path) {
+    router.push(drill.path)
+    return
+  }
+  if (drill?.domain && drill?.module) {
+    router.push(`/m/${encodeURIComponent(drill.domain)}/${encodeURIComponent(drill.module)}`)
+  }
+}
+
 onMounted(refresh)
 watch(active, refresh)
 </script>
@@ -392,10 +404,18 @@ watch(active, refresh)
     </div>
 
     <el-row v-if="showKpis" :gutter="12" class="mb">
-      <el-col v-for="k in kpis" :key="String(k.key || k.metric || k.title)" :xs="24" :sm="8" :md="6">
-        <el-card shadow="never" class="kpi">
+      <el-col v-for="k in kpis" :key="String(k.key || k.metric || k.title)" :xs="24" :sm="12" :md="6">
+        <el-card
+          shadow="never"
+          class="kpi"
+          :class="{ 'kpi-drill': !!(k.drill as { path?: string } | undefined)?.path }"
+          @click="openKpiDrill(k)"
+        >
           <div class="stat-label">{{ k.title || k.item || k.metric || k.key }}</div>
           <div class="stat-value">{{ fmt(k.value ?? k.amount) }}<span v-if="k.unit" class="unit">{{ k.unit }}</span></div>
+          <div v-if="(k.drill as { module?: string } | undefined)?.module" class="drill-hint">
+            → {{ (k.drill as { module?: string }).module }}
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -623,6 +643,9 @@ watch(active, refresh)
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mb { margin-bottom: 12px; }
 .kpi { margin-bottom: 12px; }
+.kpi-drill { cursor: pointer; }
+.kpi-drill:hover { border-color: #0d7a6f; }
+.drill-hint { margin-top: 6px; font-size: 12px; color: #6b7c85; }
 .stat-label { color: #888; font-size: 13px; }
 .stat-value { font-size: 22px; font-weight: 600; margin-top: 6px; }
 .unit { margin-left: 4px; font-size: 13px; font-weight: 400; color: #666; }

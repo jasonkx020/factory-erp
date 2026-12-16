@@ -6,8 +6,13 @@
 
 | 能力 | 说明 |
 |------|------|
-| 产线闭环 | **App：过磅 → 过站 → 仓管入库 → 计件核对**；Admin：配置/查询/结算（**现场录入仅 App**） |
+| 产线闭环 | **App：过磅 → 领料过站 → 仓管入库 → 计件核对**；Admin：配置/查询/结算（**现场录入仅 App**） |
+| 数据血缘 | 层层有父单；库存改动走统一过账；确认结束前物料必须退净或转下道；`GET /production/lineage` 上下可查 |
+| 库存口径 | **可用** = on_hand − reservation；**可售**仅成品仓；原料按板领料；WIP 以 `pd_process_issue` 为准；发货 `assertSellableShip` + `PostStockMove`；旧 `AfterReportWork` 旁路不计经营量 |
+| 销售精简 | lean 含客户档案、销售订单、预发货、发货、出厂结算；发货扣库存走 `PostStockMove` |
+| lean IA | 工作台「精简五组」：原料入厂 / 生产过站 / 库存成品 / 销售出货 / 人财看数；老板驾驶舱四指标（入厂/在制/可售/待付）可下钻 |
 | 原料收购 | 同产品能力包：**App「供应商录入」+过磅+入厂**（个人/企业 KYC）；单据挂 `supplier_id`；Admin「供应商录入」查补去重、「农户结算」核价支付。微信扫码自建档为后续可选，本期不做 |
+| 采购任务 | **Admin 下发今日目标**（物料/数量/负责人/截止；可选供应商，填了则过磅直接绑定）；**App 收货·任务** 去过磅/认领/完成。未指定供应商时现场过磅须补填。不自动累计过磅量 |
 | 证件 OCR | 可插拔：`ocr.enabled` + `provider=mock|baidu`；接口 `POST /hr/id-card/ocr`、`/purchase/ocr/id-card`、`/purchase/ocr/business-license`。未配置返回 `OCR_NOT_CONFIGURED`（App 手填）。百度密钥：`ocr.baidu` 或 `ERP_OCR_BAIDU_API_KEY` / `ERP_OCR_BAIDU_SECRET_KEY` |
 | 结算发薪 | 农户结算、工序工价、工资批量/薪酬核算、工人档案 |
 | 基本账 | 资金账户/流水/核单/科目/凭证/**发票**/月结/报表；业务确认同步写流水+简易凭证 |
@@ -45,6 +50,10 @@
 - 生产环境必须：`seed.demo: false`、强 `jwt.secret` / `ERP_JWT_SECRET`（≥16 且非占位符）、收紧 CORS；`/_debug/routes` 仅 demo 且需 sys_admin
 - 已月结期间禁止凭证录入/过账；借贷不平衡不可过账；核销行金额不可超额
 - MQTT 异常、DB 探活失败会写入 `[ALERT]` 日志（见 `internal/alert`）
+- 库存改动：域写与 `int_outbox` 同事务；投递失败返回 `SYNC_PENDING`（已入队、可幂等重试）；死信/积压见 `/ops/alerts` 与「集成同步」页；**禁止手改 `inv_balance`**
+- 操作审计：`sys_operation_log` 写失败时追加 `data/logs/audit-fallback.log`（或 `ERP_AUDIT_FALLBACK_PATH`）并 `[ALERT] audit_db`
+- 故障矩阵与重放步骤见 [MES-ERP同步运维.md](./MES-ERP同步运维.md) 第 7 节
+- **升级必须打在 API 实际 DSN 上**（`configs/erp.dev.yaml` 常为 `192.168.1.116`，勿只升本机 `127.0.0.1`）；改名后可用 `.\scripts\Check-SchemaDrift.ps1` 自检 `inv_board_code` / mes·public 漂移
 
 ## 运维手册要点
 

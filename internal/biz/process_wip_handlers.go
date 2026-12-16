@@ -116,11 +116,11 @@ func (s *Services) getProcessWip(c *gin.Context) bool {
 	}
 
 	q := `SELECT b.id, COALESCE(b.current_step_id,0), COALESCE(b.current_process_id,0), COALESCE(b.weight, b.qty, 0)
-		FROM inv_box_code b
+		FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND b.status IN ('open','active')
 		  AND NOT EXISTS (
-			SELECT 1 FROM inv_box_code c
-			WHERE c.parent_box_id=b.id AND COALESCE(c.is_deleted,0)=0 AND c.status IN ('open','active')
+			SELECT 1 FROM inv_board_code c
+			WHERE c.parent_board_id=b.id AND COALESCE(c.is_deleted,0)=0 AND c.status IN ('open','active')
 		  )`
 	args := []interface{}{}
 	if productFilter > 0 {
@@ -160,7 +160,7 @@ func (s *Services) getProcessWip(c *gin.Context) bool {
 	iq := `SELECT i.board_id, COALESCE(i.step_id,0), COALESCE(i.process_id,0), COALESCE(i.worker_id,0),
 		COALESCE(SUM(i.issue_kg - i.returned_kg - i.completed_kg),0)
 		FROM pd_process_issue i
-		JOIN inv_box_code b ON b.id=i.board_id
+		JOIN inv_board_code b ON b.id=i.board_id
 		WHERE i.status='open' AND COALESCE(b.is_deleted,0)=0 AND b.status IN ('open','active','finished')`
 	iargs := []interface{}{}
 	if productFilter > 0 {
@@ -198,11 +198,11 @@ func (s *Services) getProcessWip(c *gin.Context) bool {
 	}
 	irows.Close()
 
-	// In-warehouse buffer boards created by stock_in (have parent_box_id), keyed by completed process.
+	// In-warehouse buffer boards created by stock_in (have parent_board_id), keyed by completed process.
 	sq := `SELECT b.id, COALESCE(b.current_step_id,0), COALESCE(b.current_process_id,0), COALESCE(b.weight, b.qty, 0)
-		FROM inv_box_code b
+		FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND b.status IN ('open','active')
-		  AND COALESCE(b.parent_box_id,0)>0`
+		  AND COALESCE(b.parent_board_id,0)>0`
 	sargs := []interface{}{}
 	if productFilter > 0 {
 		sq += ` AND b.product_id=?`
@@ -295,12 +295,12 @@ func (s *Services) listProcessWipBoxes(c *gin.Context) bool {
 	q := `SELECT b.id, b.code, COALESCE(b.product_id,0), COALESCE(p.name,''), COALESCE(b.warehouse_id,0),
 		COALESCE(b.qty,0), COALESCE(b.weight,0), COALESCE(b.status,''), COALESCE(b.trace_code,''),
 		COALESCE(b.receive_date,''), COALESCE(b.farmer_id,0), COALESCE(b.current_process_id,0), COALESCE(b.current_step_id,0)
-		FROM inv_box_code b
+		FROM inv_board_code b
 		LEFT JOIN prd_product p ON p.id=b.product_id
 		WHERE COALESCE(b.is_deleted,0)=0 AND b.status IN ('open','active')
 		  AND NOT EXISTS (
-			SELECT 1 FROM inv_box_code c
-			WHERE c.parent_box_id=b.id AND COALESCE(c.is_deleted,0)=0 AND c.status IN ('open','active')
+			SELECT 1 FROM inv_board_code c
+			WHERE c.parent_board_id=b.id AND COALESCE(c.is_deleted,0)=0 AND c.status IN ('open','active')
 		  )`
 	args := []interface{}{}
 	if unassigned {

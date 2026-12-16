@@ -30,9 +30,30 @@ type routingStep struct {
 	WarehouseID               int64
 }
 
+// legacyReportWorkSideEffects: 旧 report-works / AfterReportWork 旁路记账开关。
+// false（默认）时不写计件汇总、不自动出入库、不累加任务完成量——经营量只走板码领料/确认结束/日结。
+const legacyReportWorkSideEffects = false
+
 // AfterReportWork drives automation after a report-work is created.
+// When legacyReportWorkSideEffects is false, returns a no-op payload (FEATURE_REMOVED).
 func (s *Services) AfterReportWork(c *gin.Context, reportID, processID, workerID int64, qty float64, boxCode string, taskID, workOrderID, stepID int64, extra ...float64) map[string]interface{} {
 	traceID := middleware.TraceID(c)
+	if !legacyReportWorkSideEffects {
+		return gin.H{
+			"report_id":            reportID,
+			"feature":              "REMOVED",
+			"legacy_side_effects":  false,
+			"hint":                 "use_board_issues_confirm_done_and_day_settle",
+			"piecework":            false,
+			"next":                 gin.H{},
+			"trace_id":             traceID,
+			"process_id":           processID,
+			"worker_id":            workerID,
+			"qty":                  qty,
+			"board_code":           boxCode,
+		}
+	}
+
 	out := gin.H{"report_id": reportID}
 	inputWeight, loss, utilization := 0.0, 0.0, 0.0
 	if len(extra) > 0 {
@@ -97,7 +118,7 @@ func (s *Services) AfterReportWork(c *gin.Context, reportID, processID, workerID
 
 	if step != nil {
 		payload := map[string]interface{}{
-			"box_code": boxCode, "qty": qty, "process_id": processID,
+			"board_code": boxCode, "qty": qty, "process_id": processID,
 			"input_weight": inputWeight, "output_weight": qty, "loss": loss, "utilization": utilization,
 			"checkpoint_bind_warehouse": step.CheckpointBindWarehouse,
 		}
@@ -159,15 +180,15 @@ func (s *Services) AfterReportWork(c *gin.Context, reportID, processID, workerID
 				}
 				nextInfo["next_step"] = next.StepName
 				nextInfo["next_step_id"] = next.ID
-				_, _ = s.DB.Exec(`UPDATE inv_box_code SET current_process_id=?, current_step_id=?, work_order_id=COALESCE(NULLIF(?,0),work_order_id), updated_at=NOW() WHERE code=?`,
+				_, _ = s.DB.Exec(`UPDATE inv_board_code SET current_process_id=?, current_step_id=?, work_order_id=COALESCE(NULLIF(?,0),work_order_id), updated_at=NOW() WHERE code=?`,
 					next.ProcessID, next.ID, woID, boxCode)
 			} else {
 				nextInfo["finished"] = true
-				_, _ = s.DB.Exec(`UPDATE inv_box_code SET status='finished', updated_at=NOW() WHERE code=?`, boxCode)
+				_, _ = s.DB.Exec(`UPDATE inv_board_code SET status='finished', updated_at=NOW() WHERE code=?`, boxCode)
 			}
 		} else {
 			nextInfo["finished"] = true
-			_, _ = s.DB.Exec(`UPDATE inv_box_code SET status='finished', updated_at=NOW() WHERE code=?`, boxCode)
+			_, _ = s.DB.Exec(`UPDATE inv_board_code SET status='finished', updated_at=NOW() WHERE code=?`, boxCode)
 		}
 		b, _ := json.Marshal(payload)
 		evID := s.writeFlowEvent("report_work", reportID, step.ID, toStepID, "after_report", traceID, status, errMsg, string(b))
@@ -241,7 +262,7 @@ func (s *Services) spawnCheckpointWO(taskID int64, step *routingStep) (int64, in
 
 func (s *Services) autoStock(boxCode string, warehouseID, processID int64, qty float64, txnType string) error {
 	var productID, wh, boxID int64
-	_ = s.DB.QueryRow(`SELECT id, product_id, COALESCE(warehouse_id,1) FROM inv_box_code WHERE code=?`, boxCode).Scan(&boxID, &productID, &wh)
+	_ = s.DB.QueryRow(`SELECT id, product_id, COALESCE(warehouse_id,1) FROM inv_board_code WHERE code=?`, boxCode).Scan(&boxID, &productID, &wh)
 	if warehouseID > 0 {
 		wh = warehouseID
 	}
@@ -263,7 +284,7 @@ func (s *Services) autoStock(boxCode string, warehouseID, processID int64, qty f
 	defer func() { _ = tx.Rollback() }()
 	// Touch the board row so consume/in stays tied to a still-valid box in the same tx as outbox.
 	var st string
-	if err := tx.QueryRow(`SELECT COALESCE(status,'') FROM inv_box_code WHERE id=? FOR UPDATE`, boxID).Scan(&st); err != nil {
+	if err := tx.QueryRow(`SELECT COALESCE(status,'') FROM inv_board_code WHERE id=? FOR UPDATE`, boxID).Scan(&st); err != nil {
 		return err
 	}
 	if err := s.enqueueIntegration(tx, "stock_move", key, integration.StockMove{
@@ -274,7 +295,7 @@ func (s *Services) autoStock(boxCode string, warehouseID, processID int64, qty f
 		ProductID:      productID,
 		Qty:            qty,
 		Direction:      dir,
-		BoxCodeID:      boxID,
+		BoardCodeID:      boxID,
 		Remark:         "auto:" + boxCode,
 	}); err != nil {
 		return err
@@ -331,7 +352,7 @@ func (s *Services) handleFlowEvents(c *gin.Context, method, action, path string)
 		var p map[string]interface{}
 		_ = json.Unmarshal([]byte(payload), &p)
 		qty, _ := asFloat(p["qty"])
-		box, _ := p["box_code"].(string)
+		box, _ := p["board_code"].(string)
 		step := s.loadStep(fromStep)
 		if step == nil {
 			api.FailJSON(c, "STEP_MISSING")

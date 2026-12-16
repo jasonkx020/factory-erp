@@ -3,7 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// 全屏摄像头扫码，返回识别到的字符串。
 class BatchCodeScannerPage extends StatefulWidget {
-  const BatchCodeScannerPage({super.key, this.title = '扫描溯源批号'});
+  const BatchCodeScannerPage({super.key, this.title = '扫描溯源码'});
 
   final String title;
 

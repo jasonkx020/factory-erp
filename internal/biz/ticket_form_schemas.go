@@ -43,7 +43,7 @@ func defaultTicketCategorySeeds() []ticketCategorySeed {
 			Code: "farm_inbound", Name: "过磅入厂", Remark: "与过磅收货·入厂同字段（gate）",
 			BizHint: "/purchase/hub/weigh",
 			Fields: []FormFieldDef{
-				fieldText("batch_no", "溯源批号", true),
+				fieldText("batch_no", "溯源码", true),
 				fieldText("party_name", "农户/供应商", true),
 				fieldText("party_mobile", "电话", false),
 				fieldText("origin", "产地", false),
@@ -66,7 +66,7 @@ func defaultTicketCategorySeeds() []ticketCategorySeed {
 			Code: "stock_inbound", Name: "过磅入库", Remark: "与过磅收货·入库同字段（stockin）",
 			BizHint: "/inventory/hub/inbound",
 			Fields: []FormFieldDef{
-				fieldText("batch_no", "溯源批号", true),
+				fieldText("batch_no", "溯源码", true),
 				fieldText("variety", "品种/产品", true),
 				fieldNum("net_weight", "重量", true, "kg"),
 				fieldNum("bag_qty", "袋数", false, ""),
@@ -101,7 +101,7 @@ func defaultTicketCategorySeeds() []ticketCategorySeed {
 				fieldSelect("product_name", "产品名称", true, "原料", "去头尾白条", "去芯切断", "去芯切块"),
 				fieldText("plate_no", "车牌号", true),
 				fieldText("driver_name", "司机名字", false),
-				fieldText("trace_lot", "溯源批号", true),
+				fieldText("trace_lot", "溯源码", true),
 				fieldDate("produce_date", "生产日期", false),
 				fieldNum("qty", "重量/数量", true, ""),
 				fieldSelect("qty_unit", "单位", true, "kg", "袋"),

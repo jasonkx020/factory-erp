@@ -13,7 +13,7 @@ const router = useRouter()
 type Row = Record<string, unknown>
 
 const batchCols: MobileCardColumn[] = [
-  { prop: 'code', label: '溯源批号', primary: true },
+  { prop: 'code', label: '溯源码', primary: true },
   { prop: 'seq_no', label: '流水' },
   { prop: 'lot_no', label: '批次' },
   { prop: 'status_label', label: '状态' },
@@ -160,7 +160,7 @@ async function openPreview(row: Row) {
 function openInboundInfo(row: Row) {
   const code = String(row.code || '').trim()
   if (!code) {
-    ElMessage.warning('无溯源批号')
+    ElMessage.warning('无溯源码')
     return
   }
   void router.push({ path: '/purchase/hub/trace', query: { code } })
@@ -176,7 +176,7 @@ function printLabels() {
       return `<div class="label"><img src="${src}" alt=""/><div class="code">${code}</div></div>`
     })
     .join('')
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>溯源批号二维码</title>
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>溯源码二维码</title>
 <style>
   @page { margin: 10mm; }
   body { font-family: Arial, "Microsoft YaHei", sans-serif; margin: 0; }
@@ -268,7 +268,7 @@ onMounted(refresh)
 
 <template>
   <div v-loading="loading || exporting" :element-loading-text="exporting ? '正在生成 PDF…' : ''">
-    <el-card header="按天批量生成溯源批号" style="margin-bottom: 16px">
+    <el-card header="按天批量生成溯源码" style="margin-bottom: 16px">
       <el-form inline size="small">
         <el-form-item label="业务日">
           <el-date-picker v-model="form.biz_date" type="date" value-format="YYYY-MM-DD" />
@@ -281,7 +281,7 @@ onMounted(refresh)
         </el-form-item>
         <el-button type="primary" @click="generate">生成并出码</el-button>
       </el-form>
-      <p class="hint">生成后自动生成二维码（码下显示溯源批号）。可用「批量导出 PDF」下载 A4 排版文件，直接打印。</p>
+      <p class="hint">生成后自动生成二维码（码下显示溯源码）。可用「批量导出 PDF」下载 A4 排版文件，直接打印。</p>
     </el-card>
 
     <el-card>
@@ -323,7 +323,7 @@ onMounted(refresh)
               <span v-else class="muted">…</span>
             </template>
           </el-table-column>
-          <el-table-column prop="code" label="溯源批号" min-width="200" />
+          <el-table-column prop="code" label="溯源码" min-width="200" />
           <el-table-column prop="seq_no" label="流水" width="80" />
           <el-table-column prop="lot_no" label="批次" width="70" />
           <el-table-column label="状态" width="100">
@@ -385,7 +385,7 @@ onMounted(refresh)
       </div>
     </el-card>
 
-    <el-dialog v-model="previewVisible" title="溯源批号二维码" width="360px" align-center>
+    <el-dialog v-model="previewVisible" title="溯源码二维码" width="360px" align-center>
       <div class="preview">
         <img v-if="previewQr" :src="previewQr" alt="qr" />
         <div class="preview-code">{{ previewCode }}</div>

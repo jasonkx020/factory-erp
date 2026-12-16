@@ -49,7 +49,7 @@ const boxSummary = computed(() => {
     v != null && String(v) !== '' ? { label, value: String(v) } : null
   const farmer = (m.farmer as Row) || {}
   return [
-    kv(codeLabel.value, m.box_code),
+    kv(codeLabel.value, (m.board_code || m.box_code)),
     kv('溯源码', m.trace_code),
     kv('产地', m.origin),
     kv('收货日', m.receive_date),
@@ -145,7 +145,7 @@ onMounted(() => {
             <el-table-column prop="created_at" label="时间" width="160" />
             <el-table-column prop="module" label="模块" width="120" />
             <el-table-column prop="action" label="动作" width="120" />
-            <el-table-column prop="box_code" :label="codeLabel" min-width="140" />
+            <el-table-column prop="board_code" :label="codeLabel" min-width="140" />
             <el-table-column prop="trace_id" label="Trace" min-width="140" show-overflow-tooltip />
           </el-table>
           <p v-else class="muted">暂无操作日志</p>

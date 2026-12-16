@@ -8,18 +8,18 @@ func TestCarrierCodeLabels(t *testing.T) {
 		t.Fatalf("board labels: %s %s %s %s", l, s, m, split)
 	}
 	l, s, m, split = CarrierCodeLabels("box")
-	if l != "箱码" || s != "箱" || m != "箱码管理" || split != "分箱" {
-		t.Fatalf("box labels: %s %s %s %s", l, s, m, split)
+	if l != "板码" || s != "板" || m != "板码管理" || split != "分板" {
+		t.Fatalf("box unit forced to board labels: %s %s %s %s", l, s, m, split)
 	}
 	if normalizeCarrierCodeUnitValue("") != "board" {
 		t.Fatal("empty should default board")
 	}
-	if normalizeCarrierCodeUnitValue("BOX") != "box" {
-		t.Fatal("BOX should normalize to box")
+	if normalizeCarrierCodeUnitValue("BOX") != "board" {
+		t.Fatal("BOX should force board")
 	}
 	out := map[string]interface{}{"carrier_code_unit": "box"}
 	enrichCarrierCodeLabels(out)
-	if out["carrier_code_label"] != "箱码" || out["carrier_code_manage_title"] != "箱码管理" {
+	if out["carrier_code_unit"] != "board" || out["carrier_code_label"] != "板码" || out["carrier_code_manage_title"] != "板码管理" {
 		t.Fatalf("enrich: %+v", out)
 	}
 }

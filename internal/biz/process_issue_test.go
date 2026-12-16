@@ -43,10 +43,10 @@ func openIssueDB(t *testing.T) *Services {
 			pay_mode TEXT DEFAULT 'none', emp_type TEXT DEFAULT '', rate DOUBLE PRECISION DEFAULT 0, amount DOUBLE PRECISION DEFAULT 0,
 			ref_type TEXT DEFAULT '', ref_id BIGINT DEFAULT 0, before_json TEXT, after_json TEXT, remark TEXT, payload_json TEXT,
 			created_at TIMESTAMPTZ DEFAULT NOW())`,
-		`ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS is_deleted INTEGER DEFAULT 0`,
+		`ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS is_deleted INTEGER DEFAULT 0`,
 		`ALTER TABLE pd_process ADD COLUMN IF NOT EXISTS pay_mode TEXT DEFAULT 'none'`,
 		`ALTER TABLE hr_employee ADD COLUMN IF NOT EXISTS emp_type TEXT DEFAULT ''`,
-		`UPDATE inv_box_code SET current_process_id=1, current_step_id=10, weight=100, qty=100, trace_code='T-ISSUE' WHERE code='BX-SMOKE'`,
+		`UPDATE inv_board_code SET current_process_id=1, current_step_id=10, weight=100, qty=100, trace_code='T-ISSUE' WHERE code='BX-SMOKE'`,
 		`INSERT INTO pay_process_wage_rate(process_id, rate, status) SELECT 1, 0.5, 'active'
 			WHERE NOT EXISTS (SELECT 1 FROM pay_process_wage_rate WHERE process_id=1)`,
 		`UPDATE pd_process SET is_piecework=1, pay_mode='weight' WHERE id=1`,
@@ -231,7 +231,7 @@ func TestBoardYieldSnapshotOnceAndNoDoubleCount(t *testing.T) {
 	if _, fail := s.issueBoardKg(board, 7, 1, 10, 50, 7); fail != "" {
 		t.Fatalf("issue rest: %s", fail)
 	}
-	_, err := s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, qty, weight, status, current_process_id, current_step_id, trace_code)
+	_, err := s.DB.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, qty, weight, status, current_process_id, current_step_id, trace_code)
 		VALUES('BX-SMOKE-2',1,1,80,80,'open',1,10,'T-ISSUE')`)
 	if err != nil {
 		t.Fatalf("insert board2: %v", err)
@@ -252,7 +252,7 @@ func TestBoardYieldSnapshotOnceAndNoDoubleCount(t *testing.T) {
 		t.Fatalf("finish move: %s", fail)
 	}
 	if code := strOr(out["new_board_code"]); code != "" {
-		_, _ = s.DB.Exec(`UPDATE inv_box_code SET status='finished', weight=0, qty=0 WHERE code=?`, code)
+		_, _ = s.DB.Exec(`UPDATE inv_board_code SET status='finished', weight=0, qty=0 WHERE code=?`, code)
 	}
 	board, _ = s.loadBoardByCode("BX-SMOKE")
 	if board.Status == "finished" {
@@ -288,7 +288,7 @@ func TestBoardYieldSnapshotOnceAndNoDoubleCount(t *testing.T) {
 		t.Fatalf("finish board2 move: %s", fail)
 	}
 	if code := strOr(out2["new_board_code"]); code != "" {
-		_, _ = s.DB.Exec(`UPDATE inv_box_code SET status='finished', weight=0, qty=0 WHERE code=?`, code)
+		_, _ = s.DB.Exec(`UPDATE inv_board_code SET status='finished', weight=0, qty=0 WHERE code=?`, code)
 	}
 	if _, fail := s.closeBoard(b2, false); fail != "" {
 		t.Fatalf("close board2: %s", fail)
@@ -311,7 +311,7 @@ func TestBoardYieldSnapshotOnceAndNoDoubleCount(t *testing.T) {
 func TestBoardIssueRequiresTraceAndRejectsFinished(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := openIssueDB(t)
-	if _, err := s.DB.Exec(`UPDATE inv_box_code SET trace_code='' WHERE code='BX-SMOKE'`); err != nil {
+	if _, err := s.DB.Exec(`UPDATE inv_board_code SET trace_code='' WHERE code='BX-SMOKE'`); err != nil {
 		t.Fatalf("clear trace: %v", err)
 	}
 	board, errMsg := s.loadBoardByCode("BX-SMOKE")
@@ -327,7 +327,7 @@ func TestBoardIssueRequiresTraceAndRejectsFinished(t *testing.T) {
 	if _, fail := s.moveBoardKg(board, 7, 10, "finish_in", 1, 1, 10); fail != "TRACE_CODE_REQUIRED" {
 		t.Fatalf("move without trace want TRACE_CODE_REQUIRED got %s", fail)
 	}
-	if _, err := s.DB.Exec(`UPDATE inv_box_code SET trace_code='T-ISSUE', status='finished' WHERE code='BX-SMOKE'`); err != nil {
+	if _, err := s.DB.Exec(`UPDATE inv_board_code SET trace_code='T-ISSUE', status='finished' WHERE code='BX-SMOKE'`); err != nil {
 		t.Fatalf("mark finished: %v", err)
 	}
 	board, errMsg = s.loadBoardByCode("BX-SMOKE")
@@ -346,7 +346,7 @@ func TestBoardCloseYieldSnapshot(t *testing.T) {
 	if errMsg != "" || board == nil {
 		t.Fatalf("load board: %s", errMsg)
 	}
-	if _, err := s.DB.Exec(`UPDATE inv_box_code SET weight=90, qty=90 WHERE code='BX-SMOKE'`); err != nil {
+	if _, err := s.DB.Exec(`UPDATE inv_board_code SET weight=90, qty=90 WHERE code='BX-SMOKE'`); err != nil {
 		t.Fatalf("set weight: %v", err)
 	}
 	board, _ = s.loadBoardByCode("BX-SMOKE")
@@ -426,8 +426,8 @@ func TestBoardCloseYieldSnapshot(t *testing.T) {
 		t.Fatalf("writeoff must not add piecework, before=%v after=%v", pwBefore, pwAfter)
 	}
 
-	_, _ = s.DB.Exec(`DELETE FROM inv_box_code WHERE code='BX-LB-2'`)
-	_, err := s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, qty, weight, status, current_process_id, current_step_id, trace_code)
+	_, _ = s.DB.Exec(`DELETE FROM inv_board_code WHERE code='BX-LB-2'`)
+	_, err := s.DB.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, qty, weight, status, current_process_id, current_step_id, trace_code)
 		VALUES('BX-LB-2',1,1,100,100,'open',1,10,'T-LB')`)
 	if err != nil {
 		t.Fatalf("insert: %v", err)
@@ -496,12 +496,12 @@ func TestBoardStockInNewCodeAndReissue(t *testing.T) {
 		t.Fatalf("new board weight want 40 got %v", child.Weight)
 	}
 	var parentID int64
-	_ = s.DB.QueryRow(`SELECT COALESCE(parent_box_id,0) FROM inv_box_code WHERE code=?`, newCode).Scan(&parentID)
+	_ = s.DB.QueryRow(`SELECT COALESCE(parent_board_id,0) FROM inv_board_code WHERE code=?`, newCode).Scan(&parentID)
 	if parentID != board.ID {
-		t.Fatalf("parent_box_id want %d got %d", board.ID, parentID)
+		t.Fatalf("parent_board_id want %d got %d", board.ID, parentID)
 	}
 	var bal float64
-	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE box_code_id=?`, child.ID).Scan(&bal)
+	_ = s.DB.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE board_code_id=?`, child.ID).Scan(&bal)
 	if roundKg(bal) != 40 {
 		t.Fatalf("box balance want 40 got %v", bal)
 	}
@@ -555,7 +555,7 @@ func TestAssertBoardTraceForIssue(t *testing.T) {
 func TestResolveOrCreateBoardForTraceMismatch(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := openIssueDB(t)
-	_, _ = s.DB.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, qty, weight, trace_code, status)
+	_, _ = s.DB.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, qty, weight, trace_code, status)
 		VALUES('BX-TRACE-B', 1, 1, 50, 50, 'T-B', 'open')
 		ON CONFLICT DO NOTHING`)
 	_, be := s.resolveOrCreateBoardForTrace("BX-TRACE-B", "T-A", 10)

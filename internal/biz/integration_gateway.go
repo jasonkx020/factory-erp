@@ -103,12 +103,12 @@ func (s *Services) postStockMoveLocal(m integration.StockMove) (int64, error) {
 	if m.DocNo == "" {
 		m.DocNo = "INT-" + m.IdempotencyKey
 	}
-	if m.ClearBox && m.BoxCodeID > 0 {
+	if m.ClearBox && m.BoardCodeID > 0 {
 		if m.Direction == "" {
 			m.Direction = "out"
 		}
 		if m.Qty <= 0 {
-			_ = tx.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE COALESCE(box_code_id,0)=?`, m.BoxCodeID).Scan(&m.Qty)
+			_ = tx.QueryRow(`SELECT COALESCE(SUM(qty),0) FROM inv_balance WHERE COALESCE(board_code_id,0)=?`, m.BoardCodeID).Scan(&m.Qty)
 		}
 	}
 	dir := strings.ToLower(m.Direction)
@@ -131,8 +131,8 @@ func (s *Services) postStockMoveLocal(m integration.StockMove) (int64, error) {
 		}
 	}
 	_, _ = tx.Exec(`RELEASE SAVEPOINT lineins`)
-	if m.ClearBox && m.BoxCodeID > 0 {
-		if _, err = tx.Exec(`UPDATE inv_balance SET qty=0 WHERE COALESCE(box_code_id,0)=?`, m.BoxCodeID); err != nil {
+	if m.ClearBox && m.BoardCodeID > 0 {
+		if _, err = tx.Exec(`UPDATE inv_balance SET qty=0 WHERE COALESCE(board_code_id,0)=?`, m.BoardCodeID); err != nil {
 			return 0, err
 		}
 	} else {
@@ -140,11 +140,11 @@ func (s *Services) postStockMoveLocal(m integration.StockMove) (int64, error) {
 		if dir == "out" {
 			delta = -m.Qty
 		}
-		if m.BoxCodeID > 0 {
+		if m.BoardCodeID > 0 {
 			var bid int64
 			var onHand float64
-			qerr := tx.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND COALESCE(box_code_id,0)=? LIMIT 1`,
-				m.WarehouseID, m.ProductID, m.BoxCodeID).Scan(&bid, &onHand)
+			qerr := tx.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND COALESCE(board_code_id,0)=? LIMIT 1`,
+				m.WarehouseID, m.ProductID, m.BoardCodeID).Scan(&bid, &onHand)
 			if qerr == nil {
 				newQty := onHand + delta
 				if newQty < -0.0001 {
@@ -153,8 +153,8 @@ func (s *Services) postStockMoveLocal(m integration.StockMove) (int64, error) {
 				if _, err = tx.Exec(`UPDATE inv_balance SET qty=? WHERE id=?`, newQty, bid); err != nil {
 					return 0, err
 				}
-			} else if _, err = tx.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, box_code_id, qty) VALUES(?,0,?,?,?,?)`,
-				m.WarehouseID, m.ProductID, m.BatchNo, m.BoxCodeID, delta); err != nil {
+			} else if _, err = tx.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, board_code_id, qty) VALUES(?,0,?,?,?,?)`,
+				m.WarehouseID, m.ProductID, m.BatchNo, m.BoardCodeID, delta); err != nil {
 				return 0, err
 			}
 		} else if err = s.adjustBalanceOn(tx, m.WarehouseID, m.ProductID, m.BatchNo, delta); err != nil {
@@ -188,7 +188,7 @@ func (s *Services) adjustBalanceOn(db rowExec, warehouseID, productID int64, bat
 			warehouseID, productID).Scan(&id, &qty)
 	}
 	if err == sql.ErrNoRows {
-		_, err = db.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, box_code_id, qty) VALUES(?,0,?,?,0,?)`,
+		_, err = db.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, board_code_id, qty) VALUES(?,0,?,?,0,?)`,
 			warehouseID, productID, batchNo, delta)
 		return err
 	}

@@ -73,7 +73,7 @@ class _ProcessReturnPageState extends State<ProcessReturnPage> {
   Future<void> _create() async {
     final api = context.read<AuthState>().api;
     final r = await api.post('/production/process-returns', {
-      'box_code': _box.text.trim(),
+      'board_code': _box.text.trim(),
       'return_weight': double.tryParse(_weight.text) ?? 0,
       'reason': _reason.text.trim(),
       'warehouse_id': 1,
@@ -124,7 +124,7 @@ class _ProcessReturnPageState extends State<ProcessReturnPage> {
                   final st = '${m['status'] ?? ''}';
                   return Card(
                     child: ListTile(
-                      title: Text('${m['doc_no'] ?? id} · ${m['box_code'] ?? ''}'),
+                      title: Text('${m['doc_no'] ?? id} · ${m['board_code'] ?? m['box_code'] ?? ''}'),
                       subtitle: Text('${m['return_weight'] ?? ''} kg · $st · ${m['reason'] ?? ''}'),
                       isThreeLine: true,
                       trailing: Wrap(

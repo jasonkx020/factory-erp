@@ -35,7 +35,7 @@ var sysSettingDefaults = map[string]map[string]interface{}{
 		"date_format": "YYYY-MM-DD", "default_page_size": 20, "enable_mqtt_notify": true,
 		// gate=入厂确认后结算；box_stockin=分板入库后按板合计结算
 		"farmer_settle_point": "gate",
-		// board=板码；box=箱码（仅展示文案，表/API 仍用 inv_box_code）
+		// 对外载体码仅板码（永久强制 board）
 		"carrier_code_unit": "board",
 		// 高德 Key：Admin 画围栏用 Web；App 定位/地图用 Android/iOS
 		"amap_web_key": "", "amap_web_security_code": "",
@@ -305,24 +305,19 @@ func (s *Services) punchRequireGeofence() bool {
 }
 
 func normalizeCarrierCodeUnitValue(v string) string {
-	if strings.ToLower(strings.TrimSpace(v)) == "box" {
-		return "box"
-	}
+	_ = v
 	return "board"
 }
 
-// CarrierCodeLabels returns display strings for board|box unit.
+// CarrierCodeLabels returns display strings for the carrier code (permanently 板码).
 func CarrierCodeLabels(unit string) (label, short, manage, split string) {
-	if normalizeCarrierCodeUnitValue(unit) == "box" {
-		return "箱码", "箱", "箱码管理", "分箱"
-	}
+	_ = unit
 	return "板码", "板", "板码管理", "分板"
 }
 
 func enrichCarrierCodeLabels(out map[string]interface{}) {
-	unit := normalizeCarrierCodeUnitValue(strOr(out["carrier_code_unit"]))
-	out["carrier_code_unit"] = unit
-	label, short, manage, split := CarrierCodeLabels(unit)
+	out["carrier_code_unit"] = "board"
+	label, short, manage, split := CarrierCodeLabels("board")
 	out["carrier_code_label"] = label
 	out["carrier_code_short"] = short
 	out["carrier_code_manage_title"] = manage

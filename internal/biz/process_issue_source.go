@@ -30,7 +30,7 @@ func issueSourceOf(body map[string]interface{}, hasBoard bool) string {
 
 func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 	body := bindBody(c)
-	boardCode := strings.TrimSpace(strOrDef(body["board_code"], strOr(body["box_code"])))
+	boardCode := boardCodeFrom(body)
 	trace := strings.ToUpper(strings.TrimSpace(strOrDef(body["trace_code"], strOr(body["code"]))))
 	source := issueSourceOf(body, boardCode != "")
 
@@ -85,6 +85,10 @@ func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 			api.FailJSON(c, fail)
 			return true
 		}
+		if fail = s.assertPriorRoutingStepsDone(trace, processID); fail != "" && fail != "ROUTING_REQUIRED" {
+			api.FailJSON(c, fail)
+			return true
+		}
 		photo := strings.TrimSpace(strOrDef(body["photo_url"], strOr(body["image_url"])))
 		out, fail = s.createWarehouseIssuePending(trace, workerID, processID, stepID, kg, opEmpID, photo)
 		if fail != "" {
@@ -98,6 +102,10 @@ func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 			return true
 		}
 		if fail = s.requireTraceProductionOpen(trace); fail != "" {
+			api.FailJSON(c, fail)
+			return true
+		}
+		if fail = s.assertPriorRoutingStepsDone(trace, processID); fail != "" && fail != "ROUTING_REQUIRED" {
 			api.FailJSON(c, fail)
 			return true
 		}
@@ -233,12 +241,12 @@ func (s *Services) issueTraceProcessKg(trace string, workerID, fromProcessID, to
 
 func takeTraceIssuableTx(s *Services, tx *sql.Tx, trace string, processID int64, kg float64, issueID int64) string {
 	need := kg
-	balSQL := `COALESCE((SELECT SUM(l.qty) FROM inv_balance l WHERE l.box_code_id=b.id),0)`
+	balSQL := `COALESCE((SELECT SUM(l.qty) FROM inv_balance l WHERE l.board_code_id=b.id),0)`
 	if s != nil && s.splitLedger() {
 		balSQL = `0`
 	}
 	rows, err := tx.Query(`SELECT b.id, COALESCE(b.weight, b.qty, 0), `+balSQL+`
-		FROM inv_box_code b
+		FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND UPPER(COALESCE(b.trace_code,''))=UPPER(?)
 		  AND COALESCE(b.current_process_id,0)=? AND COALESCE(b.status,'') NOT IN ('destroyed','void')
 		ORDER BY b.id`, trace, processID)
@@ -293,13 +301,13 @@ func (s *Services) takeBoardProcessKgTx(tx *sql.Tx, issueID, boardID int64, take
 		return ""
 	}
 	var w float64
-	if err := tx.QueryRow(`SELECT COALESCE(weight, qty, 0) FROM inv_box_code WHERE id=?`, boardID).Scan(&w); err != nil {
+	if err := tx.QueryRow(`SELECT COALESCE(weight, qty, 0) FROM inv_board_code WHERE id=?`, boardID).Scan(&w); err != nil {
 		return "DB_ERROR:" + err.Error()
 	}
 	fromW := math.Min(w, take)
 	if fromW > kgEps {
 		nw := roundKg(w - fromW)
-		if _, err := tx.Exec(`UPDATE inv_box_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, nw, nw, boardID); err != nil {
+		if _, err := tx.Exec(`UPDATE inv_board_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, nw, nw, boardID); err != nil {
 			return "DB_ERROR:" + err.Error()
 		}
 		take = roundKg(take - fromW)
@@ -309,7 +317,7 @@ func (s *Services) takeBoardProcessKgTx(tx *sql.Tx, issueID, boardID int64, take
 	}
 	var wh, pid int64
 	var trace string
-	_ = tx.QueryRow(`SELECT COALESCE(warehouse_id,1), COALESCE(product_id,1), COALESCE(trace_code,'') FROM inv_box_code WHERE id=?`, boardID).Scan(&wh, &pid, &trace)
+	_ = tx.QueryRow(`SELECT COALESCE(warehouse_id,1), COALESCE(product_id,1), COALESCE(trace_code,'') FROM inv_board_code WHERE id=?`, boardID).Scan(&wh, &pid, &trace)
 	err := s.enqueueIntegration(tx, "stock_move", fmt.Sprintf("board-take:%d:%d", issueID, boardID), integration.StockMove{
 		IdempotencyKey: fmt.Sprintf("board-take:%d:%d", issueID, boardID),
 		DocNo:          fmt.Sprintf("BT-%d-%d", issueID, boardID),
@@ -319,7 +327,7 @@ func (s *Services) takeBoardProcessKgTx(tx *sql.Tx, issueID, boardID int64, take
 		Qty:            take,
 		Direction:      "out",
 		BatchNo:        trace,
-		BoxCodeID:      boardID,
+		BoardCodeID:      boardID,
 		Remark:         "board process take",
 	})
 	if err != nil {
@@ -487,7 +495,7 @@ func (s *Services) writeProcessIssueStockOut(board *boardState, kg float64, issu
 		Qty:            kg,
 		Direction:      "out",
 		BatchNo:        trace,
-		BoxCodeID:      board.ID,
+		BoardCodeID:      board.ID,
 		Remark:         fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", board.Code, trace, issueID),
 	})
 	return err
@@ -584,13 +592,13 @@ func (s *Services) completeWarehousePendingIssue(pendingID int64, board *boardSt
 		b.Weight = roundKg(b.Weight - take)
 		need = roundKg(need - take)
 		if reentry || b.ProcessID != processID {
-			if _, err := tx.Exec(`UPDATE inv_box_code SET current_process_id=?, current_step_id=?, weight=?, qty=?, updated_at=NOW() WHERE id=?`,
+			if _, err := tx.Exec(`UPDATE inv_board_code SET current_process_id=?, current_step_id=?, weight=?, qty=?, updated_at=NOW() WHERE id=?`,
 				processID, stepID, b.Weight, b.Weight, b.ID); err != nil {
 				return "DB_ERROR:" + err.Error(), nil
 			}
 			b.ProcessID = processID
 			b.StepID = stepID
-		} else if _, err := tx.Exec(`UPDATE inv_box_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
+		} else if _, err := tx.Exec(`UPDATE inv_board_code SET weight=?, qty=?, updated_at=NOW() WHERE id=?`, b.Weight, b.Weight, b.ID); err != nil {
 			return "DB_ERROR:" + err.Error(), nil
 		}
 	}
@@ -626,7 +634,7 @@ func (s *Services) completeWarehousePendingIssue(pendingID int64, board *boardSt
 		Qty:            kg,
 		Direction:      "out",
 		BatchNo:        b.Trace,
-		BoxCodeID:      b.ID,
+		BoardCodeID:      b.ID,
 		Remark:         fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", b.Code, b.Trace, pendingID),
 	}); err != nil {
 		return "DB_ERROR:" + err.Error(), nil

@@ -4,15 +4,32 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"erp/internal/alert"
 )
 
 const CtxTraceID = "trace_id"
+
+// AuditFallbackPath is the file used when sys_operation_log insert fails.
+// Override with ERP_AUDIT_FALLBACK_PATH.
+var AuditFallbackPath = func() string {
+	if p := strings.TrimSpace(os.Getenv("ERP_AUDIT_FALLBACK_PATH")); p != "" {
+		return p
+	}
+	return filepath.Join("data", "logs", "audit-fallback.log")
+}()
+
+var auditFallbackMu sync.Mutex
 
 // bodyLogWriter captures response for audit.
 type bodyLogWriter struct {
@@ -26,6 +43,7 @@ func (w bodyLogWriter) Write(b []byte) (int, error) {
 }
 
 // Audit writes sys_operation_log for non-GET requests.
+// On DB failure, appends a truncated line to AuditFallbackPath and alerts.
 func Audit(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		traceID := c.GetHeader("X-Trace-Id")
@@ -64,18 +82,62 @@ func Audit(db *sql.DB) gin.HandlerFunc {
 			"path":        c.Request.URL.Path,
 			"query":       c.Request.URL.RawQuery,
 			"status":      c.Writer.Status(),
-			"request":     jsonRaw(reqBody),
-			"response":    jsonRaw(blw.body.Bytes()),
+			"request":     jsonRaw(truncateBytes(reqBody, 4096)),
+			"response":    jsonRaw(truncateBytes(blw.body.Bytes(), 4096)),
 			"recorded_at": time.Now().Format("2006-01-02 15:04:05"),
 		}
 		b, _ := json.Marshal(detail)
 		refType, refID := extractRef(c, reqBody, blw.body.Bytes())
-		_, _ = db.Exec(
+		_, err := db.Exec(
 			`INSERT INTO sys_operation_log(user_id, action, module, ref_type, ref_id, detail_json, ip, trace_id, created_at)
 			 VALUES(?,?,?,?,?,?,?,?,NOW())`,
 			userID, action, module, refType, refID, string(b), c.ClientIP(), traceID,
 		)
+		if err != nil {
+			alert.Default.Warn("audit_db", err.Error())
+			writeAuditFallback(traceID, userID, action, module, c.ClientIP(), string(b), err)
+		}
 	}
+}
+
+func writeAuditFallback(traceID string, userID interface{}, action, module, ip, detailJSON string, dbErr error) {
+	auditFallbackMu.Lock()
+	defer auditFallbackMu.Unlock()
+	path := AuditFallbackPath
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	line := map[string]interface{}{
+		"ts":       time.Now().Format(time.RFC3339),
+		"trace_id": traceID,
+		"user_id":  userID,
+		"action":   action,
+		"module":   module,
+		"ip":       ip,
+		"detail":   truncateString(detailJSON, 8000),
+		"db_error": dbErr.Error(),
+	}
+	raw, _ := json.Marshal(line)
+	_, _ = fmt.Fprintln(f, string(raw))
+}
+
+func truncateBytes(b []byte, max int) []byte {
+	if len(b) <= max {
+		return b
+	}
+	return b[:max]
+}
+
+func truncateString(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max]
 }
 
 func TraceID(c *gin.Context) string {

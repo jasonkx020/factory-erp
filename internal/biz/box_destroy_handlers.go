@@ -31,7 +31,7 @@ func (s *Services) destroyBoxCode(c *gin.Context) bool {
 	var weight, qty float64
 	err := s.DB.QueryRow(`SELECT code, COALESCE(status,''), COALESCE(trace_code,''), COALESCE(product_id,0),
 		COALESCE(warehouse_id,1), COALESCE(weight,0), COALESCE(qty,0)
-		FROM inv_box_code WHERE id=? AND COALESCE(is_deleted,0)=0`, id).
+		FROM inv_board_code WHERE id=? AND COALESCE(is_deleted,0)=0`, id).
 		Scan(&code, &status, &trace, &productID, &whID, &weight, &qty)
 	if err != nil {
 		api.FailJSON(c, "NOT_FOUND")
@@ -63,7 +63,7 @@ func (s *Services) destroyBoxCode(c *gin.Context) bool {
 		return true
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.Exec(`UPDATE inv_box_code SET status='destroyed', destroyed_at=NOW(), destroyed_by=?,
+	if _, err = tx.Exec(`UPDATE inv_board_code SET status='destroyed', destroyed_at=NOW(), destroyed_by=?,
 		destroy_reason=?, current_process_id=NULL, current_step_id=NULL, updated_at=NOW() WHERE id=?`,
 		uid, reason, id); err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
@@ -93,7 +93,7 @@ func (s *Services) destroyBoxCode(c *gin.Context) bool {
 		"id": id, "code": code, "status": "destroyed", "weight": weight,
 		"trace_code": trace, "destroy_reason": reason, "destroyed_by": uid,
 	}
-	s.writeAuditCtx(c, "box_code", id, "destroy", reason, before, after)
+	s.writeAuditCtx(c, "board_code", id, "destroy", reason, before, after)
 	api.OK(c, after)
 	return true
 }
@@ -112,7 +112,7 @@ func (s *Services) boxDestroyMove(boxID int64, boxCode string, warehouseID, prod
 		Qty:            qty,
 		Direction:      "out",
 		BatchNo:        time.Now().Format("2006-01-02"),
-		BoxCodeID:      boxID,
+		BoardCodeID:      boxID,
 		Remark:         fmt.Sprintf("destroy %s: %s", boxCode, reason),
 	}
 }

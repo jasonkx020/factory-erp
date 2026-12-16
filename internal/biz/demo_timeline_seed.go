@@ -34,7 +34,7 @@ func clearDemoTimeline(db *sql.DB) {
 		`DELETE FROM pd_process_move WHERE UPPER(trace_code) LIKE 'TR-DEMO-%'`,
 		`DELETE FROM pd_process_issue WHERE UPPER(trace_code) LIKE 'TR-DEMO-%'`,
 		`DELETE FROM pd_trace_production WHERE UPPER(trace_code) LIKE 'TR-DEMO-%'`,
-		`DELETE FROM inv_box_code WHERE UPPER(trace_code) LIKE 'TR-DEMO-%' OR code LIKE 'BX-TR-DEMO-%'`,
+		`DELETE FROM inv_board_code WHERE UPPER(trace_code) LIKE 'TR-DEMO-%' OR code LIKE 'BX-TR-DEMO-%'`,
 		`DELETE FROM pur_trace_lot WHERE UPPER(trace_code) LIKE 'TR-DEMO-%'`,
 		`DELETE FROM pur_weigh_ticket WHERE doc_no LIKE 'DEMO-WT-TR-%' OR UPPER(trace_code) LIKE 'TR-DEMO-%'`,
 		`DELETE FROM pd_station_flow_log WHERE UPPER(trace_code) LIKE 'TR-DEMO-%'`,
@@ -130,13 +130,13 @@ func seedTraceCompleted7D(db *sql.DB, prodID, farmerID, workerID int64, stepIDs 
 	_, _ = db.Exec(`INSERT INTO pur_trace_lot(trace_code, biz_date, batch_no, farmer_id, grade, weigh_ticket_id, net_weight, payload_canonical, signature, status)
 		VALUES(?,?,?,?,'A',?,1000,'{"demo":true}','demo','closed')`, trace, bizDate, trace, farmerID, nullIf0(wtID))
 
-	_, _ = db.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id, current_step_id)
+	_, _ = db.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id, current_step_id)
 		VALUES('BX-TR-DEMO-7D-A',?,1,?,850,850,?,?,'open',6,?)`,
 		prodID, trace, farmerID, trace, nullIf0(stepIDs[4]))
-	_, _ = db.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id, current_step_id)
+	_, _ = db.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id, current_step_id)
 		VALUES('BX-TR-DEMO-7D-B',?,3,?,0,0,?,?,'in_stock',11,?)`,
 		prodID, trace, farmerID, trace, nullIf0(stepIDs[4]))
-	boardA := demoID(db, `SELECT id FROM inv_box_code WHERE code='BX-TR-DEMO-7D-A'`)
+	boardA := demoID(db, `SELECT id FROM inv_board_code WHERE code='BX-TR-DEMO-7D-A'`)
 
 	res, _ := db.Exec(`INSERT INTO pd_trace_production(trace_code, status, started_by, completed_by, started_at, completed_at, input_kg, output_kg, loss_rate, remark)
 		VALUES(?,'done',1,1,?,?,1000,850,0.15,'演示：全部工序已结束并自动结案')`, trace, startTS, endTS)
@@ -195,10 +195,10 @@ func seedTraceInProgressToday(db *sql.DB, prodID, farmerID, workerID int64, step
 	_, _ = db.Exec(`INSERT INTO pur_trace_lot(trace_code, biz_date, batch_no, farmer_id, grade, weigh_ticket_id, net_weight, status)
 		VALUES(?,?,?,?,'A',?,500,'open')`, trace, bizDate, trace, farmerID, nullIf0(wtID))
 
-	_, _ = db.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id, current_step_id)
+	_, _ = db.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id, current_step_id)
 		VALUES('BX-TR-DEMO-T1-A',?,1,?,180,180,?,?,'open',3,?)`,
 		prodID, trace, farmerID, trace, nullIf0(stepIDs[3]))
-	boardA := demoID(db, `SELECT id FROM inv_box_code WHERE code='BX-TR-DEMO-T1-A'`)
+	boardA := demoID(db, `SELECT id FROM inv_board_code WHERE code='BX-TR-DEMO-T1-A'`)
 
 	res, _ := db.Exec(`INSERT INTO pd_trace_production(trace_code, status, started_by, started_at, remark)
 		VALUES(?,'in_progress',1,?,'演示：前两道工序已结束，切断工序进行中')`, trace, startTS)
@@ -239,7 +239,7 @@ func seedTraceInStockToday(db *sql.DB, prodID, farmerID int64, bizDate string) {
 	wtID := demoID(db, `SELECT id FROM pur_weigh_ticket WHERE doc_no='DEMO-WT-TR-T2'`)
 	_, _ = db.Exec(`INSERT INTO pur_trace_lot(trace_code, biz_date, batch_no, farmer_id, grade, weigh_ticket_id, net_weight, status)
 		VALUES(?,?,?,?,'B',?,300,'open')`, trace, bizDate, trace, farmerID, nullIf0(wtID))
-	_, _ = db.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id)
+	_, _ = db.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, farmer_id, trace_code, status, current_process_id)
 		VALUES('BX-TR-DEMO-T2-A',?,1,?,300,300,?,?,'open',8)`,
 		prodID, trace, farmerID, trace)
 }

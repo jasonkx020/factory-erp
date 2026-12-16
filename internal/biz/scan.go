@@ -58,7 +58,7 @@ func (s *Services) resolveScanWorker(c *gin.Context, body map[string]interface{}
 
 func (s *Services) handleScan(c *gin.Context, resolveOnly bool) bool {
 	body := bindBody(c)
-	box := strings.TrimSpace(strOr(body["box_code"]))
+	box := boardCodeFrom(body)
 	inputWeight, _ := asFloat(body["input_weight"])
 	outputWeight, _ := asFloat(body["output_weight"])
 	qty, _ := asFloat(body["net_weight"])
@@ -104,7 +104,7 @@ func (s *Services) handleScan(c *gin.Context, resolveOnly bool) bool {
 	var boxID, productID, warehouseID, processID, stepID, taskID, woID int64
 	var boxStatus string
 	err := s.DB.QueryRow(`SELECT id, product_id, COALESCE(warehouse_id,0), COALESCE(current_process_id,0), COALESCE(current_step_id,0),
-		COALESCE(task_id,0), COALESCE(work_order_id,0), status FROM inv_box_code WHERE code=? AND COALESCE(is_deleted,0)=0`, box).
+		COALESCE(task_id,0), COALESCE(work_order_id,0), status FROM inv_board_code WHERE code=? AND COALESCE(is_deleted,0)=0`, box).
 		Scan(&boxID, &productID, &warehouseID, &processID, &stepID, &taskID, &woID, &boxStatus)
 	if err != nil {
 		api.FailJSON(c, "BOX_NOT_FOUND")
@@ -141,7 +141,7 @@ func (s *Services) handleScan(c *gin.Context, resolveOnly bool) bool {
 		"worker_id": workerID, "worker_name": workerName, "badge_code": badge,
 		"operator_user_id": opUserID, "operator_employee_id": opEmpID, "operator_name": opName,
 		"pass_for_other": opEmpID > 0 && workerID != opEmpID,
-		"box_code":       box, "product_id": productID, "warehouse_id": warehouseID,
+		"board_code":       box, "product_id": productID, "warehouse_id": warehouseID,
 		"process_id": processID, "step_id": stepID, "task_id": taskID,
 		"work_order_id": woID, "dispatch_id": dispatchID, "net_weight": qty,
 		"input_weight": inputWeight, "output_weight": outputWeight, "loss": loss, "utilization": utilization,

@@ -14,6 +14,7 @@ import SupplierView from './SupplierView.vue'
 import FarmerInboundView from './FarmerInboundView.vue'
 import WeighVarietyView from './WeighVarietyView.vue'
 import TraceBatchView from './TraceBatchView.vue'
+import PurchaseTaskPanel from './components/PurchaseTaskPanel.vue'
 import FlowGraphEditorView from '../automation/FlowGraphEditorView.vue'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
@@ -91,7 +92,7 @@ const TITLE_MAP: Record<string, string> = {
   weigh: '过磅收货',
   'flow-graphs': '过磅流程编排',
   varieties: '过磅品种',
-  'trace-batches': '溯源批号',
+  'trace-batches': '溯源码',
   settlements: '农户结算',
   trace: '原料溯源',
   requests: '采购申请',
@@ -111,6 +112,7 @@ const isFlowGraphSection = computed(() => active.value === 'flow-graphs')
 const isVarietySection = computed(() => active.value === 'varieties')
 const isTraceBatchSection = computed(() => active.value === 'trace-batches')
 const isSupplierSection = computed(() => active.value === 'suppliers')
+const isTaskSection = computed(() => active.value === 'tasks')
 
 const loading = ref(false)
 const list = ref<Row[]>([])
@@ -193,7 +195,7 @@ async function loadMeta() {
 }
 
 async function refresh() {
-  if (isSupplierSection.value || isFarmerSection.value || isVarietySection.value || isTraceBatchSection.value || isFlowGraphSection.value) return
+  if (isSupplierSection.value || isFarmerSection.value || isVarietySection.value || isTraceBatchSection.value || isFlowGraphSection.value || isTaskSection.value) return
   loading.value = true
   detail.value = null
   try {
@@ -414,6 +416,13 @@ onMounted(async () => {
     <WeighVarietyView v-else-if="isVarietySection" />
     <TraceBatchView v-else-if="isTraceBatchSection" />
     <FarmerInboundView v-else-if="isFarmerSection" :section="active" />
+    <div v-else-if="isTaskSection" class="page">
+      <div class="head">
+        <h2>采购任务管理</h2>
+        <p class="hint">ERP 下发今日采购目标；现场在 App「采购·任务」认领执行；过磅仍走收货主路径。</p>
+      </div>
+      <PurchaseTaskPanel />
+    </div>
     <div v-else-if="isFlowGraphSection" class="page">
       <h2>过磅流程编排</h2>
       <p class="hint">配置入厂/入库过磅岗序；运行时按图推送下一角色待办。</p>
@@ -628,42 +637,6 @@ onMounted(async () => {
             <el-table-column prop="pass_rate" label="合格率" width="90" />
             <el-table-column prop="return_rate" label="退货率" width="90" />
           </el-table>
-        </TableOrCards>
-      </template>
-
-      <!-- 任务 -->
-      <template v-else-if="active === 'tasks'">
-        <el-card header="新建采购任务" class="mb">
-          <el-form inline size="small">
-            <el-form-item label="标题"><el-input v-model="taskForm.title" /></el-form-item>
-            <el-form-item label="物料"><ProductSelect v-model="taskForm.product_id" :clearable="false" /></el-form-item>
-            <el-form-item label="数量"><el-input-number v-model="taskForm.qty" :min="1" /></el-form-item>
-            <el-form-item label="供应商"><SupplierSelect v-model="taskForm.supplier_id" :clearable="false" /></el-form-item>
-            <el-form-item label="负责人"><UserSelect v-model="taskForm.assignee_id" :clearable="false" /></el-form-item>
-            <el-form-item label="截止日期"><el-date-picker v-model="taskForm.due_date" type="date" value-format="YYYY-MM-DD" style="width:150px" /></el-form-item>
-            <el-button type="primary" @click="createTask">新建</el-button>
-          </el-form>
-        </el-card>
-        <TableOrCards :data="list" :loading="loading" :columns="taskCols">
-          <el-table :data="list" size="small">
-            <el-table-column prop="doc_no" label="单号" width="140" />
-            <el-table-column prop="title" label="标题" min-width="140" />
-            <el-table-column prop="product_id" label="物料" width="80" />
-            <el-table-column prop="qty" label="数量" width="90" />
-            <el-table-column prop="assignee_id" label="负责人" width="90" />
-            <el-table-column prop="due_date" label="截止" width="110" />
-            <el-table-column prop="status" label="状态" width="90" />
-            <el-table-column label="操作" width="180">
-              <template #default="{ row }">
-                <el-button v-if="row.status==='open'" link type="primary" @click="assignTask(Number(row.id))">分配</el-button>
-                <el-button v-if="row.status!=='done'" link type="success" @click="completeTask(Number(row.id))">完成</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <template #actions="{ row }">
-            <el-button v-if="row.status==='open'" link type="primary" @click="assignTask(Number(row.id))">分配</el-button>
-            <el-button v-if="row.status!=='done'" link type="success" @click="completeTask(Number(row.id))">完成</el-button>
-          </template>
         </TableOrCards>
       </template>
 

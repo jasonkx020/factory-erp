@@ -85,7 +85,7 @@ func (s *Services) weighBoxedProgressForLot(trace, since string) (count int, sum
 	if stockedN == 0 || strings.TrimSpace(since) == "" {
 		return s.weighBoxedProgress(trace)
 	}
-	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(weight),0) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(weight),0) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
 		AND CAST(created_at AS TEXT)>=?`, trace, strings.TrimSpace(since)).Scan(&count, &sum)
 	return count, sum

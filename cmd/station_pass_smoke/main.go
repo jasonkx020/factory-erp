@@ -32,7 +32,7 @@ func main() {
 		var resolved map[string]any
 		if err := callJSON(base, pieceTok, "POST", "/production/scan/resolve", map[string]any{
 			"badge_code":     "EMP-PC",
-			"box_code":       "BX-RAW-DEMO",
+			"board_code":       "BX-RAW-DEMO",
 			"process_id":     1,
 			"input_weight":   1000.0,
 			"output_weight":  920.0,
@@ -53,7 +53,7 @@ func main() {
 		// 旧扫码提交必须拒绝
 		if err := callExpectFail(base, pieceTok, "POST", "/production/scan", map[string]any{
 			"badge_code":    "EMP-PC",
-			"box_code":      "BX-RAW-DEMO",
+			"board_code":      "BX-RAW-DEMO",
 			"process_id":    1,
 			"input_weight":  1000.0,
 			"output_weight": 920.0,

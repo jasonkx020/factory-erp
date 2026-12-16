@@ -195,7 +195,7 @@ onMounted(refresh)
         <el-form-item label="产品"><ProductSelect v-model="form.product_id" @update:model-value="resolveProductName" /></el-form-item>
         <el-form-item label="车牌"><el-input v-model="form.plate_no" /></el-form-item>
         <el-form-item label="司机"><el-input v-model="form.driver_name" /></el-form-item>
-        <el-form-item label="溯源批号"><el-input v-model="form.trace_code" /></el-form-item>
+        <el-form-item label="溯源码"><el-input v-model="form.trace_code" /></el-form-item>
         <el-form-item label="生产日期"><el-date-picker v-model="form.produce_date" type="date" value-format="YYYY-MM-DD" clearable /></el-form-item>
         <el-form-item label="重量"><el-input-number v-model="form.weight" :min="0" /></el-form-item>
         <el-form-item label="单位"><EnumSelect v-model="form.unit" :options="BASE_UNIT_OPTIONS" :clearable="false" /></el-form-item>

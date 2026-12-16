@@ -32,7 +32,7 @@ func (s *Services) recycleBoxCode(c *gin.Context) bool {
 	var weight, qty float64
 	err := s.DB.QueryRow(`SELECT code, COALESCE(status,''), COALESCE(trace_code,''), COALESCE(product_id,0),
 		COALESCE(warehouse_id,1), COALESCE(weight,0), COALESCE(qty,0), COALESCE(current_process_id,0)
-		FROM inv_box_code WHERE id=? AND COALESCE(is_deleted,0)=0`, id).
+		FROM inv_board_code WHERE id=? AND COALESCE(is_deleted,0)=0`, id).
 		Scan(&code, &status, &trace, &productID, &whID, &weight, &qty, &processID)
 	if err != nil {
 		api.FailJSON(c, "NOT_FOUND")
@@ -95,10 +95,10 @@ func (s *Services) recycleBoxCode(c *gin.Context) bool {
 		return true
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`UPDATE inv_box_code SET
+	if _, err := tx.Exec(`UPDATE inv_board_code SET
 		weight=0, qty=0, status='open',
 		trace_code='', current_process_id=NULL, current_step_id=NULL,
-		task_id=NULL, work_order_id=NULL, parent_box_id=NULL,
+		task_id=NULL, work_order_id=NULL, parent_board_id=NULL,
 		updated_at=NOW()
 		WHERE id=?`, id); err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
@@ -107,7 +107,7 @@ func (s *Services) recycleBoxCode(c *gin.Context) bool {
 	logID, err := s.insertStationFlowLogTx(tx, stationFlowEvent{
 		EventType: "board_recycle", BoardID: id, BoardCode: code, TraceCode: trace,
 		ProcessID: processID, ActorUserID: uid, Kg: remain,
-		RefType: "inv_box_code", RefID: id,
+		RefType: "inv_board_code", RefID: id,
 		Payload: gin.H{"reason": reason, "confirm_clear": confirmClear},
 		After:   after,
 	})
@@ -128,7 +128,7 @@ func (s *Services) recycleBoxCode(c *gin.Context) bool {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
-	s.writeAuditCtx(c, "box_code", id, "recycle", reason, before, after)
+	s.writeAuditCtx(c, "board_code", id, "recycle", reason, before, after)
 	if key != "" {
 		if err := s.flushOutboxKey(key); err != nil {
 			api.FailJSON(c, "STOCK_ADJUST_ERROR:"+err.Error())
@@ -157,7 +157,7 @@ func (s *Services) boxRecycleMove(boxID, logID int64, boxCode string, warehouseI
 		Qty:            qty,
 		Direction:      "out",
 		BatchNo:        boxCode,
-		BoxCodeID:      boxID,
+		BoardCodeID:      boxID,
 		ClearBox:       true,
 		Remark:         fmt.Sprintf("recycle clear %s: %s", boxCode, reason),
 	}

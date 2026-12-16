@@ -312,7 +312,7 @@ export const MODULES: ModuleMeta[] = [
   },
   {
     domain: '采购管理',
-    module: '溯源批号',
+    module: '溯源码',
     phase: 1,
     list: '',
     actions: [],
@@ -792,7 +792,7 @@ export const MODULES: ModuleMeta[] = [
   },
   {
     domain: '库存管理',
-    module: '箱码管理',
+    module: '板码管理',
     phase: 1,
     list: '/inventory/box-codes',
     create: '/inventory/box-codes',

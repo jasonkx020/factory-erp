@@ -215,7 +215,7 @@ func (s *Services) handleStationFlowLogs(c *gin.Context) bool {
 	bizDate := strings.TrimSpace(c.Query("biz_date"))
 	board := strings.TrimSpace(c.Query("board_code"))
 	if board == "" {
-		board = strings.TrimSpace(c.Query("box_code"))
+		board = strings.TrimSpace(c.Query("board_code"))
 	}
 	eventType := strings.TrimSpace(c.Query("event_type"))
 	var processID, workerID int64

@@ -163,32 +163,62 @@ func (s *Services) queryFloat(sqlStr string, args ...interface{}) float64 {
 func reportToday() string { return time.Now().Format("2006-01-02") }
 
 func (s *Services) reportBossDashboard(c *gin.Context) bool {
-	salesToday := s.queryFloat(`SELECT COALESCE(SUM(total_amount),0) FROM sl_sales_order
-		WHERE COALESCE(is_deleted,0)=0 AND date(created_at)=date('now')`)
-	openOrders := s.queryCount(`SELECT COUNT(1) FROM sl_sales_order WHERE COALESCE(is_deleted,0)=0 AND status NOT IN ('closed','cancelled','shipped')`)
-	openTasks := s.queryCount(`SELECT COUNT(1) FROM pd_production_task WHERE COALESCE(is_deleted,0)=0 AND status IN ('pending','released','in_progress')`)
-	stockSKU := s.queryCount(`SELECT COUNT(1) FROM inv_balance WHERE qty>0`)
-	fundBal := s.queryFloat(`SELECT COALESCE(SUM(balance),0) FROM fin_fund_account WHERE status='active'`)
-	customers := s.queryCount(`SELECT COUNT(1) FROM crm_customer WHERE COALESCE(is_deleted,0)=0`)
-	pendingAppr := s.queryCount(`SELECT COUNT(1) FROM fin_voucher WHERE status IN ('draft','submitted')`)
-	reportsToday := s.queryCount(`SELECT COUNT(1) FROM pd_report_work WHERE date(COALESCE(reported_at,created_at))=date('now')`)
+	today := reportToday()
+	// 四指标（均可下钻到单据/模块）：入厂 / 在制 / 可售 / 待付
+	gateInbound := s.queryFloat(`SELECT COALESCE(SUM(net_weight),0) FROM pur_weigh_ticket
+		WHERE COALESCE(is_deleted,0)=0
+		  AND date(COALESCE(confirmed_at, created_at))=?
+		  AND COALESCE(status,'') NOT IN ('void','cancelled','draft')`, today)
+	wipBoards := s.queryCount(`SELECT COUNT(1) FROM inv_board_code
+		WHERE COALESCE(is_deleted,0)=0
+		  AND COALESCE(status,'') NOT IN ('finished','destroyed','void','available')`)
+	if wipBoards == 0 {
+		// fallback: open custody issues with remain
+		wipBoards = s.queryCount(`SELECT COUNT(DISTINCT board_code) FROM pd_process_issue
+			WHERE (COALESCE(issue_kg,0)-COALESCE(returned_kg,0)-COALESCE(completed_kg,0)) > 0.001
+			  AND COALESCE(biz_status,'') NOT IN ('wage_settled','cancelled','void')`)
+	}
+	sellableFG := s.sumSellableFinished()
+	pendingPayAmt := s.queryFloat(`SELECT COALESCE(SUM(amount),0) FROM pur_farmer_settlement
+		WHERE COALESCE(status,'') NOT IN ('settle_paid','paid','void','cancelled')`)
+	pendingPayN := s.queryCount(`SELECT COUNT(1) FROM pur_farmer_settlement
+		WHERE COALESCE(status,'') NOT IN ('settle_paid','paid','void','cancelled')`)
 
+	drill := func(domain, module, path string) gin.H {
+		return gin.H{"domain": domain, "module": module, "path": path}
+	}
 	kpis := []gin.H{
-		{"key": "sales_today", "title": "今日销售额", "value": salesToday, "unit": "元"},
-		{"key": "open_orders", "title": "在途订单", "value": openOrders},
-		{"key": "open_tasks", "title": "在制任务", "value": openTasks},
-		{"key": "stock_sku", "title": "有库存SKU", "value": stockSKU},
-		{"key": "fund_balance", "title": "资金余额", "value": fundBal, "unit": "元"},
-		{"key": "customers", "title": "客户数", "value": customers},
-		{"key": "pending_approvals", "title": "待审凭证", "value": pendingAppr},
-		{"key": "reports_today", "title": "今日报工", "value": reportsToday},
+		{
+			"key": "gate_inbound_today", "title": "今日入厂净重", "value": gateInbound, "unit": "kg",
+			"drill": drill("采购管理", "过磅收货", "/purchase/hub/weigh"),
+		},
+		{
+			"key": "wip_boards", "title": "在制板数", "value": wipBoards, "unit": "板",
+			"drill": drill("库存管理", "板码管理", "/inventory/hub/boxes"),
+		},
+		{
+			"key": "sellable_fg", "title": "可售成品", "value": sellableFG, "unit": "kg",
+			"drill": drill("库存管理", "可用量分析", "/inventory/hub/availability"),
+		},
+		{
+			"key": "pending_farmer_pay", "title": "待付农户", "value": pendingPayAmt, "unit": "元",
+			"count": pendingPayN,
+			"drill": drill("采购管理", "农户结算", "/purchase/hub/settlements"),
+		},
 	}
 	api.OK(c, gin.H{
 		"title": "老板驾驶舱", "as_of": time.Now().Format("2006-01-02 15:04:05"),
 		"kpis": kpis, "list": kpis, "total": len(kpis),
 		"summary": gin.H{
-			"sales_today": salesToday, "open_orders": openOrders, "open_tasks": openTasks,
-			"stock_sku": stockSKU, "fund_balance": fundBal,
+			"gate_inbound_today": gateInbound,
+			"wip_boards":         wipBoards,
+			"sellable_fg":        sellableFG,
+			"pending_farmer_pay": pendingPayAmt,
+			"pending_farmer_n":   pendingPayN,
+		},
+		"policy": gin.H{
+			"sellable": "finished on_hand - reserved",
+			"wip":      "board status / process_issue remain",
 		},
 	})
 	return true

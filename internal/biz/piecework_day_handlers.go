@@ -387,6 +387,7 @@ func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
 		INNER JOIN pd_process p ON p.id=i.process_id
 		WHERE COALESCE(i.worker_id,0)>0
 		  AND COALESCE(i.biz_status,'open')='work_done'
+		  AND (i.issue_kg - i.returned_kg - COALESCE(i.completed_kg,0)) <= 0.0005
 		  AND (i.issue_kg - i.returned_kg - COALESCE(i.wage_settled_kg,0)) > 0
 		  AND (COALESCE(NULLIF(p.pay_mode,''),'') IN ('weight','piece') OR (COALESCE(NULLIF(p.pay_mode,''),'')='' AND COALESCE(p.is_piecework,0)=1))
 		ORDER BY i.worker_id, i.process_id, i.id`)

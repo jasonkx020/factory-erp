@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS pd_routing_step (
   FOREIGN KEY(process_id) REFERENCES pd_process(id)
 );
 
-CREATE TABLE IF NOT EXISTS inv_box_code (
+CREATE TABLE IF NOT EXISTS inv_board_code (
   id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   product_id INTEGER NOT NULL,
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS inv_box_code (
   batch_no TEXT,
   qty DOUBLE PRECISION NOT NULL DEFAULT 0,
   weight DOUBLE PRECISION,
-  parent_box_id INTEGER,
+  parent_board_id INTEGER,
   current_process_id INTEGER,
   current_step_id INTEGER,
   task_id INTEGER,
@@ -284,7 +284,7 @@ CREATE TABLE IF NOT EXISTS pd_piece_issue_sheet (
 CREATE TABLE IF NOT EXISTS pd_process_return (
   id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
-  box_code TEXT NOT NULL,
+  board_code TEXT NOT NULL,
   process_id INTEGER,
   step_id INTEGER,
   warehouse_id INTEGER NOT NULL,
@@ -429,7 +429,7 @@ CREATE TABLE IF NOT EXISTS pur_weigh_ticket (
   biz_date TEXT NOT NULL,
   source_type TEXT NOT NULL DEFAULT 'self',
   image_url TEXT,
-  box_code TEXT,
+  board_code TEXT,
   warehouse_id INTEGER,
   plate_no TEXT,
   freight_fee DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -485,23 +485,23 @@ CREATE TABLE IF NOT EXISTS pd_station_flow_log (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS destroy_reason TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS destroy_reason TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS destroyed_at TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS destroyed_at TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS destroyed_by INTEGER;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS destroyed_by INTEGER;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS trace_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS trace_code TEXT NOT NULL DEFAULT '';
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS origin TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS origin TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS receive_date TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS receive_date TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS source_type TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS source_type TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE pd_process ADD COLUMN IF NOT EXISTS pay_mode TEXT NOT NULL DEFAULT 'none';
 
@@ -627,23 +627,23 @@ CREATE INDEX IF NOT EXISTS idx_pd_process_move_alloc_move ON pd_process_move_all
 
 CREATE INDEX IF NOT EXISTS idx_pd_board_process_yield_trace ON pd_board_process_yield (trace_code, process_id);
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS destroy_reason TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS destroy_reason TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS destroyed_at TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS destroyed_at TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS destroyed_by INTEGER;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS destroyed_by INTEGER;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS trace_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS trace_code TEXT NOT NULL DEFAULT '';
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS origin TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS origin TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS receive_date TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS receive_date TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS source_type TEXT;
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS source_type TEXT;
 
-ALTER TABLE inv_box_code ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE inv_board_code ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE pd_process ADD COLUMN IF NOT EXISTS pay_mode TEXT NOT NULL DEFAULT 'none';
 

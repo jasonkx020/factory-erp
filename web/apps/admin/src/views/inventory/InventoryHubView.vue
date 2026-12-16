@@ -28,10 +28,12 @@ const balanceCols: MobileCardColumn[] = [
 ]
 const availabilityCols: MobileCardColumn[] = [
   { prop: 'product_id', label: '物料', primary: true },
-  { prop: 'warehouse_id', label: '仓' },
+  { prop: 'warehouse_name', label: '仓' },
+  { prop: 'stock_class', label: '类别' },
   { prop: 'on_hand', label: '在手' },
   { prop: 'reserved', label: '占用' },
   { prop: 'available', label: '可用' },
+  { prop: 'sellable', label: '可售' },
 ]
 const txnCols: MobileCardColumn[] = [
   { prop: 'doc_no', label: '单号', primary: true },
@@ -598,13 +600,16 @@ watch([active, transferTab, assembleTab], refresh)
 
       <!-- 可用量 -->
       <template v-else-if="active === 'availability'">
+        <p class="hint">可用 = 在手 − 占用；可售仅成品仓，发货只扣可售。</p>
         <TableOrCards :data="list" :loading="loading" :columns="availabilityCols">
           <el-table :data="list" size="small">
-            <el-table-column prop="warehouse_id" label="仓" width="80" />
+            <el-table-column prop="warehouse_name" label="仓" min-width="100" />
+            <el-table-column prop="stock_class" label="类别" width="90" />
             <el-table-column prop="product_id" label="物料" width="90" />
             <el-table-column prop="on_hand" label="在手" width="100" />
             <el-table-column prop="reserved" label="占用" width="100" />
             <el-table-column prop="available" label="可用" width="100" />
+            <el-table-column prop="sellable" label="可售" width="100" />
           </el-table>
         </TableOrCards>
       </template>
@@ -1149,6 +1154,7 @@ watch([active, transferTab, assembleTab], refresh)
 .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .head h2 { margin: 0; font-size: 18px; }
 .mb { margin-bottom: 12px; }
+.hint { margin: 0 0 10px; color: #6b7c85; font-size: 13px; }
 .trace {
   background: #f6f8fa;
   padding: 12px;

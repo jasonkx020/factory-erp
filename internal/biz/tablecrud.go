@@ -84,7 +84,7 @@ func (s *Services) tableList(c *gin.Context, spec *tablespec.Spec) {
 		api.FailJSON(c, "DB_ERROR")
 		return
 	}
-	if spec.Table == "inv_box_code" {
+	if spec.Table == "inv_board_code" {
 		s.enrichBoxCodeRows(list)
 		api.OK(c, gin.H{
 			"list": list, "total": total, "page_num": pageNum, "page_size": pageSize,
@@ -135,7 +135,7 @@ func (s *Services) tableGet(c *gin.Context, spec *tablespec.Spec) {
 
 func (s *Services) tableCreate(c *gin.Context, spec *tablespec.Spec) {
 	body := bindBody(c)
-	if spec.Table == "inv_box_code" {
+	if spec.Table == "inv_board_code" {
 		if asInt64Or0(body["product_id"]) <= 0 {
 			api.FailJSON(c, "PRODUCT_REQUIRED")
 			return
@@ -159,7 +159,7 @@ func (s *Services) tableCreate(c *gin.Context, spec *tablespec.Spec) {
 	if spec.Status != "" {
 		if _, ok := body[spec.Status]; !ok {
 			body[spec.Status] = "draft"
-			if spec.Table == "pd_routing" || spec.Table == "inv_box_code" {
+			if spec.Table == "pd_routing" || spec.Table == "inv_board_code" {
 				body[spec.Status] = "active"
 			}
 			if spec.Table == "pd_flow_event" {
@@ -196,7 +196,7 @@ func (s *Services) tableCreate(c *gin.Context, spec *tablespec.Spec) {
 		}
 	}
 	body["id"] = id
-	if spec.Table == "inv_box_code" {
+	if spec.Table == "inv_board_code" {
 		w := asFloatOr0(body["weight"])
 		if w <= 0 {
 			w = asFloatOr0(body["qty"])
@@ -204,7 +204,7 @@ func (s *Services) tableCreate(c *gin.Context, spec *tablespec.Spec) {
 		if w > 0 {
 			code := strOr(body["code"])
 			if code == "" {
-				_ = s.DB.QueryRow(`SELECT code FROM inv_box_code WHERE id=?`, id).Scan(&code)
+				_ = s.DB.QueryRow(`SELECT code FROM inv_board_code WHERE id=?`, id).Scan(&code)
 			}
 			_ = s.autoStockProduceInBox(code, id, asInt64Or0(body["warehouse_id"]), asInt64Or0(body["product_id"]), w)
 		}

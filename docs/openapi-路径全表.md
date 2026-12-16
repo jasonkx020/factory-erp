@@ -136,11 +136,12 @@
 | 1 | 库存管理 | 商品调价组装拆分 | POST | `/api/v1/inventory/assemble-splits/{id}/post` | 组装拆分-过账 |
 | 1 | 库存管理 | 可用量分析 | GET | `/api/v1/inventory/availability` | 可用量分析 |
 | 1 | 库存管理 | 库存查询 | GET | `/api/v1/inventory/balances` | 库存查询-列表 |
-| 1 | 库存管理 | 箱码管理 | GET | `/api/v1/inventory/box-codes` | 箱码-列表/查询 |
-| 1 | 库存管理 | 箱码管理 | POST | `/api/v1/inventory/box-codes` | 箱码-生成 |
-| 1 | 库存管理 | 箱码管理 | GET | `/api/v1/inventory/box-codes/trace/{code}` | 箱码-追溯 |
-| 1 | 库存管理 | 箱码管理 | GET | `/api/v1/inventory/box-codes/{id}` | 箱码-详情 |
-| 1 | 库存管理 | 箱码管理 | POST | `/api/v1/inventory/box-codes/{id}/bind` | 箱码-绑定 |
+| 1 | 库存管理 | 板码管理 | GET | `/api/v1/inventory/board-codes` | 板码-列表/查询 |
+| 1 | 库存管理 | 板码管理 | GET | `/api/v1/inventory/box-codes` | 板码-列表/查询（兼容） |
+| 1 | 库存管理 | 板码管理 | POST | `/api/v1/inventory/box-codes` | 板码-生成 |
+| 1 | 库存管理 | 板码管理 | GET | `/api/v1/inventory/box-codes/trace/{code}` | 板码-追溯 |
+| 1 | 库存管理 | 板码管理 | GET | `/api/v1/inventory/box-codes/{id}` | 板码-详情 |
+| 1 | 库存管理 | 板码管理 | POST | `/api/v1/inventory/box-codes/{id}/bind` | 板码-绑定 |
 | 1 | 库存管理 | 物料调拨耗用 | GET | `/api/v1/inventory/consumes` | 生产耗用-列表 |
 | 1 | 库存管理 | 物料调拨耗用 | POST | `/api/v1/inventory/consumes` | 生产耗用-新建 |
 | 1 | 库存管理 | 物料调拨耗用 | GET | `/api/v1/inventory/consumes/{id}` | 生产耗用-详情 |
@@ -520,6 +521,7 @@
 | 2 | 采购管理 | 采购任务管理 | PUT | `/api/v1/purchase/tasks/{id}` | 采购任务-更新 |
 | 2 | 采购管理 | 采购任务管理 | POST | `/api/v1/purchase/tasks/{id}/assign` | 采购任务-分派 |
 | 2 | 采购管理 | 采购任务管理 | POST | `/api/v1/purchase/tasks/{id}/complete` | 采购任务-完成 |
+| 2 | 采购管理 | 采购任务管理 | POST | `/api/v1/purchase/tasks/{id}/cancel` | 采购任务-撤销（仅待认领） |
 | 2 | 采购管理 | 原料溯源 | GET | `/api/v1/purchase/trace-lots/{code}` | 追溯码-反查 |
 | 2 | 采购管理 | 过磅收货 | GET | `/api/v1/purchase/weigh-tickets` | 过磅单-列表 |
 | 2 | 采购管理 | 过磅收货 | POST | `/api/v1/purchase/weigh-tickets` | 过磅单-新建 |

@@ -358,6 +358,6 @@ func seedSales(db *sql.DB) {
 	_, _ = db.Exec(`INSERT INTO sl_self_order_rule(id, name, enabled, min_qty, allow_products_json, remark) VALUES
  (1, '默认自助下单规则', 1, 50, '[3]', '袋装木薯丁最小 50')`)
 	// ensure finished goods stock for demo shipping
-	_, _ = db.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, box_code_id, qty)
+	_, _ = db.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, board_code_id, qty)
 		VALUES(3, 0, 3, 'FG-SEED', 0, 5000)`)
 }

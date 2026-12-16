@@ -179,7 +179,7 @@ func maskTaskPayloadForWarehouse(src map[string]interface{}) map[string]interfac
 		"product_id": true, "plate_no": true, "gross_weight": true, "deduct_rate": true, "deduct_weight": true,
 		"reject_weight": true, "net_weight": true, "image_url": true, "cold_store_type": true,
 		"warehouse_id": true, "receive_kind": true, "status": true, "bag_qty": true, "channel": true,
-		"biz_date": true, "box_code": true, "qc_result": true, "grade": true,
+		"biz_date": true, "board_code": true, "qc_result": true, "grade": true,
 		"image_urls": true, "verify_images": true, "site_photos": true,
 		"weigh_ticket_id": true, "biz_id": true, "box_stockin_ready": true,
 	}

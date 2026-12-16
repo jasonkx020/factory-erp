@@ -24,7 +24,7 @@ func (m *Module) Capabilities() []string {
 	return []string{
 		"weigh",          // 过磅收货
 		"station_pass",   // 工序过站
-		"box_code",       // 箱码/板码
+		"board_code",       // 箱码/板码
 		"piecework_day",  // 计件日结（事实归 MES）
 		"pending_inbound", // 待入库
 		"qc_basic",       // 必要质检
@@ -40,7 +40,7 @@ func (m *Module) RegisterExtra(r *gin.RouterGroup) {
 			"routes": gin.H{
 				"weigh":         "/api/v1/purchase/weigh-tickets",
 				"station_pass":  "/api/v1/production/station-flows",
-				"box_code":      "/api/v1/inventory/box-codes",
+				"board_code":      "/api/v1/inventory/box-codes",
 				"piecework_day": "/api/v1/production/piecework-days",
 			},
 			"payroll_note": "计件事实在 MES；发薪与工资单在 ERP（同端口同租户）",

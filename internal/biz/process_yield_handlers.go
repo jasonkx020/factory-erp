@@ -42,7 +42,7 @@ func (s *Services) snapshotTraceProcessYield(trace string, processID int64) (inp
 	}
 	lossRate = yieldLossRate(inputKg, lossKg)
 	boardCount := 0
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)`, trace).Scan(&boardCount)
 	_, _ = s.DB.Exec(`INSERT INTO pd_trace_process_yield(trace_code, process_id, input_kg, output_kg, loss_kg, loss_rate, board_count)
 		VALUES(?,?,?,?,?,?,?)
@@ -105,7 +105,7 @@ func (s *Services) snapshotTraceYield(trace string) {
 	outRows.Close()
 
 	boardCount := 0
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_box_code
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_board_code
 		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)`, trace).Scan(&boardCount)
 
 	for pid, a := range byProc {

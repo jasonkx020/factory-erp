@@ -27,7 +27,7 @@ func (s *Services) stockInNewBoardFrom(old *boardState, warehouseID, processID, 
 	var farmerID int64
 	var trace, origin, receiveDate, sourceType string
 	_ = s.DB.QueryRow(`SELECT COALESCE(farmer_id,0), COALESCE(trace_code,''), COALESCE(origin,''), COALESCE(receive_date,''), COALESCE(source_type,'')
-		FROM inv_box_code WHERE id=?`, old.ID).Scan(&farmerID, &trace, &origin, &receiveDate, &sourceType)
+		FROM inv_board_code WHERE id=?`, old.ID).Scan(&farmerID, &trace, &origin, &receiveDate, &sourceType)
 	if trace == "" {
 		trace = old.Trace
 	}
@@ -40,7 +40,7 @@ func (s *Services) stockInNewBoardFrom(old *boardState, warehouseID, processID, 
 		return "", 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.Exec(`INSERT INTO inv_box_code(code, product_id, warehouse_id, batch_no, qty, weight, parent_box_id,
+	res, err := tx.Exec(`INSERT INTO inv_board_code(code, product_id, warehouse_id, batch_no, qty, weight, parent_board_id,
 		current_process_id, current_step_id, task_id, work_order_id, farmer_id, trace_code, origin, receive_date, source_type, status)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open')`,
 		newCode, productID, warehouseID, time.Now().Format("20060102"), qty, qty, old.ID,
@@ -51,7 +51,7 @@ func (s *Services) stockInNewBoardFrom(old *boardState, warehouseID, processID, 
 	}
 	newID, _ = res.LastInsertId()
 	if newID <= 0 {
-		_ = tx.QueryRow(`SELECT id FROM inv_box_code WHERE code=?`, newCode).Scan(&newID)
+		_ = tx.QueryRow(`SELECT id FROM inv_board_code WHERE code=?`, newCode).Scan(&newID)
 	}
 	key := fmt.Sprintf("produce-in:%d", newID)
 	if err := s.enqueueIntegration(tx, "stock_move", key, integration.StockMove{
@@ -63,7 +63,7 @@ func (s *Services) stockInNewBoardFrom(old *boardState, warehouseID, processID, 
 		ProductID:      productID,
 		Qty:            qty,
 		Direction:      "in",
-		BoxCodeID:      newID,
+		BoardCodeID:      newID,
 		Remark:         "auto:" + newCode,
 	}); err != nil {
 		return newCode, newID, err
@@ -94,7 +94,7 @@ func (s *Services) autoStockProduceInBox(boxCode string, boxID, warehouseID, pro
 		ProductID:      productID,
 		Qty:            qty,
 		Direction:      "in",
-		BoxCodeID:      boxID,
+		BoardCodeID:      boxID,
 		Remark:         "auto:" + boxCode,
 	})
 	return err

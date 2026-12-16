@@ -176,7 +176,7 @@ function eventFields(ev: Row): Field[] {
   }
   if (step === 'box') {
     return [
-      ...(ev.box_code ? [{ label: codeLabel.value, value: String(ev.box_code) }] : []),
+      ...((ev.board_code || ev.box_code) ? [{ label: codeLabel.value, value: String((ev.board_code || ev.box_code)) }] : []),
       ...(ev.box_id ? [{ label: `${short.value}ID`, value: String(ev.box_id) }] : []),
     ]
   }
@@ -302,7 +302,7 @@ const signatureValid = computed(() => {
 async function load(code?: string) {
   const c = String(code ?? inputCode.value ?? props.code ?? '').trim()
   if (!c) {
-    ElMessage.warning(`请输入溯源批号 / 溯源码 / ${codeLabel.value} / 过磅单号`)
+    ElMessage.warning(`请输入溯源码 / 溯源码 / ${codeLabel.value} / 过磅单号`)
     return
   }
   inputCode.value = c
@@ -353,7 +353,7 @@ onMounted(() => {
       <el-input
         v-model="inputCode"
         clearable
-        :placeholder="`溯源批号 / T1- / ${codeLabel} / 过磅单号`"
+        :placeholder="`溯源码 / T1- / ${codeLabel} / 过磅单号`"
         @keyup.enter="load()"
       />
       <el-button type="primary" @click="load()">倒查</el-button>

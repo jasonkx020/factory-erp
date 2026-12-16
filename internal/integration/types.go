@@ -11,7 +11,7 @@ type StockMove struct {
 	Qty            float64 `json:"qty"`
 	Direction      string  `json:"direction"`
 	BatchNo        string  `json:"batch_no"`
-	BoxCodeID      int64   `json:"box_code_id"`
+	BoardCodeID     int64   `json:"board_code_id"`
 	ClearBox       bool    `json:"clear_box"`
 	Remark         string  `json:"remark"`
 }

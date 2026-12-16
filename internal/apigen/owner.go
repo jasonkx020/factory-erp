@@ -35,6 +35,7 @@ func ownerOf(openapiPath string) string {
 		"/api/v1/purchase/weigh-flow",
 		"/api/v1/purchase/trace-batch-codes",
 		"/api/v1/purchase/trace-lots",
+		"/api/v1/inventory/board-codes",
 		"/api/v1/inventory/box-codes",
 		"/api/v1/inventory/weighbridges",
 		"/api/v1/inventory/workshop-stocktakes",

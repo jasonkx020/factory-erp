@@ -99,7 +99,7 @@ class _ProcessPendingApprovePageState extends State<ProcessPendingApprovePage> w
     final expected = _normTrace(expectedTrace);
     if (expected.isEmpty) return true;
     final r = await context.read<AuthState>().api.get(
-          '/inventory/box-codes/trace/${Uri.encodeComponent(boardCode)}',
+          '/inventory/board-codes/trace/${Uri.encodeComponent(boardCode)}',
         );
     if (!mounted) return false;
     if (!r.ok) {
@@ -254,7 +254,7 @@ class _ProcessPendingApprovePageState extends State<ProcessPendingApprovePage> w
         'photo_url': photo,
         'image_url': photo,
         'board_code': board,
-        'box_code': board,
+        'board_code': board,
       },
       timeout: const Duration(seconds: 45),
     );

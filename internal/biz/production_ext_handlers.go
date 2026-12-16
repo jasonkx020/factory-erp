@@ -161,6 +161,12 @@ func (s *Services) handleProductionExt(c *gin.Context, method, openapiPath, acti
 		return s.handleBoardClose(c, method, openapiPath, action)
 	case strings.HasPrefix(openapiPath, "/api/v1/production/board-issues"):
 		return s.handleBoardIssues(c, method, openapiPath, action)
+	case strings.HasPrefix(openapiPath, "/api/v1/production/lineage"):
+		if method == "GET" {
+			return s.handleLineageQuery(c)
+		}
+		api.FailJSON(c, "METHOD_NOT_ALLOWED")
+		return true
 	case strings.HasPrefix(openapiPath, "/api/v1/production/process-issues"):
 		return s.handleProcessIssuesAPI(c, method, openapiPath, action)
 	case strings.HasPrefix(openapiPath, "/api/v1/production/process-stock-ins"):

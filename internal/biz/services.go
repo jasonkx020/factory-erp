@@ -77,7 +77,7 @@ func (s *Services) Handle(c *gin.Context, method, openapiPath, resourceKey, acti
 		return true
 	case openapiPath == "/api/v1/inventory/stock-txns" || strings.HasPrefix(openapiPath, "/api/v1/inventory/stock-txns/{id}"):
 		return s.handleStockTxns(c, method, action)
-	case strings.HasPrefix(openapiPath, "/api/v1/inventory/") && !strings.Contains(openapiPath, "/box-codes") && !strings.Contains(openapiPath, "/weighbridges"):
+	case strings.HasPrefix(openapiPath, "/api/v1/inventory/") && !strings.Contains(openapiPath, "/box-codes") && !strings.Contains(openapiPath, "/board-codes") && !strings.Contains(openapiPath, "/weighbridges"):
 		if s.handleInventoryExt(c, method, openapiPath, action) {
 			return true
 		}
@@ -131,11 +131,11 @@ func (s *Services) Handle(c *gin.Context, method, openapiPath, resourceKey, acti
 		if s.handleSystemAdmin(c, method, openapiPath, resourceKey, action) {
 			return true
 		}
-	case strings.Contains(openapiPath, "/inventory/box-codes/") && strings.HasSuffix(openapiPath, "/destroy") && method == "POST":
+	case (strings.Contains(openapiPath, "/inventory/box-codes/") || strings.Contains(openapiPath, "/inventory/board-codes/")) && strings.HasSuffix(openapiPath, "/destroy") && method == "POST":
 		return s.destroyBoxCode(c)
-	case strings.Contains(openapiPath, "/inventory/box-codes/") && strings.HasSuffix(openapiPath, "/recycle") && method == "POST":
+	case (strings.Contains(openapiPath, "/inventory/box-codes/") || strings.Contains(openapiPath, "/inventory/board-codes/")) && strings.HasSuffix(openapiPath, "/recycle") && method == "POST":
 		return s.recycleBoxCode(c)
-	case strings.Contains(openapiPath, "/inventory/box-codes/trace/"):
+	case strings.Contains(openapiPath, "/inventory/box-codes/trace/") || strings.Contains(openapiPath, "/inventory/board-codes/trace/"):
 		return s.handleBoxTrace(c)
 	case strings.HasPrefix(openapiPath, "/api/v1/payroll/"):
 		return s.handlePayroll(c, method, action, openapiPath)
@@ -345,7 +345,7 @@ func (s *Services) adjustBalanceBatch(warehouseID, productID int64, batchNo stri
 			warehouseID, productID).Scan(&id, &qty)
 	}
 	if err == sql.ErrNoRows {
-		_, err = s.DB.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, box_code_id, qty) VALUES(?,0,?,?,0,?)`,
+		_, err = s.DB.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, board_code_id, qty) VALUES(?,0,?,?,0,?)`,
 			warehouseID, productID, batchNo, delta)
 		return err
 	}
@@ -452,28 +452,7 @@ ORDER BY b.id`)
 	api.OK(c, gin.H{"list": list, "total": len(list), "by_product": summary})
 }
 
-func (s *Services) listAvailability(c *gin.Context) {
-	rows, err := s.DB.Query(`
-SELECT b.warehouse_id, b.product_id, b.qty,
-  COALESCE((SELECT SUM(qty) FROM inv_reservation r WHERE r.warehouse_id=b.warehouse_id AND r.product_id=b.product_id AND r.status='active'),0)
-FROM inv_balance b`)
-	if err != nil {
-		api.FailJSON(c, "DB_ERROR")
-		return
-	}
-	defer rows.Close()
-	list := []gin.H{}
-	for rows.Next() {
-		var wh, pid int64
-		var onHand, reserved float64
-		_ = rows.Scan(&wh, &pid, &onHand, &reserved)
-		list = append(list, gin.H{
-			"warehouse_id": wh, "product_id": pid,
-			"on_hand": onHand, "reserved": reserved, "available": onHand - reserved,
-		})
-	}
-	api.OK(c, gin.H{"list": list})
-}
+// listAvailability implemented in stock_policy.go (single sellable口径).
 
 func (s *Services) postStockTxn(c *gin.Context) {
 	id := paramID(c)
@@ -531,13 +510,13 @@ func (s *Services) postStockTxn(c *gin.Context) {
 		}
 		var bid int64
 		var onHand float64
-		err = tx.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND batch_no='' AND location_id=0 AND box_code_id=0`, wh, l.pid).Scan(&bid, &onHand)
+		err = tx.QueryRow(`SELECT id, qty FROM inv_balance WHERE warehouse_id=? AND product_id=? AND batch_no='' AND location_id=0 AND board_code_id=0`, wh, l.pid).Scan(&bid, &onHand)
 		if err == sql.ErrNoRows {
 			if delta < 0 {
 				api.FailJSON(c, "INSUFFICIENT_STOCK")
 				return
 			}
-			_, err = tx.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, box_code_id, qty) VALUES(?,0,?,'',0,?)`, wh, l.pid, delta)
+			_, err = tx.Exec(`INSERT INTO inv_balance(warehouse_id, location_id, product_id, batch_no, board_code_id, qty) VALUES(?,0,?,'',0,?)`, wh, l.pid, delta)
 		} else if err == nil {
 			nq := onHand + delta
 			if nq < -0.0001 {

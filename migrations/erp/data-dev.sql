@@ -307,7 +307,7 @@ INSERT INTO hr_employee(id, emp_no, name, org_id, dept_id, team_id, job_title, e
  (3, 'E0205', '固定工甲', 1, 2, 2, '收货员', 'fixed', '13800001003', 'EMP0205', '450103199702021003', 'active')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO inv_box_code(id, code, product_id, warehouse_id, batch_no, qty, weight, current_process_id, current_step_id, status) VALUES
+INSERT INTO inv_board_code(id, code, product_id, warehouse_id, batch_no, qty, weight, current_process_id, current_step_id, status) VALUES
  (1, 'BX-RAW-DEMO', 1, 1, 'B0801', 1000, 1000, 8, 1, 'open')
 ON CONFLICT DO NOTHING;
 
@@ -380,7 +380,7 @@ SELECT setval(pg_get_serial_sequence('iam_admin_group', 'id'), COALESCE((SELECT 
 SELECT setval(pg_get_serial_sequence('iam_login_policy', 'id'), COALESCE((SELECT MAX(id) FROM iam_login_policy), 1));
 SELECT setval(pg_get_serial_sequence('iam_role', 'id'), COALESCE((SELECT MAX(id) FROM iam_role), 1));
 SELECT setval(pg_get_serial_sequence('iam_user', 'id'), COALESCE((SELECT MAX(id) FROM iam_user), 1));
-SELECT setval(pg_get_serial_sequence('inv_box_code', 'id'), COALESCE((SELECT MAX(id) FROM inv_box_code), 1));
+SELECT setval(pg_get_serial_sequence('inv_board_code', 'id'), COALESCE((SELECT MAX(id) FROM inv_board_code), 1));
 SELECT setval(pg_get_serial_sequence('inv_warehouse', 'id'), COALESCE((SELECT MAX(id) FROM inv_warehouse), 1));
 SELECT setval(pg_get_serial_sequence('pd_process', 'id'), COALESCE((SELECT MAX(id) FROM pd_process), 1));
 SELECT setval(pg_get_serial_sequence('pd_routing', 'id'), COALESCE((SELECT MAX(id) FROM pd_routing), 1));

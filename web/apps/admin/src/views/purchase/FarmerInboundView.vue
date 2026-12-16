@@ -59,7 +59,7 @@ const arrivalCols: MobileCardColumn[] = [
 const ticketCols = computed<MobileCardColumn[]>(() => [
   { prop: 'doc_no', label: '单号', primary: true },
   { prop: 'receive_kind', label: '模式' },
-  { prop: 'batch_no', label: '溯源批号' },
+  { prop: 'batch_no', label: '溯源码' },
   { prop: 'party_name', label: '姓名' },
   { prop: 'farmer_name', label: '农户' },
   { prop: 'gross_weight', label: '入场重量' },
@@ -413,7 +413,7 @@ async function validateBatch() {
   batchBoundFarmer.value = ''
   if (!code) {
     batchValid.value = false
-    return ElMessage.warning('请填写溯源批号')
+    return ElMessage.warning('请填写溯源码')
   }
   const res = await purchaseApi.validateTraceBatchCode({
     code,
@@ -464,7 +464,7 @@ async function uploadSitePhoto(file: File) {
 
 async function createWeigh() {
   weighForm.receive_kind = 'gate'
-  if (!weighForm.batch_no) return ElMessage.warning('溯源批号必填')
+  if (!weighForm.batch_no) return ElMessage.warning('溯源码必填')
   if (!batchValid.value) {
     await validateBatch()
     if (!batchValid.value) return
@@ -706,7 +706,7 @@ watch(
                 title="入厂后由仓管扫溯源分板入库；农户结算环节可在「系统管理 → 基础设置」配置"
                 style="margin-bottom:12px"
               />
-              <el-form-item label="溯源批号">
+              <el-form-item label="溯源码">
                 <div style="width:100%">
                   <el-radio-group v-model="batchInputMode" size="small" style="margin-bottom:8px" @change="batchValid = false; batchBoundFarmer = ''">
                     <el-radio-button value="scan">扫描输入</el-radio-button>
