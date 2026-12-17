@@ -223,6 +223,7 @@ const batchBoundFarmer = ref('')
 const batchInputMode = ref<'scan' | 'manual'>('manual')
 const farmerOptions = ref<Row[]>([])
 const farmerSearchLoading = ref(false)
+const originOptions = ref<string[]>([])
 const onsiteFarmerDlg = ref(false)
 const onsiteFarmer = reactive({ name: '', mobile: '', origin: '' })
 const varieties = ref<Row[]>([])
@@ -366,9 +367,26 @@ async function searchFarmers(q: string) {
   }
 }
 
+async function loadOriginOptions(supplierId: number) {
+  if (!supplierId) {
+    originOptions.value = []
+    return
+  }
+  const res = await purchaseApi.originAddresses(supplierId)
+  const list = ((res.data as { list?: Row[] })?.list) || []
+  originOptions.value = list
+    .map((x) => String(x.address || '').trim())
+    .filter(Boolean)
+  if (!weighForm.origin && originOptions.value.length) {
+    const def = list.find((x) => x.is_default)
+    weighForm.origin = String((def || list[0])?.address || '')
+  }
+}
+
 function applyFarmer(row: Row | undefined) {
   if (!row) {
     weighForm.farmer_id = 0
+    originOptions.value = []
     return
   }
   weighForm.farmer_id = Number(row.id || 0)
@@ -377,6 +395,7 @@ function applyFarmer(row: Row | undefined) {
   weighForm.origin = String(row.origin || weighForm.origin || '')
   const price = Number(row.default_unit_price || 0)
   if (price > 0) weighForm.unit_price = price
+  void loadOriginOptions(weighForm.farmer_id)
 }
 
 function onFarmerSelect(id: number) {
@@ -765,7 +784,19 @@ watch(
                 </el-form-item>
                 <el-form-item label="姓名"><el-input v-model="weighForm.party_name" /></el-form-item>
                 <el-form-item label="电话"><el-input v-model="weighForm.party_mobile" /></el-form-item>
-                <el-form-item label="产地"><el-input v-model="weighForm.origin" /></el-form-item>
+                <el-form-item label="产地">
+                  <el-select
+                    v-model="weighForm.origin"
+                    filterable
+                    allow-create
+                    clearable
+                    default-first-option
+                    placeholder="下拉选用或手输新地址"
+                    style="width:100%"
+                  >
+                    <el-option v-for="a in originOptions" :key="a" :label="a" :value="a" />
+                  </el-select>
+                </el-form-item>
               </template>
               <el-form-item label="品种">
                 <el-select

@@ -71,6 +71,30 @@ func validateSupplierKYC(partyKind string, body map[string]interface{}) string {
 	return ""
 }
 
+// mergeSupplierKYCBody 更新时：请求空字段沿用库中已有证照/手机，避免 Admin 全量提交空 URL 误判 KYC 失败。
+func mergeSupplierKYCBody(body, before map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(body)+8)
+	for k, v := range body {
+		out[k] = v
+	}
+	if before == nil {
+		return out
+	}
+	for _, k := range []string{
+		"mobile", "legal_mobile",
+		"id_card_front_url", "id_card_back_url",
+		"bank_card_front_url", "license_copy_url",
+	} {
+		if strings.TrimSpace(strOr(out[k])) != "" {
+			continue
+		}
+		if v := strings.TrimSpace(strOr(before[k])); v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 func (s *Services) allocSupplierCode(prefix string) string {
 	return fmt.Sprintf("%s%s", prefix, time.Now().Format("060102150405"))
 }
@@ -103,6 +127,9 @@ func (s *Services) ensureSupplierForWeigh(name, mobile, origin string) (int64, e
 	id, _ := res.LastInsertId()
 	if id == 0 {
 		_ = s.DB.QueryRow(`SELECT id FROM pur_supplier WHERE code=?`, code).Scan(&id)
+	}
+	if id > 0 && origin != "" {
+		s.rememberSupplierOriginAddr(id, origin)
 	}
 	return id, nil
 }

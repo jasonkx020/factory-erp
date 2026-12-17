@@ -30,6 +30,7 @@ async function onSubmit() {
   <div class="wrap">
     <div class="card">
       <a class="back" href="/login">← 厂内登录</a>
+      <img class="logo" src="/logo.png" alt="" width="64" height="64" />
       <h1>平台控制台</h1>
       <p class="sub">开通与管理租户 · 订阅台账（无支付）</p>
       <el-form label-position="top" @submit.prevent="onSubmit">
@@ -66,6 +67,16 @@ async function onSubmit() {
   margin-bottom: 12px;
   font-size: 13px;
   color: #0d7a6f;
+}
+.logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 4px auto 12px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
 }
 h1 {
   margin: 0 0 4px;

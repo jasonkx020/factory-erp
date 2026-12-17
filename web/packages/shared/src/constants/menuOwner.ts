@@ -1,4 +1,4 @@
-/** Admin 侧栏模块归属：与 internal/apigen/owner.go、isMesPath 对齐 */
+/** Admin 侧栏能力分区（现场 / 经营）；单端口 combined 下 API 均走同一 /api。 */
 
 export const MES_MENU_BADGE = 'MES'
 export const ERP_MENU_BADGE = 'ERP'
@@ -6,7 +6,7 @@ export const ERP_MENU_BADGE = 'ERP'
 export const ERP_CAPABILITY_LABEL = '经营 · ERP'
 export const MES_CAPABILITY_LABEL = '现场 · MES'
 
-/** 走 mes-api 的菜单模块名（跨业务域） */
+/** 侧栏「现场 · MES」能力分区的模块名（非独立端口） */
 export const MENU_OWNER_MES = new Set<string>([
   '工序定义',
   '工艺流程',

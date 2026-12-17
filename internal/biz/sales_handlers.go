@@ -187,8 +187,8 @@ func (s *Services) createSalesOrder(c *gin.Context, fromSelf bool) bool {
 		api.FailJSON(c, "CUSTOMER_REQUIRED")
 		return true
 	}
-	if s.loadCustomer(customerID)["id"] == nil {
-		api.FailJSON(c, "CUSTOMER_NOT_FOUND")
+	if code := s.assertCustomerCanTrade(customerID); code != "" {
+		api.FailJSON(c, code)
 		return true
 	}
 	lines := parseLines(body)
@@ -264,6 +264,13 @@ func (s *Services) createSalesOrder(c *gin.Context, fromSelf bool) bool {
 		amt := qty * price
 		total += amt
 		calcs = append(calcs, lineCalc{pid: pid, qty: qty, price: price, amount: amt, lockID: lid})
+	}
+	if code, snap := s.assertCustomerCreditOK(customerID, total); code != "" {
+		api.FailJSON(c, fmtCustomerCreditErr(snap))
+		return true
+	}
+	if shipAddr := strings.TrimSpace(strOr(body["ship_address"])); shipAddr != "" {
+		s.rememberCustomerShipAddr(customerID, shipAddr, strOr(body["ship_contact"]), strOr(body["ship_mobile"]))
 	}
 	res, err := s.DB.Exec(`INSERT INTO sl_sales_order(doc_no, customer_id, owner_user_id, status, source, price_lock_id, warehouse_id, total_amount, remark, created_by)
 		VALUES(?,?,?,?,?,?,?,?,?,?)`,

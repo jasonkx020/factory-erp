@@ -27,6 +27,8 @@ func (s *Services) handlePurchase(c *gin.Context, method, openapiPath, resourceK
 		return s.handleSupplierLicenses(c, method)
 	case strings.Contains(openapiPath, "/purchase/suppliers") && strings.Contains(openapiPath, "/supply-items"):
 		return s.handleSupplierSupplyItems(c, method)
+	case strings.Contains(openapiPath, "/purchase/suppliers") && strings.Contains(openapiPath, "/origin-addresses"):
+		return s.handleSupplierOriginAddresses(c, method)
 	case strings.Contains(openapiPath, "/purchase/suppliers") && strings.Contains(openapiPath, "/performance"):
 		return s.handleSupplierPerformanceOne(c)
 	case strings.HasPrefix(openapiPath, "/api/v1/purchase/suppliers"):
@@ -283,6 +285,9 @@ func (s *Services) createSupplier(c *gin.Context) bool {
 	if partyKind == "enterprise" {
 		s.syncSupplierBusinessLicense(id, strOrDef(body["uscc"], strOr(body["license_no"])), strOr(body["license_copy_url"]))
 	}
+	if o := strings.TrimSpace(strOr(body["origin"])); o != "" {
+		s.rememberSupplierOriginAddr(id, o)
+	}
 	after := s.loadSupplier(id)
 	s.writeSupplierChangeLog(c, id, "create", nil, after, "")
 	api.OK(c, after)
@@ -330,8 +335,11 @@ func (s *Services) updateSupplier(c *gin.Context) bool {
 		partyKind = normalizePartyKind(cur)
 	}
 	// 仅当请求带了证照相关字段时做 KYC 强校验（避免旧 Admin 工业品编辑被阻断）
-	if strOr(body["id_card_front_url"]) != "" || strOr(body["license_copy_url"]) != "" || strOr(body["mobile"]) != "" || strOr(body["legal_mobile"]) != "" {
-		if msg := validateSupplierKYC(partyKind, body); msg != "" {
+	// Admin 常全量提交 mobile，空照片 URL 表示「不改」——校验前与库内已有值合并
+	if strOr(body["id_card_front_url"]) != "" || strOr(body["id_card_back_url"]) != "" ||
+		strOr(body["license_copy_url"]) != "" || strOr(body["mobile"]) != "" || strOr(body["legal_mobile"]) != "" {
+		kycBody := mergeSupplierKYCBody(body, before)
+		if msg := validateSupplierKYC(partyKind, kycBody); msg != "" {
 			api.FailJSON(c, msg)
 			return true
 		}
@@ -368,6 +376,9 @@ func (s *Services) updateSupplier(c *gin.Context) bool {
 	}
 	if partyKind == "enterprise" && strOr(body["license_copy_url"]) != "" {
 		s.syncSupplierBusinessLicense(id, strOrDef(body["uscc"], strOr(body["license_no"])), strOr(body["license_copy_url"]))
+	}
+	if o := strings.TrimSpace(strOr(body["origin"])); o != "" {
+		s.rememberSupplierOriginAddr(id, o)
 	}
 	after := s.loadSupplier(id)
 	s.writeSupplierChangeLog(c, id, "update", before, after, "")

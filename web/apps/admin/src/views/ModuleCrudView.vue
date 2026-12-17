@@ -37,6 +37,8 @@ import {
 import MobileDataCards from '../components/mobile/MobileDataCards.vue'
 import { useIsMobile } from '../composables/useMediaQuery'
 import type { MobileCardColumn } from '../components/mobile/MobileDataCards.vue'
+import { PageShell, FilterBar, ListPageLayout, EntityDetailDrawer } from '../components/layout'
+import { moduleFieldLabel } from './moduleFieldLabels'
 
 type FieldKind = 'text' | 'status' | 'date' | 'month' | 'datetime' | 'ref'
 type RefKind = 'warehouse' | 'workshop' | 'employee' | 'user' | 'product' | 'customer' | 'supplier' | 'process' | 'order'
@@ -109,11 +111,13 @@ const cardColumns = computed<MobileCardColumn[]>(() => {
     cols.find((c) => c === 'name' || c === 'code' || c === 'doc_no' || c === 'title') || cols[0]
   return cols.map((col, i) => ({
     prop: col,
-    label: col,
+    label: moduleFieldLabel(col),
     primary: col === primaryProp,
     hideOnCard: cols.length > 8 && i >= 6 && !['status', 'name', 'code', 'doc_no', 'id'].includes(col) && col !== primaryProp,
   }))
 })
+
+const editTitle = computed(() => (editingId.value ? `编辑 · ${moduleName.value}` : `新建 · ${moduleName.value}`))
 
 async function load() {
   if (perm.isIamModule(moduleName.value) || perm.isSupplierModule(moduleName.value) || perm.isFarmerInboundModule(moduleName.value) || perm.isOnboardModule(moduleName.value) || perm.isEmployeeModule(moduleName.value) || perm.isDeptModule(moduleName.value) || perm.isHrOpsModule(moduleName.value) || perm.isSystemAdminModule(moduleName.value) || perm.isPayrollModule(moduleName.value)) return
@@ -250,29 +254,55 @@ watch(() => route.fullPath, load)
   />
   <WorkRecordView v-else-if="moduleName === '员工工作台账'" />
   <PayrollView v-else-if="perm.isPayrollModule(moduleName)" :module="moduleName" />
-  <div v-else class="panel">
-    <h2 class="title">{{ moduleName }}</h2>
-    <p class="desc">{{ domain }} → {{ moduleName }} · {{ meta?.list || '无路径' }}</p>
-    <div class="toolbar">
-      <el-button v-if="meta?.create && !meta.readOnly" type="primary" @click="openCreate">
-        {{ meta?.actionOnly ? '执行' : '新建' }}
-      </el-button>
-      <el-button v-if="meta?.list" @click="load">刷新</el-button>
-      <el-tag v-if="meta?.actionOnly" type="warning" size="small">操作型模块</el-tag>
-      <span class="spacer" />
-      <span class="muted">共 {{ total }} 条</span>
-    </div>
-    <el-table v-if="!isMobile" v-loading="loading" :data="list" stripe border style="width:100%">
-      <el-table-column
-        v-for="col in visibleColumns()"
-        :key="col"
-        :prop="col"
-        :label="col"
-        min-width="120"
-        show-overflow-tooltip
-      />
-      <el-table-column label="操作" width="260" fixed="right">
-        <template #default="{ row }">
+  <div v-else class="module-crud">
+    <PageShell :title="moduleName" :hint="`${domain} → ${moduleName} · ${meta?.list || '无路径'}`" />
+    <ListPageLayout>
+      <template #filter>
+        <FilterBar>
+          <el-tag v-if="meta?.actionOnly" type="warning" size="small">操作型模块</el-tag>
+          <span class="muted">共 {{ total }} 条</span>
+          <template #actions>
+            <el-button v-if="meta?.list" @click="load">刷新</el-button>
+            <el-button v-if="meta?.create && !meta.readOnly" type="primary" @click="openCreate">
+              {{ meta?.actionOnly ? '执行' : '新建' }}
+            </el-button>
+          </template>
+        </FilterBar>
+      </template>
+      <el-table v-if="!isMobile" v-loading="loading" :data="list" stripe border size="small" style="width:100%">
+        <el-table-column
+          v-for="col in visibleColumns()"
+          :key="col"
+          :prop="col"
+          :label="moduleFieldLabel(col)"
+          min-width="120"
+          show-overflow-tooltip
+        />
+        <el-table-column label="操作" width="260" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="meta?.update && !meta.readOnly" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button
+              v-for="act in (meta?.actions || [])"
+              :key="act"
+              link
+              type="success"
+              @click="onAction(row, act)"
+            >{{ act }}</el-button>
+            <el-button v-if="(meta?.remove || meta?.detail) && !meta.readOnly" link type="danger" @click="onDelete(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <MobileDataCards
+        v-else
+        :data="list"
+        :loading="loading"
+        :columns="cardColumns"
+      >
+        <template #extra="{ row }">
+          <el-tag v-if="row.status != null" size="small">{{ row.status }}</el-tag>
+        </template>
+        <template #actions="{ row }">
           <el-button v-if="meta?.update && !meta.readOnly" link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button
             v-for="act in (meta?.actions || [])"
@@ -283,34 +313,12 @@ watch(() => route.fullPath, load)
           >{{ act }}</el-button>
           <el-button v-if="(meta?.remove || meta?.detail) && !meta.readOnly" link type="danger" @click="onDelete(row)">删除</el-button>
         </template>
-      </el-table-column>
-    </el-table>
+      </MobileDataCards>
+    </ListPageLayout>
 
-    <MobileDataCards
-      v-else
-      :data="list"
-      :loading="loading"
-      :columns="cardColumns"
-    >
-      <template #extra="{ row }">
-        <el-tag v-if="row.status != null" size="small">{{ row.status }}</el-tag>
-      </template>
-      <template #actions="{ row }">
-        <el-button v-if="meta?.update && !meta.readOnly" link type="primary" @click="openEdit(row)">编辑</el-button>
-        <el-button
-          v-for="act in (meta?.actions || [])"
-          :key="act"
-          link
-          type="success"
-          @click="onAction(row, act)"
-        >{{ act }}</el-button>
-        <el-button v-if="(meta?.remove || meta?.detail) && !meta.readOnly" link type="danger" @click="onDelete(row)">删除</el-button>
-      </template>
-    </MobileDataCards>
-
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑' : '新建'" :width="isMobile ? '95%' : '520px'">
-      <el-form label-width="100px">
-        <el-form-item v-for="k in formKeys.filter(x => x !== 'id')" :key="k" :label="k">
+    <EntityDetailDrawer v-model="dialogVisible" :title="editTitle" size="md">
+      <el-form label-width="110px" size="small">
+        <el-form-item v-for="k in formKeys.filter(x => x !== 'id')" :key="k" :label="moduleFieldLabel(k)">
           <template v-if="fieldKind(k).kind === 'status'">
             <EnumSelect v-model="(form[k] as string)" :options="STATUS_ACTIVE_OPTIONS" style="width:100%" />
           </template>
@@ -351,15 +359,11 @@ watch(() => route.fullPath, load)
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" @click="save">保存</el-button>
       </template>
-    </el-dialog>
+    </EntityDetailDrawer>
   </div>
 </template>
 
 <style scoped>
-.panel { background: #fff; border-radius: 8px; padding: 16px; border: 1px solid var(--border, #d5dde3); }
-.title { margin: 0 0 4px; font-size: 18px; }
-.desc { margin: 0 0 12px; color: #5c6b75; font-size: 13px; }
-.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.spacer { flex: 1; }
-.muted { color: #5c6b75; font-size: 13px; }
+.module-crud { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.muted { color: var(--muted); font-size: 13px; }
 </style>

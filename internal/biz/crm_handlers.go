@@ -38,9 +38,31 @@ func (s *Services) handleCRM(c *gin.Context, method, openapiPath, action string)
 }
 
 func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action string) bool {
+	s.ensureCustomerCommercialColumns()
 	switch {
+	case strings.Contains(path, "/ship-addresses"):
+		return s.handleCustomerShipAddresses(c, method)
+	case strings.Contains(path, "/change-logs"):
+		return s.listCustomerChangeLogs(c)
+	case strings.Contains(path, "/credit"):
+		id := paramID(c)
+		if s.loadCustomer(id)["id"] == nil {
+			api.FailJSON(c, "NOT_FOUND")
+			return true
+		}
+		api.OK(c, s.customerCreditSnapshot(id))
+		return true
+	case strings.Contains(path, "/freeze") && method == "POST":
+		return s.setCustomerTradeStatus(c, paramID(c), "frozen", "freeze", "冻结")
+	case strings.Contains(path, "/unfreeze") && method == "POST":
+		return s.setCustomerTradeStatus(c, paramID(c), "active", "unfreeze", "解冻")
+	case strings.Contains(path, "/blacklist") && method == "POST":
+		return s.setCustomerTradeStatus(c, paramID(c), "blacklist", "blacklist", "拉黑")
+	case strings.Contains(path, "/activate") && method == "POST":
+		return s.setCustomerTradeStatus(c, paramID(c), "active", "activate", "激活")
 	case strings.Contains(path, "/hide"):
 		id := paramID(c)
+		before := s.loadCustomer(id)
 		hidden := 1
 		if method == "DELETE" {
 			hidden = 0
@@ -50,10 +72,17 @@ func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action strin
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
-		api.OK(c, s.loadCustomer(id))
+		after := s.loadCustomer(id)
+		act := "hide"
+		if hidden == 0 {
+			act = "unhide"
+		}
+		s.writeCustomerChangeLog(c, id, act, before, after, "")
+		api.OK(c, after)
 		return true
 	case strings.Contains(path, "/lock"):
 		id := paramID(c)
+		before := s.loadCustomer(id)
 		locked := 1
 		if method == "DELETE" {
 			locked = 0
@@ -63,7 +92,13 @@ func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action strin
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
-		api.OK(c, s.loadCustomer(id))
+		after := s.loadCustomer(id)
+		act := "lock"
+		if locked == 0 {
+			act = "unlock"
+		}
+		s.writeCustomerChangeLog(c, id, act, before, after, "")
+		api.OK(c, after)
 		return true
 	case strings.Contains(path, "/profile"):
 		id := paramID(c)
@@ -76,6 +111,7 @@ func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action strin
 			api.OK(c, m)
 			return true
 		}
+		before := s.loadCustomer(id)
 		body := bindBody(c)
 		_, err := s.DB.Exec(`UPDATE crm_customer SET
 			contact_name=COALESCE(NULLIF(?,''),contact_name),
@@ -89,17 +125,35 @@ func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action strin
 			level=COALESCE(NULLIF(?,''),level),
 			source=COALESCE(NULLIF(?,''),source),
 			remark=COALESCE(NULLIF(?,''),remark),
+			party_kind=COALESCE(NULLIF(?,''),party_kind),
+			uscc=COALESCE(NULLIF(?,''),uscc),
+			legal_person=COALESCE(NULLIF(?,''),legal_person),
+			register_address=COALESCE(NULLIF(?,''),register_address),
+			invoice_title=COALESCE(NULLIF(?,''),invoice_title),
+			tax_no=COALESCE(NULLIF(?,''),tax_no),
+			bank_name=COALESCE(NULLIF(?,''),bank_name),
+			bank_account=COALESCE(NULLIF(?,''),bank_account),
+			license_copy_url=COALESCE(NULLIF(?,''),license_copy_url),
 			updated_at=NOW() WHERE id=?`,
 			strOr(body["contact_name"]), strOr(body["mobile"]), strOr(body["address"]),
 			contactJSONOr(body), strOr(body["settle_method"]),
 			nullInt(body["payment_days"]), nullFloat(body["credit_limit"]),
 			strOr(body["logistics_remark"]),
-			levelOr(body), strOr(body["source"]), strOr(body["remark"]), id)
+			levelOr(body), strOr(body["source"]), strOr(body["remark"]),
+			customerPartyKindOrEmpty(body),
+			strOr(body["uscc"]), strOr(body["legal_person"]), strOr(body["register_address"]),
+			strOr(body["invoice_title"]), strOr(body["tax_no"]),
+			strOr(body["bank_name"]), strOr(body["bank_account"]), strOr(body["license_copy_url"]), id)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
-		api.OK(c, s.loadCustomerProfile(id))
+		if addr := strings.TrimSpace(strOr(body["address"])); addr != "" {
+			s.rememberCustomerShipAddr(id, addr, strOr(body["contact_name"]), strOr(body["mobile"]))
+		}
+		after := s.loadCustomerProfile(id)
+		s.writeCustomerChangeLog(c, id, "profile", before, s.loadCustomer(id), "")
+		api.OK(c, after)
 		return true
 	case action == "list":
 		return s.listCRMCustomers(c)
@@ -116,7 +170,11 @@ func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action strin
 	case action == "update" || action == "replace":
 		return s.updateCRMCustomer(c)
 	case action == "delete":
-		_, _ = s.DB.Exec(`UPDATE crm_customer SET is_deleted=1, status='inactive', updated_at=NOW() WHERE id=?`, paramID(c))
+		id := paramID(c)
+		before := s.loadCustomer(id)
+		_, _ = s.DB.Exec(`UPDATE crm_customer SET is_deleted=1, status='inactive', updated_at=NOW() WHERE id=?`, id)
+		after := gin.H{"id": id, "status": "inactive", "is_deleted": 1}
+		s.writeCustomerChangeLog(c, id, "delete", before, after, "")
 		api.OK(c, gin.H{})
 		return true
 	}
@@ -124,12 +182,19 @@ func (s *Services) handleCRMCustomers(c *gin.Context, method, path, action strin
 }
 
 func (s *Services) listCRMCustomers(c *gin.Context) bool {
+	s.ensureCustomerCommercialColumns()
 	pageNum, pageSize := sqlutil.Page(c)
 	kw := strings.TrimSpace(c.Query("keyword"))
 	where := `WHERE COALESCE(is_deleted,0)=0`
 	args := []interface{}{}
-	if c.Query("include_hidden") != "1" {
+	if c.Query("is_hidden") == "1" {
+		where += ` AND COALESCE(is_hidden,0)=1`
+	} else if c.Query("include_hidden") != "1" {
 		where += ` AND COALESCE(is_hidden,0)=0`
+	}
+	// 默认可交易过滤：排除停用/冻结/黑名单（管理列表传 tradable_only=0 看全部）
+	if c.Query("tradable_only") == "1" {
+		where += ` AND status='active'`
 	}
 	if v := c.Query("is_public_sea"); v != "" {
 		where += ` AND COALESCE(is_public_sea,0)=?`
@@ -151,10 +216,14 @@ func (s *Services) listCRMCustomers(c *gin.Context) bool {
 		where += ` AND level=?`
 		args = append(args, v)
 	}
+	if v := strings.TrimSpace(c.Query("party_kind")); v != "" {
+		where += ` AND COALESCE(party_kind,'enterprise')=?`
+		args = append(args, normalizeCustomerPartyKind(v))
+	}
 	if kw != "" {
-		where += ` AND (name LIKE ? OR code LIKE ? OR COALESCE(mobile,'') LIKE ? OR COALESCE(contact_name,'') LIKE ?)`
+		where += ` AND (name LIKE ? OR code LIKE ? OR COALESCE(mobile,'') LIKE ? OR COALESCE(contact_name,'') LIKE ? OR COALESCE(invoice_title,'') LIKE ? OR COALESCE(tax_no,'') LIKE ?)`
 		like := "%" + kw + "%"
-		args = append(args, like, like, like, like)
+		args = append(args, like, like, like, like, like, like)
 	}
 	var total int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM crm_customer `+where, args...).Scan(&total)
@@ -162,7 +231,7 @@ func (s *Services) listCRMCustomers(c *gin.Context) bool {
 	rows, err := s.DB.Query(`SELECT id, code, name, COALESCE(short_name,''), COALESCE(contact_name,''), COALESCE(mobile,''),
 		COALESCE(address,''), COALESCE(level,''), COALESCE(source,''), status, COALESCE(owner_user_id,0),
 		COALESCE(protect_until,''), COALESCE(is_public_sea,0), COALESCE(is_hidden,0), COALESCE(is_locked,0),
-		COALESCE(remark,''), created_at
+		COALESCE(remark,''), COALESCE(party_kind,'enterprise'), COALESCE(credit_limit,0), created_at
 		FROM crm_customer `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
@@ -173,26 +242,40 @@ func (s *Services) listCRMCustomers(c *gin.Context) bool {
 	for rows.Next() {
 		var id, owner int64
 		var pub, hid, loc int
-		var code, name, short, contact, mobile, addr, level, source, status, protect, remark, created string
+		var credit float64
+		var code, name, short, contact, mobile, addr, level, source, status, protect, remark, partyKind, created string
 		_ = rows.Scan(&id, &code, &name, &short, &contact, &mobile, &addr, &level, &source, &status, &owner,
-			&protect, &pub, &hid, &loc, &remark, &created)
+			&protect, &pub, &hid, &loc, &remark, &partyKind, &credit, &created)
 		list = append(list, gin.H{
 			"id": id, "code": code, "name": name, "short_name": short, "contact_name": contact,
 			"mobile": mobile, "address": addr, "level": level, "level_code": level, "source": source,
 			"status": status, "owner_user_id": owner, "protect_until": protect,
 			"is_public_sea": pub == 1, "is_hidden": hid == 1, "is_locked": loc == 1,
-			"remark": remark, "created_at": created,
+			"remark": remark, "party_kind": partyKind, "credit_limit": credit, "created_at": created,
 		})
 	}
 	api.PageOK(c, list, total, pageNum, pageSize)
 	return true
 }
 
+func customerPartyKindOrEmpty(body map[string]interface{}) string {
+	if strings.TrimSpace(strOr(body["party_kind"])) == "" {
+		return ""
+	}
+	return normalizeCustomerPartyKind(strOr(body["party_kind"]))
+}
+
 func (s *Services) createCRMCustomer(c *gin.Context) bool {
+	s.ensureCustomerCommercialColumns()
 	body := bindBody(c)
 	name := strOr(body["name"])
 	if name == "" {
 		api.FailJSON(c, "NAME_REQUIRED")
+		return true
+	}
+	status := strOrDef(body["status"], "active")
+	if !validCustomerTradeStatus(status) {
+		api.FailJSON(c, "INVALID_STATUS")
 		return true
 	}
 	code := strOrDef(body["code"], fmt.Sprintf("CU%s", time.Now().Format("060102150405")))
@@ -202,6 +285,8 @@ func (s *Services) createCRMCustomer(c *gin.Context) bool {
 	}
 	pub := 0
 	if b, ok := body["is_public_sea"].(bool); ok && b {
+		pub = 1
+	} else if boolish(body["is_public_sea"]) {
 		pub = 1
 	}
 	var ownerArg interface{}
@@ -217,26 +302,49 @@ func (s *Services) createCRMCustomer(c *gin.Context) bool {
 	if pub == 0 && owner > 0 && protectDays > 0 {
 		protectUntil = time.Now().AddDate(0, 0, protectDays).Format("2006-01-02")
 	}
+	partyKind := normalizeCustomerPartyKind(strOrDef(body["party_kind"], "enterprise"))
 	res, err := s.DB.Exec(`INSERT INTO crm_customer(code, name, short_name, contact_name, mobile, address, level, source, status,
-		owner_user_id, protect_until, is_public_sea, contact_json, settle_method, payment_days, credit_limit, logistics_remark, remark, created_by)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		owner_user_id, protect_until, is_public_sea, contact_json, settle_method, payment_days, credit_limit, logistics_remark, remark, created_by,
+		party_kind, uscc, legal_person, register_address, invoice_title, tax_no, bank_name, bank_account, license_copy_url)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		code, name, strOr(body["short_name"]), strOr(body["contact_name"]), strOr(body["mobile"]),
-		strOr(body["address"]), levelOr(body), strOr(body["source"]), strOrDef(body["status"], "active"),
+		strOr(body["address"]), levelOr(body), strOr(body["source"]), status,
 		ownerArg, nullStr(protectUntil), pub, contactJSONOr(body), strOr(body["settle_method"]),
 		nullInt(body["payment_days"]), nullFloat(body["credit_limit"]), strOr(body["logistics_remark"]),
-		strOr(body["remark"]), claimsUserID(c))
+		strOr(body["remark"]), claimsUserID(c),
+		partyKind, strOr(body["uscc"]), strOr(body["legal_person"]), strOr(body["register_address"]),
+		strOr(body["invoice_title"]), strOr(body["tax_no"]), strOr(body["bank_name"]), strOr(body["bank_account"]),
+		strOr(body["license_copy_url"]))
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
 	id, _ := res.LastInsertId()
-	api.OK(c, s.loadCustomer(id))
+	if id == 0 {
+		_ = s.DB.QueryRow(`SELECT id FROM crm_customer WHERE code=? ORDER BY id DESC LIMIT 1`, code).Scan(&id)
+	}
+	if addr := strings.TrimSpace(strOr(body["address"])); addr != "" {
+		s.rememberCustomerShipAddr(id, addr, strOr(body["contact_name"]), strOr(body["mobile"]))
+	}
+	after := s.loadCustomer(id)
+	s.writeCustomerChangeLog(c, id, "create", nil, after, "")
+	api.OK(c, after)
 	return true
 }
 
 func (s *Services) updateCRMCustomer(c *gin.Context) bool {
+	s.ensureCustomerCommercialColumns()
 	id := paramID(c)
+	before := s.loadCustomer(id)
+	if before["id"] == nil {
+		api.FailJSON(c, "NOT_FOUND")
+		return true
+	}
 	body := bindBody(c)
+	if st := strOr(body["status"]); st != "" && !validCustomerTradeStatus(st) {
+		api.FailJSON(c, "INVALID_STATUS")
+		return true
+	}
 	_, err := s.DB.Exec(`UPDATE crm_customer SET
 		name=COALESCE(NULLIF(?,''),name), short_name=COALESCE(NULLIF(?,''),short_name),
 		contact_name=COALESCE(NULLIF(?,''),contact_name), mobile=COALESCE(NULLIF(?,''),mobile),
@@ -246,28 +354,59 @@ func (s *Services) updateCRMCustomer(c *gin.Context) bool {
 		payment_days=COALESCE(?,payment_days), credit_limit=COALESCE(?,credit_limit),
 		logistics_remark=COALESCE(NULLIF(?,''),logistics_remark),
 		contact_json=COALESCE(NULLIF(?,''),contact_json),
+		party_kind=COALESCE(NULLIF(?,''),party_kind),
+		uscc=COALESCE(NULLIF(?,''),uscc),
+		legal_person=COALESCE(NULLIF(?,''),legal_person),
+		register_address=COALESCE(NULLIF(?,''),register_address),
+		invoice_title=COALESCE(NULLIF(?,''),invoice_title),
+		tax_no=COALESCE(NULLIF(?,''),tax_no),
+		bank_name=COALESCE(NULLIF(?,''),bank_name),
+		bank_account=COALESCE(NULLIF(?,''),bank_account),
+		license_copy_url=COALESCE(NULLIF(?,''),license_copy_url),
 		updated_at=NOW() WHERE id=?`,
 		strOr(body["name"]), strOr(body["short_name"]), strOr(body["contact_name"]), strOr(body["mobile"]),
 		strOr(body["address"]), levelOr(body), strOr(body["source"]), strOr(body["status"]),
 		strOr(body["remark"]), strOr(body["settle_method"]), nullInt(body["payment_days"]),
-		nullFloat(body["credit_limit"]), strOr(body["logistics_remark"]), contactJSONOr(body), id)
+		nullFloat(body["credit_limit"]), strOr(body["logistics_remark"]), contactJSONOr(body),
+		customerPartyKindOrEmpty(body),
+		strOr(body["uscc"]), strOr(body["legal_person"]), strOr(body["register_address"]),
+		strOr(body["invoice_title"]), strOr(body["tax_no"]),
+		strOr(body["bank_name"]), strOr(body["bank_account"]), strOr(body["license_copy_url"]), id)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
 	}
-	api.OK(c, s.loadCustomer(id))
+	if addr := strings.TrimSpace(strOr(body["address"])); addr != "" {
+		s.rememberCustomerShipAddr(id, addr, strOr(body["contact_name"]), strOr(body["mobile"]))
+	}
+	after := s.loadCustomer(id)
+	s.writeCustomerChangeLog(c, id, "update", before, after, "")
+	api.OK(c, after)
 	return true
 }
 
 func (s *Services) loadCustomer(id int64) gin.H {
+	s.ensureCustomerCommercialColumns()
 	var code, name, short, contact, mobile, addr, level, source, status, protect, remark, created string
+	var partyKind, uscc, legal, regAddr, invoice, taxNo, bankName, bankAcct, license string
 	var owner int64
 	var pub, hid, loc int
+	var credit float64
+	var settle string
+	var payDays int64
+	var logistics, contactJSON string
 	err := s.DB.QueryRow(`SELECT code, name, COALESCE(short_name,''), COALESCE(contact_name,''), COALESCE(mobile,''),
 		COALESCE(address,''), COALESCE(level,''), COALESCE(source,''), status, COALESCE(owner_user_id,0),
 		COALESCE(protect_until,''), COALESCE(is_public_sea,0), COALESCE(is_hidden,0), COALESCE(is_locked,0),
-		COALESCE(remark,''), created_at FROM crm_customer WHERE id=? AND COALESCE(is_deleted,0)=0`, id).
-		Scan(&code, &name, &short, &contact, &mobile, &addr, &level, &source, &status, &owner, &protect, &pub, &hid, &loc, &remark, &created)
+		COALESCE(remark,''), created_at,
+		COALESCE(party_kind,'enterprise'), COALESCE(uscc,''), COALESCE(legal_person,''), COALESCE(register_address,''),
+		COALESCE(invoice_title,''), COALESCE(tax_no,''), COALESCE(bank_name,''), COALESCE(bank_account,''),
+		COALESCE(license_copy_url,''), COALESCE(settle_method,''), COALESCE(payment_days,0), COALESCE(credit_limit,0),
+		COALESCE(logistics_remark,''), COALESCE(contact_json,'')
+		FROM crm_customer WHERE id=? AND COALESCE(is_deleted,0)=0`, id).
+		Scan(&code, &name, &short, &contact, &mobile, &addr, &level, &source, &status, &owner, &protect, &pub, &hid, &loc, &remark, &created,
+			&partyKind, &uscc, &legal, &regAddr, &invoice, &taxNo, &bankName, &bankAcct, &license,
+			&settle, &payDays, &credit, &logistics, &contactJSON)
 	if err != nil {
 		return gin.H{}
 	}
@@ -277,6 +416,11 @@ func (s *Services) loadCustomer(id int64) gin.H {
 		"status": status, "owner_user_id": owner, "protect_until": protect,
 		"is_public_sea": pub == 1, "is_hidden": hid == 1, "is_locked": loc == 1,
 		"remark": remark, "created_at": created,
+		"party_kind": partyKind, "uscc": uscc, "legal_person": legal, "register_address": regAddr,
+		"invoice_title": invoice, "tax_no": taxNo, "bank_name": bankName, "bank_account": bankAcct,
+		"license_copy_url": license, "settle_method": settle, "payment_days": payDays,
+		"credit_limit": credit, "logistics_remark": logistics, "contact_json": contactJSON,
+		"portal_bound": s.portalBoundHint(id),
 	}
 }
 
@@ -285,24 +429,14 @@ func (s *Services) loadCustomerProfile(id int64) gin.H {
 	if base["id"] == nil {
 		return gin.H{}
 	}
-	var contactJSON, settle, logistics string
-	var payDays int64
-	var credit float64
-	_ = s.DB.QueryRow(`SELECT COALESCE(contact_json,''), COALESCE(settle_method,''), COALESCE(payment_days,0),
-		COALESCE(credit_limit,0), COALESCE(logistics_remark,'') FROM crm_customer WHERE id=?`, id).
-		Scan(&contactJSON, &settle, &payDays, &credit, &logistics)
-	base["contact_json"] = contactJSON
-	base["settle_method"] = settle
-	base["payment_days"] = payDays
-	base["credit_limit"] = credit
-	base["logistics_remark"] = logistics
-	if contactJSON != "" {
+	if cj := strOr(base["contact_json"]); cj != "" {
 		var parsed interface{}
-		if json.Unmarshal([]byte(contactJSON), &parsed) == nil {
+		if json.Unmarshal([]byte(cj), &parsed) == nil {
 			base["contacts"] = parsed
 		}
 	}
-	// 360: recent follow-ups / opportunities / orders / quotes
+	base["ship_addresses"] = s.listCustomerShipAddrs(id)
+	base["credit"] = s.customerCreditSnapshot(id)
 	base["follow_ups"] = s.listFollowUpsByCustomer(id, 10)
 	base["opportunities"] = s.listOppsByCustomer(id, 10)
 	base["orders"] = s.listOrdersByCustomer(id, 10)
@@ -527,13 +661,19 @@ func (s *Services) convertOpportunity(c *gin.Context) bool {
 	}
 	body := bindBody(c)
 	cid := asInt64Or0(opp["customer_id"])
+	if code := s.assertCustomerCanTrade(cid); code != "" {
+		api.FailJSON(c, code)
+		return true
+	}
 	productID := asInt64Or0(body["product_id"])
-	if productID == 0 {
-		productID = 3
+	if productID <= 0 {
+		api.FailJSON(c, "PRODUCT_REQUIRED")
+		return true
 	}
 	qty, _ := asFloat(body["qty"])
 	if qty <= 0 {
-		qty = 100
+		api.FailJSON(c, "QTY_REQUIRED")
+		return true
 	}
 	price, ok := asFloat(body["price"])
 	if !ok || price <= 0 {
@@ -545,6 +685,10 @@ func (s *Services) convertOpportunity(c *gin.Context) bool {
 	}
 	docNo := fmt.Sprintf("SO%s", time.Now().Format("060102150405"))
 	amount := qty * price
+	if code, snap := s.assertCustomerCreditOK(cid, amount); code != "" {
+		api.FailJSON(c, fmtCustomerCreditErr(snap))
+		return true
+	}
 	res, err := s.DB.Exec(`INSERT INTO sl_sales_order(doc_no, customer_id, owner_user_id, status, source, warehouse_id, total_amount, remark, created_by)
 		VALUES(?,?,?,?,?,?,?,?,?)`,
 		docNo, cid, asInt64Or0(opp["owner_user_id"]), "draft", "opportunity", 3, amount,
@@ -968,11 +1112,17 @@ func (s *Services) handleCRMImports(c *gin.Context, method, action string) bool 
 		api.PageOK(c, list, total, pageNum, pageSize)
 		return true
 	case "create":
+		s.ensureCustomerCommercialColumns()
 		body := bindBody(c)
 		rowsRaw, _ := body["rows"].([]interface{})
 		if len(rowsRaw) == 0 {
 			if items, ok := body["items"].([]interface{}); ok {
 				rowsRaw = items
+			}
+		}
+		if len(rowsRaw) == 0 {
+			if csvText := strings.TrimSpace(strOrDef(body["csv"], strOr(body["text"]))); csvText != "" {
+				rowsRaw = parseCustomerImportCSV(csvText)
 			}
 		}
 		if len(rowsRaw) == 0 {
@@ -1002,11 +1152,15 @@ func (s *Services) handleCRMImports(c *gin.Context, method, action string) bool 
 				failDetails = append(failDetails, gin.H{"row": i + 1, "code": code, "name": name, "error": "DUPLICATE"})
 				continue
 			}
-			_, err := s.DB.Exec(`INSERT INTO crm_customer(code, name, short_name, contact_name, mobile, address, level, source, status, is_public_sea, remark, created_by)
-				VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			partyKind := normalizeCustomerPartyKind(strOrDef(m["party_kind"], "enterprise"))
+			_, err := s.DB.Exec(`INSERT INTO crm_customer(code, name, short_name, contact_name, mobile, address, level, source, status, is_public_sea, remark, created_by,
+				party_kind, invoice_title, tax_no, uscc, bank_name, bank_account)
+				VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 				code, name, strOr(m["short_name"]), strOr(m["contact_name"]), strOr(m["mobile"]),
 				strOr(m["address"]), levelOr(m), strOrDef(m["source"], "导入"), strOrDef(m["status"], "active"),
-				1, strOr(m["remark"]), claimsUserID(c))
+				1, strOr(m["remark"]), claimsUserID(c),
+				partyKind, strOr(m["invoice_title"]), strOr(m["tax_no"]), strOr(m["uscc"]),
+				strOr(m["bank_name"]), strOr(m["bank_account"]))
 			if err != nil {
 				fail++
 				failDetails = append(failDetails, gin.H{"row": i + 1, "error": err.Error()})
@@ -1014,18 +1168,22 @@ func (s *Services) handleCRMImports(c *gin.Context, method, action string) bool 
 			}
 			success++
 		}
+		fileName := strOrDef(body["file_name"], "paste-import.json")
+		if strings.TrimSpace(strOr(body["csv"])) != "" || strings.HasSuffix(strings.ToLower(fileName), ".csv") {
+			fileName = strOrDef(body["file_name"], "import.csv")
+		}
 		detailBytes, _ := json.Marshal(failDetails)
 		now := time.Now().Format("2006-01-02 15:04:05")
 		res, err := s.DB.Exec(`INSERT INTO crm_customer_import_batch(file_name, imported_at, success_count, fail_count, fail_detail_json, created_by)
 			VALUES(?,?,?,?,?,?)`,
-			strOrDef(body["file_name"], "paste-import.json"), now, success, fail, string(detailBytes), claimsUserID(c))
+			fileName, now, success, fail, string(detailBytes), claimsUserID(c))
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
 		id, _ := res.LastInsertId()
 		api.OK(c, gin.H{
-			"id": id, "file_name": strOrDef(body["file_name"], "paste-import.json"), "imported_at": now,
+			"id": id, "file_name": fileName, "imported_at": now,
 			"success_count": success, "fail_count": fail, "fail_details": failDetails,
 		})
 		return true

@@ -36,6 +36,7 @@ async function onSubmit() {
   <div class="wrap">
     <el-card class="card">
       <a :href="portalUrl" class="back">← 返回入口</a>
+      <img class="logo" src="/logo.png" alt="" width="64" height="64" />
       <h2>客户自助登录</h2>
       <p class="hint">多租户 · 演示租户 <code>demo</code> / <code>cust01</code> / <code>admin123</code></p>
       <el-form @submit.prevent="onSubmit">
@@ -61,6 +62,15 @@ async function onSubmit() {
 }
 .card { width: min(400px, 100%); }
 .back { color: #0d7a6f; font-size: 13px; text-decoration: none; }
+.logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 8px auto 4px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #fff;
+}
 h2 { margin: 10px 0 6px; font-size: 22px; }
 .hint { margin: 0 0 16px; color: #5c6b75; font-size: 13px; line-height: 1.5; }
 code { background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 3px; }

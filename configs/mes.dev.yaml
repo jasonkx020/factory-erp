@@ -1,3 +1,5 @@
+# 注意：真小厂默认只用 configs/erp.dev.yaml（combined :18080）。
+# 本文件仅保留作历史双进程参考，不要与 combined 同时写业务。
 server:
   addr: ":18081"
   web_root: ""

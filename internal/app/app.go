@@ -163,6 +163,7 @@ func New(cfgPath string) (*App, error) {
 	apigen.RegisterPayrollExtra(v1, h)
 	apigen.RegisterApprovalExtra(v1, h)
 	apigen.RegisterPurchaseExtra(v1, h)
+	apigen.RegisterCRMExtra(v1, h)
 	apigen.RegisterProductionExtra(v1, h)
 	apigen.RegisterSalesExtra(v1, h)
 	apigen.RegisterInventoryExtra(v1, h)

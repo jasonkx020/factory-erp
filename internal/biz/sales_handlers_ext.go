@@ -221,10 +221,29 @@ func (s *Services) inquiryToOrder(c *gin.Context) bool {
 		return true
 	}
 	customerID, _ := asInt64(inq["customer_id"])
+	if code := s.assertCustomerCanTrade(customerID); code != "" {
+		api.FailJSON(c, code)
+		return true
+	}
 	docNo := fmt.Sprintf("SO%s", time.Now().Format("20060102150405"))
 	var ownerID int64
 	if claims := middleware.Claims(c); claims != nil {
 		ownerID = claims.UserID
+	}
+	// 先算行金额再校验信用
+	linesPreview, _ := inq["lines"].([]gin.H)
+	var previewTotal float64
+	for _, ln := range linesPreview {
+		qty, _ := asFloat(ln["qty"])
+		price, _ := asFloat(ln["quote_price"])
+		if price <= 0 {
+			price, _ = asFloat(ln["price"])
+		}
+		previewTotal += qty * price
+	}
+	if code, snap := s.assertCustomerCreditOK(customerID, previewTotal); code != "" {
+		api.FailJSON(c, fmtCustomerCreditErr(snap))
+		return true
 	}
 	res, err := s.DB.Exec(`INSERT INTO sl_sales_order(doc_no, customer_id, owner_user_id, status, source, warehouse_id, total_amount, remark, created_by)
 		VALUES(?,?,?,'submitted','inquiry',3,0,?,?)`, docNo, customerID, ownerID, fmt.Sprintf("来自询价 %v", inq["doc_no"]), ownerID)

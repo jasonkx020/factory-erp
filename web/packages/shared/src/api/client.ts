@@ -3,81 +3,12 @@ import type { ApiEnvelope, LoginData } from '../types'
 const TOKEN_KEY = 'erp_access_token'
 const REFRESH_KEY = 'erp_refresh_token'
 
+/** 小厂单端口：全部走同一 API_BASE（默认 /api/v1 → :18080 combined）。 */
 export function getApiBase(): string {
   if (typeof localStorage !== 'undefined') {
     return localStorage.getItem('erp_api_base') || '/api/v1'
   }
   return '/api/v1'
-}
-
-/** 现场执行走 mes-api，登录和经营接口仍走 erp-api。 */
-const MES_PREFIXES = [
-  '/production/processes',
-  '/production/routings',
-  '/production/shifts',
-  '/production/dispatches',
-  '/production/flex-dispatches',
-  '/production/flow-',
-  '/production/scan',
-  '/production/station-flow',
-  '/production/report-works',
-  '/production/board-',
-  '/production/process-reports',
-  '/production/process-returns',
-  '/production/piece-issue',
-  '/production/piecework',
-  '/production/qc',
-  '/production/reworks',
-  '/production/scraps',
-  '/production/trace-productions',
-  '/purchase/weigh',
-  '/purchase/trace-batch',
-  '/purchase/trace-lots',
-  '/inventory/box-codes',
-  '/inventory/weighbridges',
-  '/inventory/workshop-stocktakes',
-  '/integration/outbox',
-  '/integration/reconcile',
-]
-
-const ERP_PRODUCTION_PREFIXES = [
-  '/production/tasks',
-  '/production/boms',
-  '/production/mrp',
-  '/production/consignments',
-  '/production/outsources',
-  '/production/cost-hide',
-  '/production/drawing',
-  '/production/task-merges',
-  '/production/work-orders',
-  '/production/requisitions',
-]
-
-export function isMesPath(path: string): boolean {
-  const p = path.startsWith('/') ? path : `/${path}`
-  if (ERP_PRODUCTION_PREFIXES.some((pre) => p === pre || p.startsWith(pre + '/') || p.startsWith(pre + '?'))) return false
-  return MES_PREFIXES.some((pre) => p === pre || p.startsWith(pre) || p.startsWith(pre + '/') || p.includes(pre))
-}
-
-export function getMesApiBase(): string {
-  if (typeof localStorage !== 'undefined') {
-    const saved = localStorage.getItem('mes_api_base')
-    if (saved) return saved
-  }
-  const erp = getApiBase()
-  if (erp.startsWith('/')) return '/mes-api/v1'
-  try {
-    const u = new URL(erp)
-    if (u.port === '18080') u.port = '18081'
-    else if (u.port) u.port = String(Number(u.port) + 1)
-    return u.toString().replace(/\/$/, '')
-  } catch {
-    return erp
-  }
-}
-
-function baseFor(path: string): string {
-  return isMesPath(path) ? getMesApiBase() : getApiBase()
 }
 
 export function getAccessToken(): string {
@@ -139,7 +70,7 @@ export async function apiRequest<T = unknown>(
     const t = getAccessToken()
     if (t) headers.Authorization = `Bearer ${t}`
   }
-  const url = path.startsWith('http') ? path : `${baseFor(path)}${path.startsWith('/') ? path : '/' + path}`
+  const url = path.startsWith('http') ? path : `${getApiBase()}${path.startsWith('/') ? path : '/' + path}`
   let res: Response
   try {
     res = await fetch(url, {
@@ -147,7 +78,7 @@ export async function apiRequest<T = unknown>(
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-  } catch (e) {
+  } catch {
     return { code: 0, msg: 'NETWORK_ERROR' }
   }
 

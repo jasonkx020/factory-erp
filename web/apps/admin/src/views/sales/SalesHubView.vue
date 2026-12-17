@@ -12,7 +12,26 @@ import {
 } from '../../components/select'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
+import { PageShell, FilterBar, ListPageLayout, EntityDetailDrawer } from '../../components/layout'
 import { dash, money, statusLabel, statusType, type SalesRow } from './salesUi'
+
+const DETAIL_FIELD_LABELS: Record<string, string> = {
+  doc_no: '单号',
+  customer_name: '客户',
+  status: '状态',
+  source: '来源',
+  total_amount: '金额',
+  order_no: '订单号',
+  logistics_no: '物流单号',
+  plan_ship_date: '计划发货',
+  shipped_at: '发货时间',
+  received_at: '签收时间',
+  reject_reason: '驳回原因',
+  remark: '备注',
+  created_at: '创建时间',
+  submitted_at: '提交时间',
+  approved_at: '审批时间',
+}
 
 type Row = SalesRow
 
@@ -764,15 +783,11 @@ onMounted(refresh)
 
 <template>
   <div class="page" v-loading="loading">
-    <header class="page-head">
-      <div>
-        <h2 class="title">{{ title }}</h2>
-        <p class="desc">{{ hint }}</p>
-      </div>
-      <div class="head-meta">
+    <PageShell :title="title" :hint="hint">
+      <template #actions>
         <span class="meta-pill">成品默认仓 · 成品冷库</span>
-      </div>
-    </header>
+      </template>
+    </PageShell>
 
     <div class="stats">
       <div v-for="s in stats" :key="s.label" class="stat" :class="{ ok: s.ok, warn: s.warn }">
@@ -781,24 +796,26 @@ onMounted(refresh)
       </div>
     </div>
 
-    <div class="toolbar">
+    <FilterBar>
       <el-input v-model="filter.keyword" clearable placeholder="关键词 / 单号" style="width:180px" @keyup.enter="refresh" @clear="refresh" />
       <el-select v-if="statusOptions.length" v-model="filter.status" clearable placeholder="状态" style="width:130px">
         <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
       </el-select>
-      <CustomerSelect v-if="['orders','inquiries','quotes','price-locks','contracts','my-orders'].includes(active)" v-model="filter.customer_id" />
+      <CustomerSelect v-if="['orders','inquiries','quotes','price-locks','contracts','my-orders'].includes(active)" v-model="filter.customer_id" style="width:240px" />
       <ProductSelect v-if="active==='quotes' || active==='price-locks'" v-model="filter.product_id" />
       <el-date-picker v-if="active==='quotes'" v-model="filter.date_from" type="date" value-format="YYYY-MM-DD" placeholder="起" style="width:140px" />
       <el-date-picker v-if="active==='quotes'" v-model="filter.date_to" type="date" value-format="YYYY-MM-DD" placeholder="止" style="width:140px" />
       <EnumSelect v-if="active==='rankings'" v-model="filter.period" :options="RANK_PERIODS" :clearable="false" style="width:120px" />
-      <el-button @click="refresh">刷新</el-button>
-      <el-button v-if="showCreate()" type="primary" @click="openCreate">新建</el-button>
-      <el-button v-if="active==='self-orders'" @click="openRule()">规则</el-button>
-      <el-button v-if="active==='orders'" link type="primary" @click="goFinance('/finance/hub/writeoffs')">收款核单</el-button>
-      <el-button v-if="active==='contracts'" link type="primary" @click="goFinance('/finance/hub/contract-profits')">合同利润</el-button>
-      <el-button v-if="active==='budgets'" link type="primary" @click="goFinance('/report/hub/gross-profit')">毛利润统计</el-button>
-      <el-button v-if="active==='inquiry-approve'" link @click="router.push('/approval/hub/inquiry-finance')">询价财务审批</el-button>
-    </div>
+      <template #actions>
+        <el-button @click="refresh">刷新</el-button>
+        <el-button v-if="showCreate()" type="primary" @click="openCreate">新建</el-button>
+        <el-button v-if="active==='self-orders'" @click="openRule()">规则</el-button>
+        <el-button v-if="active==='orders'" link type="primary" @click="goFinance('/finance/hub/writeoffs')">收款核单</el-button>
+        <el-button v-if="active==='contracts'" link type="primary" @click="goFinance('/finance/hub/contract-profits')">合同利润</el-button>
+        <el-button v-if="active==='budgets'" link type="primary" @click="goFinance('/report/hub/gross-profit')">毛利润统计</el-button>
+        <el-button v-if="active==='inquiry-approve'" link @click="router.push('/approval/hub/inquiry-finance')">询价财务审批</el-button>
+      </template>
+    </FilterBar>
 
     <p v-if="active==='order-edit' || active==='order-rebuy' || active==='inquiry-approve' || active==='my-orders'" class="mode-hint">
       {{ hint }}
@@ -806,8 +823,8 @@ onMounted(refresh)
 
     <!-- 订单类 -->
     <template v-if="['orders','order-edit','order-rebuy','my-orders'].includes(active)">
-      <TableOrCards :data="active==='order-edit' ? orderEditList : list" :loading="loading" :columns="orderListCols">
-        <el-table :data="active==='order-edit' ? orderEditList : list" size="small" @row-click="(r: Row) => openDetail('order', Number(r.id))">
+      <ListPageLayout>
+        <el-table :data="active==='order-edit' ? orderEditList : list" size="small" v-loading="loading" @row-click="(r: Row) => openDetail('order', Number(r.id))">
           <el-table-column prop="doc_no" label="单号" width="160" />
           <el-table-column prop="customer_name" label="客户" width="140" />
           <el-table-column label="状态" width="100">
@@ -826,250 +843,279 @@ onMounted(refresh)
             </template>
           </el-table-column>
         </el-table>
-        <template #actions="{ row }">
-          <el-button link @click="openDetail('order', Number(row.id))">详情</el-button>
-        </template>
-      </TableOrCards>
+      </ListPageLayout>
       <el-alert v-if="active==='my-orders'" type="info" :closable="false" class="mt" :title="`待跟进 ${myTodoList.length} 单（草稿/已提交）`" />
     </template>
 
     <!-- 询价 -->
     <template v-else-if="active==='inquiries' || active==='inquiry-approve'">
-      <TableOrCards :data="active==='inquiry-approve' ? inquiryApproveList : list" :loading="loading" :columns="inquiryCols">
-        <el-table :data="active==='inquiry-approve' ? inquiryApproveList : list" size="small">
-          <el-table-column prop="doc_no" label="单号" width="160" />
-          <el-table-column prop="customer_name" label="客户" />
-          <el-table-column label="状态" width="110">
-            <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column prop="submitted_at" label="提交" width="160" />
-          <el-table-column prop="created_at" label="创建" width="160" />
-          <el-table-column label="操作" width="280">
-            <template #default="{ row }">
-              <el-button v-if="active==='inquiries' && ['draft','rejected'].includes(String(row.status))" link @click="openEditInquiry(row)">编辑</el-button>
-              <el-button v-if="active==='inquiries' && ['draft','rejected'].includes(String(row.status))" link type="primary" @click="submitInquiry(Number(row.id))">提交</el-button>
-              <el-button v-if="row.status==='pending'" link @click="withdrawInquiry(Number(row.id))">撤回</el-button>
-              <el-button v-if="['draft','pending'].includes(String(row.status))" link type="success" @click="approveInquiry(Number(row.id))">通过</el-button>
-              <el-button v-if="['draft','pending'].includes(String(row.status))" link type="danger" @click="rejectInquiry(Number(row.id))">驳回</el-button>
-              <el-button v-if="row.status==='approved'" link type="primary" @click="inquiryToOrder(Number(row.id))">转订单</el-button>
-              <el-button link @click="openDetail('inquiry', Number(row.id))">详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="active==='inquiry-approve' ? inquiryApproveList : list" :loading="loading" :columns="inquiryCols">
+          <el-table :data="active==='inquiry-approve' ? inquiryApproveList : list" size="small" @row-dblclick="(r: Row) => openDetail('inquiry', Number(r.id))">
+            <el-table-column prop="doc_no" label="单号" width="160" />
+            <el-table-column prop="customer_name" label="客户" min-width="120" />
+            <el-table-column label="状态" width="110">
+              <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="submitted_at" label="提交" width="160" />
+            <el-table-column prop="created_at" label="创建" width="160" />
+            <el-table-column label="操作" width="280" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="active==='inquiries' && ['draft','rejected'].includes(String(row.status))" link @click="openEditInquiry(row)">编辑</el-button>
+                <el-button v-if="active==='inquiries' && ['draft','rejected'].includes(String(row.status))" link type="primary" @click="submitInquiry(Number(row.id))">提交</el-button>
+                <el-button v-if="row.status==='pending'" link @click="withdrawInquiry(Number(row.id))">撤回</el-button>
+                <el-button v-if="['draft','pending'].includes(String(row.status))" link type="success" @click="approveInquiry(Number(row.id))">通过</el-button>
+                <el-button v-if="['draft','pending'].includes(String(row.status))" link type="danger" @click="rejectInquiry(Number(row.id))">驳回</el-button>
+                <el-button v-if="row.status==='approved'" link type="primary" @click="inquiryToOrder(Number(row.id))">转订单</el-button>
+                <el-button link @click="openDetail('inquiry', Number(row.id))">详情</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <!-- 预发货 -->
     <template v-else-if="active==='pre-ships'">
-      <TableOrCards :data="list" :loading="loading" :columns="preShipCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="doc_no" label="单号" width="160" />
-          <el-table-column prop="order_no" label="订单" width="160" />
-          <el-table-column prop="plan_ship_date" label="计划日" width="120" />
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column label="占用" width="80"><template #default="{ row }">{{ row.reserved ? '是' : '否' }}</template></el-table-column>
-          <el-table-column label="操作" width="280">
-            <template #default="{ row }">
-              <el-button v-if="!row.reserved && row.status!=='cancelled' && row.status!=='confirmed'" link @click="reservePre(Number(row.id))">占用</el-button>
-              <el-button v-if="row.reserved" link @click="releasePre(Number(row.id))">释放</el-button>
-              <el-button v-if="row.status!=='confirmed' && row.status!=='cancelled'" link type="primary" @click="confirmPre(Number(row.id))">确认→发货</el-button>
-              <el-button v-if="row.status!=='confirmed' && row.status!=='cancelled'" link type="danger" @click="cancelPre(Number(row.id))">取消</el-button>
-              <el-button link @click="openDetail('preship', Number(row.id))">明细</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="preShipCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="doc_no" label="单号" width="160" />
+            <el-table-column prop="order_no" label="订单" width="160" />
+            <el-table-column prop="plan_ship_date" label="计划日" width="120" />
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column label="占用" width="80"><template #default="{ row }">{{ row.reserved ? '是' : '否' }}</template></el-table-column>
+            <el-table-column label="操作" width="280" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="!row.reserved && row.status!=='cancelled' && row.status!=='confirmed'" link @click="reservePre(Number(row.id))">占用</el-button>
+                <el-button v-if="row.reserved" link @click="releasePre(Number(row.id))">释放</el-button>
+                <el-button v-if="row.status!=='confirmed' && row.status!=='cancelled'" link type="primary" @click="confirmPre(Number(row.id))">确认→发货</el-button>
+                <el-button v-if="row.status!=='confirmed' && row.status!=='cancelled'" link type="danger" @click="cancelPre(Number(row.id))">取消</el-button>
+                <el-button link @click="openDetail('preship', Number(row.id))">明细</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <!-- 发货 -->
     <template v-else-if="active==='deliveries'">
-      <TableOrCards :data="list" :loading="loading" :columns="deliveryCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="doc_no" label="单号" width="160" />
-          <el-table-column prop="order_no" label="订单" width="160" />
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column prop="logistics_no" label="物流" />
-          <el-table-column prop="shipped_at" label="发货" width="160" />
-          <el-table-column prop="received_at" label="签收" width="160" />
-          <el-table-column label="操作" width="300">
-            <template #default="{ row }">
-              <el-button v-if="['draft','pending'].includes(String(row.status))" link type="success" @click="approveDelivery(Number(row.id))">通过</el-button>
-              <el-button v-if="['draft','pending','approved'].includes(String(row.status))" link type="danger" @click="rejectDelivery(Number(row.id))">驳回</el-button>
-              <el-button v-if="row.status==='rejected'" link @click="resubmitDelivery(Number(row.id))">重提</el-button>
-              <el-button v-if="['approved','pending','draft'].includes(String(row.status))" link type="primary" @click="shipDelivery(Number(row.id))">出库发货</el-button>
-              <el-button v-if="row.status==='shipped'" link type="success" @click="receiveDelivery(Number(row.id))">签收</el-button>
-              <el-button link @click="openDetail('delivery', Number(row.id))">详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="deliveryCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="doc_no" label="单号" width="160" />
+            <el-table-column prop="order_no" label="订单" width="160" />
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="logistics_no" label="物流" />
+            <el-table-column prop="shipped_at" label="发货" width="160" />
+            <el-table-column prop="received_at" label="签收" width="160" />
+            <el-table-column label="操作" width="300" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="['draft','pending'].includes(String(row.status))" link type="success" @click="approveDelivery(Number(row.id))">通过</el-button>
+                <el-button v-if="['draft','pending','approved'].includes(String(row.status))" link type="danger" @click="rejectDelivery(Number(row.id))">驳回</el-button>
+                <el-button v-if="row.status==='rejected'" link @click="resubmitDelivery(Number(row.id))">重提</el-button>
+                <el-button v-if="['approved','pending','draft'].includes(String(row.status))" link type="primary" @click="shipDelivery(Number(row.id))">出库发货</el-button>
+                <el-button v-if="row.status==='shipped'" link type="success" @click="receiveDelivery(Number(row.id))">签收</el-button>
+                <el-button link @click="openDetail('delivery', Number(row.id))">详情</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <!-- 锁价 -->
     <template v-else-if="active==='price-locks'">
-      <TableOrCards :data="list" :loading="loading" :columns="priceLockCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="customer_name" label="客户" />
-          <el-table-column prop="product_name" label="产品" />
-          <el-table-column prop="lock_price" label="锁价" width="100" />
-          <el-table-column prop="effective_from" label="起" width="120" />
-          <el-table-column prop="effective_to" label="止" width="120" />
-          <el-table-column prop="version_no" label="版本" width="70" />
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column label="操作" width="100">
-            <template #default="{ row }">
-              <el-button link @click="toggleLock(row)">{{ row.status==='active' ? '停用' : '生效' }}</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="priceLockCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="customer_name" label="客户" />
+            <el-table-column prop="product_name" label="产品" />
+            <el-table-column prop="lock_price" label="锁价" width="100" />
+            <el-table-column prop="effective_from" label="起" width="120" />
+            <el-table-column prop="effective_to" label="止" width="120" />
+            <el-table-column prop="version_no" label="版本" width="70" />
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column label="操作" width="100" fixed="right">
+              <template #default="{ row }">
+                <el-button link @click="toggleLock(row)">{{ row.status==='active' ? '停用' : '生效' }}</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <!-- 合同 -->
     <template v-else-if="active==='contracts'">
-      <TableOrCards :data="list" :loading="loading" :columns="contractCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="doc_no" label="合同号" width="160" />
-          <el-table-column prop="customer_name" label="客户" />
-          <el-table-column prop="title" label="标题" />
-          <el-table-column label="金额" width="120"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column label="操作" width="200">
-            <template #default="{ row }">
-              <el-button link @click="openEditContract(row)">编辑</el-button>
-              <el-button v-if="row.status==='draft'" link type="success" @click="activateContract(Number(row.id))">生效</el-button>
-              <el-button link @click="openDetail('contract', Number(row.id))">详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="contractCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="doc_no" label="合同号" width="160" />
+            <el-table-column prop="customer_name" label="客户" />
+            <el-table-column prop="title" label="标题" />
+            <el-table-column label="金额" width="120"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" fixed="right">
+              <template #default="{ row }">
+                <el-button link @click="openEditContract(row)">编辑</el-button>
+                <el-button v-if="row.status==='draft'" link type="success" @click="activateContract(Number(row.id))">生效</el-button>
+                <el-button link @click="openDetail('contract', Number(row.id))">详情</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='quotes'">
-      <TableOrCards :data="list" :loading="loading" :columns="quoteCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="customer_name" label="客户" />
-          <el-table-column prop="product_name" label="产品" />
-          <el-table-column prop="price" label="报价" width="100" />
-          <el-table-column prop="quoted_at" label="时间" width="180" />
-          <el-table-column label="来源" width="160">
-            <template #default="{ row }">
-              <el-button v-if="row.inquiry_id" link type="primary" @click="goQuoteDrill(row)">询价#{{ row.inquiry_id }}</el-button>
-              <el-button v-else-if="row.order_id" link type="primary" @click="goQuoteDrill(row)">订单#{{ row.order_id }}</el-button>
-              <span v-else class="muted">—</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="quoteCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="customer_name" label="客户" />
+            <el-table-column prop="product_name" label="产品" />
+            <el-table-column prop="price" label="报价" width="100" />
+            <el-table-column prop="quoted_at" label="时间" width="180" />
+            <el-table-column label="来源" width="160">
+              <template #default="{ row }">
+                <el-button v-if="row.inquiry_id" link type="primary" @click="goQuoteDrill(row)">询价#{{ row.inquiry_id }}</el-button>
+                <el-button v-else-if="row.order_id" link type="primary" @click="goQuoteDrill(row)">订单#{{ row.order_id }}</el-button>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='rankings'">
-      <TableOrCards :data="list" :loading="loading" :columns="rankingCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="rank" label="排名" width="80" />
-          <el-table-column prop="customer_name" label="客户" />
-          <el-table-column prop="order_count" label="订单数" width="100" />
-          <el-table-column label="销售额" width="120"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
-          <el-table-column label="操作" width="100">
-            <template #default="{ row }"><el-button link type="primary" @click="goRankCustomer(row)">看订单</el-button></template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="rankingCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="rank" label="排名" width="80" />
+            <el-table-column prop="customer_name" label="客户" />
+            <el-table-column prop="order_count" label="订单数" width="100" />
+            <el-table-column label="销售额" width="120"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+            <el-table-column label="操作" width="100" fixed="right">
+              <template #default="{ row }"><el-button link type="primary" @click="goRankCustomer(row)">看订单</el-button></template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='boms'">
-      <TableOrCards :data="list" :loading="loading" :columns="bomCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="doc_no" label="单号" width="160" />
-          <el-table-column prop="name" label="名称" />
-          <el-table-column prop="product_name" label="成品" />
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
-          </el-table-column>
-          <el-table-column label="操作" width="200">
-            <template #default="{ row }">
-              <el-button link @click="openBom(row)">编辑明细</el-button>
-              <el-button v-if="row.status==='active'" link type="danger" @click="deactivateBom(Number(row.id))">停用</el-button>
-              <el-button link @click="openDetail('bom', Number(row.id))">详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="bomCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="doc_no" label="单号" width="160" />
+            <el-table-column prop="name" label="名称" />
+            <el-table-column prop="product_name" label="成品" />
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }"><el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" fixed="right">
+              <template #default="{ row }">
+                <el-button link @click="openBom(row)">编辑明细</el-button>
+                <el-button v-if="row.status==='active'" link type="danger" @click="deactivateBom(Number(row.id))">停用</el-button>
+                <el-button link @click="openDetail('bom', Number(row.id))">详情</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='budgets'">
-      <TableOrCards :data="list" :loading="loading" :columns="budgetCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="order_id" label="订单" width="90" />
-          <el-table-column label="销售额" width="100"><template #default="{ row }">{{ money(row.sale_amount) }}</template></el-table-column>
-          <el-table-column label="成本" width="100"><template #default="{ row }">{{ money(row.total_cost) }}</template></el-table-column>
-          <el-table-column label="毛利率" width="100"><template #default="{ row }">{{ ((Number(row.margin)||0)*100).toFixed(1) }}%</template></el-table-column>
-          <el-table-column prop="created_at" label="时间" />
-          <el-table-column label="操作" width="100">
-            <template #default="{ row }"><el-button link @click="recalcBudget(row)">重算</el-button></template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="budgetCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="order_id" label="订单" width="90" />
+            <el-table-column label="销售额" width="100"><template #default="{ row }">{{ money(row.sale_amount) }}</template></el-table-column>
+            <el-table-column label="成本" width="100"><template #default="{ row }">{{ money(row.total_cost) }}</template></el-table-column>
+            <el-table-column label="毛利率" width="100"><template #default="{ row }">{{ ((Number(row.margin)||0)*100).toFixed(1) }}%</template></el-table-column>
+            <el-table-column prop="created_at" label="时间" />
+            <el-table-column label="操作" width="100" fixed="right">
+              <template #default="{ row }"><el-button link @click="recalcBudget(row)">重算</el-button></template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='calculator'">
-      <el-card header="报价试算">
-        <el-form inline size="small">
-          <el-form-item label="产品"><ProductSelect v-model="calcForm.product_id" /></el-form-item>
-          <el-form-item label="数量"><el-input-number v-model="calcForm.qty" :min="1" /></el-form-item>
-          <el-form-item label="成本"><el-input-number v-model="calcForm.base_cost" :min="0" :step="0.1" /></el-form-item>
-          <el-form-item label="毛利率"><el-input-number v-model="calcForm.margin_rate" :min="0" :max="1" :step="0.01" /></el-form-item>
-          <el-button type="primary" @click="doCalc">试算</el-button>
-          <el-button @click="applyCalc" :disabled="!calcResult">回写报价</el-button>
-        </el-form>
-        <el-descriptions v-if="calcResult" :column="3" border style="margin-top:12px">
+      <ListPageLayout>
+        <template #filter>
+          <FilterBar>
+            <el-form inline size="small">
+              <el-form-item label="产品"><ProductSelect v-model="calcForm.product_id" /></el-form-item>
+              <el-form-item label="数量"><el-input-number v-model="calcForm.qty" :min="1" /></el-form-item>
+              <el-form-item label="成本"><el-input-number v-model="calcForm.base_cost" :min="0" :step="0.1" /></el-form-item>
+              <el-form-item label="毛利率"><el-input-number v-model="calcForm.margin_rate" :min="0" :max="1" :step="0.01" /></el-form-item>
+            </el-form>
+            <template #actions>
+              <el-button type="primary" @click="doCalc">试算</el-button>
+              <el-button @click="applyCalc" :disabled="!calcResult">回写报价</el-button>
+            </template>
+          </FilterBar>
+        </template>
+        <el-descriptions v-if="calcResult" :column="3" border size="small">
           <el-descriptions-item label="单价">{{ calcResult.quote_price }}</el-descriptions-item>
           <el-descriptions-item label="金额">{{ calcResult.amount }}</el-descriptions-item>
           <el-descriptions-item label="成本">{{ calcResult.base_cost }}</el-descriptions-item>
         </el-descriptions>
-      </el-card>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='prints'">
-      <TableOrCards :data="list" :loading="loading" :columns="printCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="doc_type" label="类型" width="120" />
-          <el-table-column prop="doc_no" label="单号" />
-          <el-table-column prop="printed_at" label="打印时间" width="180" />
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="printCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="doc_type" label="类型" width="120" />
+            <el-table-column prop="doc_no" label="单号" />
+            <el-table-column prop="printed_at" label="打印时间" width="180" />
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <template v-else-if="active==='self-orders'">
-      <TableOrCards :data="list" :loading="loading" :columns="selfOrderCols">
-        <el-table :data="list" size="small">
-          <el-table-column prop="name" label="规则" />
-          <el-table-column prop="min_qty" label="最小量" width="90" />
-          <el-table-column prop="max_qty" label="最大量" width="90" />
-          <el-table-column prop="max_amount" label="限额" width="90" />
-          <el-table-column label="启用" width="80"><template #default="{ row }">{{ row.enabled ? '是' : '否' }}</template></el-table-column>
-          <el-table-column prop="remark" label="说明" />
-          <el-table-column label="操作" width="80">
-            <template #default="{ row }"><el-button link @click="openRule(row)">编辑</el-button></template>
-          </el-table-column>
-        </el-table>
-      </TableOrCards>
+      <ListPageLayout>
+        <TableOrCards :data="list" :loading="loading" :columns="selfOrderCols">
+          <el-table :data="list" size="small">
+            <el-table-column prop="name" label="规则" />
+            <el-table-column prop="min_qty" label="最小量" width="90" />
+            <el-table-column prop="max_qty" label="最大量" width="90" />
+            <el-table-column prop="max_amount" label="限额" width="90" />
+            <el-table-column label="启用" width="80"><template #default="{ row }">{{ row.enabled ? '是' : '否' }}</template></el-table-column>
+            <el-table-column prop="remark" label="说明" />
+            <el-table-column label="操作" width="80" fixed="right">
+              <template #default="{ row }"><el-button link @click="openRule(row)">编辑</el-button></template>
+            </el-table-column>
+          </el-table>
+        </TableOrCards>
+      </ListPageLayout>
     </template>
 
     <!-- 详情抽屉 -->
-    <el-drawer v-model="drawer" title="单据详情" size="520px">
+    <EntityDetailDrawer v-model="drawer" title="单据详情" size="lg" :with-footer="false">
       <template v-if="detail">
         <el-alert v-if="detail.approval_chain" type="info" :closable="false" :title="String(detail.approval_chain)" class="mb" />
-        <el-descriptions :column="1" border size="small">
-          <el-descriptions-item v-for="k in ['doc_no','customer_name','status','source','total_amount','order_no','logistics_no','plan_ship_date','shipped_at','received_at','reject_reason','remark','created_at','submitted_at','approved_at']" :key="k" :label="k">
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item
+            v-for="k in ['doc_no','customer_name','status','source','total_amount','order_no','logistics_no','plan_ship_date','shipped_at','received_at','reject_reason','remark','created_at','submitted_at','approved_at']"
+            :key="k"
+            :label="DETAIL_FIELD_LABELS[k] || k"
+          >
             <el-tag v-if="k==='status'" size="small" :type="statusType(detail[k])">{{ statusLabel(detail[k]) }}</el-tag>
             <span v-else>{{ dash(detail[k]) }}</span>
           </el-descriptions-item>
@@ -1100,7 +1146,7 @@ onMounted(refresh)
           <el-button link type="primary" @click="goFinance('/finance/hub/contract-profits')">合同利润</el-button>
         </div>
       </template>
-    </el-drawer>
+    </EntityDetailDrawer>
 
     <!-- 新建弹窗 -->
     <el-dialog v-model="createDlg" :title="'新建' + title" width="560px" destroy-on-close>
@@ -1229,23 +1275,18 @@ onMounted(refresh)
 </template>
 
 <style scoped>
-.page { background: #fff; padding: 16px 18px; border-radius: 10px; border: 1px solid #e2e8ee; }
-.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-.title { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: #1f2a33; }
-.desc { color: #5c6b75; font-size: 13px; margin: 0 0 12px; line-height: 1.5; max-width: 720px; }
-.head-meta { flex-shrink: 0; padding-top: 2px; }
+.page { display: flex; flex-direction: column; gap: 12px; padding: 0; }
 .meta-pill {
   display: inline-block; padding: 4px 10px; border-radius: 999px;
-  background: #eef6f1; color: #2f6b4f; font-size: 12px; font-weight: 500;
+  background: var(--accent-soft); color: var(--accent-dark); font-size: 12px; font-weight: 500;
 }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(96px, 1fr)); gap: 10px; margin-bottom: 14px; }
-.stat { background: #f6f8fa; border: 1px solid #e8eef2; border-radius: 8px; padding: 10px 12px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(96px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
 .stat.ok { background: #eef6f1; border-color: #d5eade; }
 .stat.warn { background: #fff7f0; border-color: #f0e0d0; }
-.stat .label { font-size: 12px; color: #6b7a85; }
-.stat .value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: #1f2a33; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-.mode-hint { color: #714b67; font-size: 13px; margin: 0 0 12px; background: #f5eef8; padding: 8px 12px; border-radius: 6px; }
+.stat .label { font-size: 12px; color: var(--muted); }
+.stat .value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+.mode-hint { color: var(--shell-accent); font-size: 13px; margin: 0; background: var(--shell-accent-soft); padding: 8px 12px; border-radius: 6px; }
 .muted { color: #98a2a8; font-size: 12px; }
 .mb { margin-bottom: 12px; }
 .mt { margin-top: 12px; }

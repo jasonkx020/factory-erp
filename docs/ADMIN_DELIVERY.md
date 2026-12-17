@@ -36,7 +36,7 @@
 - 登录需 `tenant_code`（演示：`demo`）+ `login_name` + `password`；JWT 含 `tenant_id` / `tenant_code` / `tenant_plan`
 - 子域：`{code}.<saas.base_domain>` 或 `*.localhost` 可自动解析租户编码（也可 `X-Tenant-Code`）
 - 平台控制台：Admin `/platform/login`（`platform` / `platform123`）→ `/platform/tenants` 开通/改套餐/席位/到期/续期/停用（**订阅台账，无支付**）
-- 默认单端口 `runtime.role: combined`（`:18080`）；双端口 mes-api 仅可选联调
+- **只跑单端口** `runtime.role: combined`（`:18080`）；Admin/App 全部走 `/api/v1`，不起 mes-api
 - 运营助手只读：`/api/v1/ops/health|alerts|daily-brief`（**建议非凭证**，不写账）
 
 ## 范围外（lean 不渲染）

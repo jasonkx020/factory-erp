@@ -94,7 +94,7 @@ Admin / Portal 登录页若检测到子域，会预填并锁定租户编码。
 ## 7. 单端口
 
 - 默认 `runtime.role: combined`，公网只开 `:18080`。
-- App 只配 `API_BASE`；显式 `MES_BASE` 仅可选联调。
+- App/Admin 只配 `API_BASE`（`:18080` combined）；不起 mes-api、不配 `MES_BASE`。
 
 ## 8. 验收清单
 

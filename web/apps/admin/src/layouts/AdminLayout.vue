@@ -332,8 +332,9 @@ function openSideDrawer() {
       </button>
 
       <button type="button" class="brand" @click="goHome" title="工作台">
-        <span class="brand-mark" :class="capabilityMode">{{ capabilityMode === 'mes' ? 'MES' : capabilityMode === 'erp' ? 'ERP' : '全部' }}</span>
+        <img class="brand-logo" src="/logo.png" alt="" width="28" height="28" />
         <span v-if="!isMobile" class="brand-text">{{ capabilityMode === 'mes' ? '现场 MES' : capabilityMode === 'erp' ? '经营 ERP' : '加工厂' }}</span>
+        <span v-if="!isMobile" class="brand-mark" :class="capabilityMode">{{ capabilityMode === 'mes' ? 'MES' : capabilityMode === 'erp' ? 'ERP' : '全部' }}</span>
       </button>
 
       <nav ref="topMenusEl" class="top-menus">
@@ -545,16 +546,16 @@ function openSideDrawer() {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background: #e9ecef;
+  background: var(--shell-page-bg);
 }
 
 .top-nav {
-  height: 56px;
+  height: var(--top-nav-h);
   flex-shrink: 0;
   display: flex;
   align-items: stretch;
-  background: #2c3e50;
-  color: #ecf0f1;
+  background: var(--shell-top);
+  color: var(--shell-top-text);
   z-index: 20;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
@@ -562,7 +563,7 @@ function openSideDrawer() {
   width: 44px;
   flex-shrink: 0;
   border: 0;
-  background: #1a252f;
+  background: var(--shell-top-deep);
   color: #fff;
   font-size: 20px;
   cursor: pointer;
@@ -573,13 +574,21 @@ function openSideDrawer() {
   gap: 8px;
   padding: 0 14px;
   border: 0;
-  background: #1a252f;
+  background: var(--shell-top-deep);
   color: #fff;
   cursor: pointer;
   flex-shrink: 0;
 }
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #fff;
+  flex-shrink: 0;
+}
 .brand-mark {
-  background: #714b67;
+  background: var(--shell-accent);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -588,13 +597,13 @@ function openSideDrawer() {
   letter-spacing: 0.5px;
 }
 .brand-mark.erp {
-  background: #3d5a80;
+  background: var(--shell-erp);
 }
 .brand-mark.mes {
-  background: #1e7a3c;
+  background: var(--shell-mes);
 }
 .brand-mark.all {
-  background: #714b67;
+  background: var(--shell-accent);
 }
 .brand-text {
   font-size: 13px;
@@ -612,7 +621,7 @@ function openSideDrawer() {
 .cap-btn {
   border: 0;
   background: transparent;
-  color: #aeb6bf;
+  color: var(--shell-top-muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -629,10 +638,10 @@ function openSideDrawer() {
   color: #fff;
 }
 .cap-btn.erp.on {
-  background: #3d5a80;
+  background: var(--shell-erp);
 }
 .cap-btn.mes.on {
-  background: #1e7a3c;
+  background: var(--shell-mes);
 }
 .top-menus {
   flex: 1;
@@ -648,7 +657,7 @@ function openSideDrawer() {
   top: 0;
   display: flex;
   align-items: stretch;
-  height: 56px;
+  height: var(--top-nav-h);
   visibility: hidden;
   pointer-events: none;
   z-index: -1;
@@ -709,14 +718,14 @@ function openSideDrawer() {
   flex-shrink: 0;
   position: relative;
   z-index: 2;
-  background: #2c3e50;
+  background: var(--shell-top);
   border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 .portal-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #aeb6bf;
+  color: var(--shell-top-muted);
   font-size: 12px;
   text-decoration: none;
   white-space: nowrap;
@@ -760,10 +769,10 @@ function openSideDrawer() {
   min-height: 0;
 }
 .side-nav {
-  width: 220px;
+  width: var(--side-nav-w);
   flex-shrink: 0;
-  background: #f8f9fa;
-  border-right: 1px solid #dee2e6;
+  background: var(--shell-side);
+  border-right: 1px solid var(--shell-side-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -831,7 +840,7 @@ function openSideDrawer() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #714b67;
+  background: var(--shell-accent);
   flex-shrink: 0;
 }
 .side-link {
@@ -840,7 +849,7 @@ function openSideDrawer() {
   justify-content: space-between;
   gap: 6px;
   padding: 6px 14px 6px 26px;
-  color: #5c6b75;
+  color: var(--muted);
   text-decoration: none;
   font-size: 13px;
   border-radius: 0;
@@ -891,7 +900,7 @@ function openSideDrawer() {
   color: #1a252f;
 }
 .side-link.active {
-  background: #714b67;
+  background: var(--shell-accent);
   color: #fff;
   font-weight: 500;
 }
@@ -910,28 +919,28 @@ function openSideDrawer() {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: #f0f2f5;
+  background: var(--bg);
 }
 .crumb-bar {
-  height: 40px;
+  height: var(--crumb-h);
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 0 16px;
+  padding: 0 20px;
   background: #fff;
   border-bottom: 1px solid #e2e8ec;
 }
 .crumb {
   font-size: 13px;
-  color: #5c6b75;
+  color: var(--muted);
 }
 .content {
   flex: 1;
   overflow: auto;
-  padding: 12px 16px;
+  padding: var(--page-pad-compact);
 }
 .content.full-width {
-  padding: 16px 20px;
+  padding: var(--page-pad);
 }
 
 @media (max-width: 1100px) {
@@ -986,8 +995,8 @@ function openSideDrawer() {
   line-height: 1;
 }
 .admin-more-domains-popper .is-overflow-active {
-  color: #714b67;
+  color: var(--shell-accent);
   font-weight: 600;
-  background: #f3eaf2;
+  background: var(--shell-accent-soft);
 }
 </style>

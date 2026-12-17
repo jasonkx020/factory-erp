@@ -56,11 +56,13 @@ func (s *Services) handleTraceBatchCodes(c *gin.Context, method, action string) 
 func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 	pageNum, pageSize := sqlutil.Page(c)
 	farmerID, _ := asInt64(c.Query("farmer_id"))
+	supplierID, _ := asInt64(c.Query("supplier_id"))
 	status := strings.TrimSpace(c.Query("status"))
 	if status == "used" {
 		status = "in_progress"
 	}
 	lot := padLot2(c.Query("lot_no"))
+	kw := strings.ToUpper(strings.TrimSpace(c.Query("keyword")))
 	usableOnly := strings.EqualFold(strings.TrimSpace(c.Query("usable")), "1") ||
 		strings.EqualFold(strings.TrimSpace(c.Query("usable")), "true")
 
@@ -76,14 +78,27 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 			  AND COALESCE(w.farmer_id,0)=?
 		))`
 		args = append(args, farmerID, farmerID)
-		if bd := strings.TrimSpace(c.Query("biz_date")); bd != "" {
-			where += ` AND c.biz_date=?`
-			args = append(args, normalizeBizDate(bd))
-		}
-	} else {
-		bizDate := normalizeBizDate(strOrDef(c.Query("biz_date"), time.Now().Format("2006-01-02")))
+	}
+	if supplierID > 0 {
+		where += ` AND EXISTS (
+			SELECT 1 FROM pur_weigh_ticket w
+			WHERE UPPER(w.batch_no)=UPPER(c.code)
+			  AND LOWER(COALESCE(w.receive_kind,''))='gate'
+			  AND COALESCE(w.is_deleted,0)=0
+			  AND COALESCE(w.supplier_id,0)=?
+		)`
+		args = append(args, supplierID)
+	}
+	// 业务日可选。Admin 传 all_dates=1（或带 keyword/农户筛选）可跨日查看 App 入厂生成的码。
+	allDates := strings.EqualFold(strings.TrimSpace(c.Query("all_dates")), "1") ||
+		strings.EqualFold(strings.TrimSpace(c.Query("all_dates")), "true")
+	if bd := strings.TrimSpace(c.Query("biz_date")); bd != "" {
 		where += ` AND c.biz_date=?`
-		args = append(args, bizDate)
+		args = append(args, normalizeBizDate(bd))
+	} else if !allDates && farmerID == 0 && supplierID == 0 && kw == "" {
+		// 无任何跨日意图时默认今天，避免裸列表全表过大
+		where += ` AND c.biz_date=?`
+		args = append(args, time.Now().Format("2006-01-02"))
 	}
 	if usableOnly {
 		where += ` AND c.status IN ('in_progress','used')`
@@ -96,17 +111,40 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 		where += ` AND c.lot_no=?`
 		args = append(args, lot)
 	}
+	if kw != "" {
+		where += ` AND UPPER(c.code) LIKE ?`
+		args = append(args, "%"+kw+"%")
+	}
 	var total int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_trace_batch_code c `+where, args...).Scan(&total)
-	orderBy := `c.seq_no ASC`
-	if farmerID > 0 {
+	orderBy := `c.biz_date DESC, c.seq_no DESC, c.id DESC`
+	if farmerID > 0 || supplierID > 0 {
 		orderBy = `CASE WHEN c.status IN ('in_progress','used') THEN 0 WHEN c.status='ended' THEN 1 ELSE 2 END, COALESCE(c.used_at,c.created_at) DESC, c.id DESC`
+	} else if strings.TrimSpace(c.Query("biz_date")) != "" && kw == "" {
+		orderBy = `c.seq_no ASC, c.id ASC`
 	}
 	args = append(args, pageSize, (pageNum-1)*pageSize)
 	rows, err := s.DB.Query(`SELECT c.id, c.code, c.biz_date, c.seq_no, c.lot_no, c.status,
 		COALESCE(c.weigh_ticket_id,0), COALESCE(c.first_weigh_ticket_id,0),
 		COALESCE(c.farmer_id,0), COALESCE(f.name,''), COALESCE(c.product_id,0), COALESCE(p.name,''),
-		COALESCE(c.variety,''), c.created_at, COALESCE(c.used_at,''), COALESCE(c.ended_at,'')
+		COALESCE(c.variety,''), c.created_at, COALESCE(c.used_at,''), COALESCE(c.ended_at,''),
+		COALESCE((
+			SELECT COALESCE(NULLIF(w.party_name,''), NULLIF(s.name,''), '')
+			FROM pur_weigh_ticket w
+			LEFT JOIN pur_supplier s ON s.id=w.supplier_id
+			WHERE UPPER(w.batch_no)=UPPER(c.code)
+			  AND LOWER(COALESCE(w.receive_kind,''))='gate'
+			  AND COALESCE(w.is_deleted,0)=0
+			ORDER BY w.id DESC LIMIT 1
+		),''),
+		COALESCE((
+			SELECT COALESCE(w.supplier_id,0)
+			FROM pur_weigh_ticket w
+			WHERE UPPER(w.batch_no)=UPPER(c.code)
+			  AND LOWER(COALESCE(w.receive_kind,''))='gate'
+			  AND COALESCE(w.is_deleted,0)=0
+			ORDER BY w.id DESC LIMIT 1
+		),0)
 		FROM pur_trace_batch_code c
 		LEFT JOIN pur_farmer f ON f.id=c.farmer_id
 		LEFT JOIN prd_product p ON p.id=c.product_id
@@ -118,17 +156,22 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 	defer rows.Close()
 	list := []gin.H{}
 	for rows.Next() {
-		var id, seq, wtID, firstID, fid, productID int64
-		var code, bd, lotNo, st, farmerName, productName, variety, created, used, ended string
+		var id, seq, wtID, firstID, fid, productID, sid int64
+		var code, bd, lotNo, st, farmerName, productName, variety, created, used, ended, partyName string
 		_ = rows.Scan(&id, &code, &bd, &seq, &lotNo, &st, &wtID, &firstID,
-			&fid, &farmerName, &productID, &productName, &variety, &created, &used, &ended)
+			&fid, &farmerName, &productID, &productName, &variety, &created, &used, &ended, &partyName, &sid)
+		displayParty := farmerName
+		if displayParty == "" {
+			displayParty = partyName
+		}
 		canAppend := isTraceBatchInProgress(st)
 		list = append(list, gin.H{
 			"id": id, "code": code, "biz_date": bd, "seq_no": seq, "lot_no": lotNo,
 			"status": st, "status_label": traceBatchStatusLabel(st),
 			"can_append": canAppend, "selectable": canAppend,
 			"weigh_ticket_id": wtID, "first_weigh_ticket_id": firstID,
-			"farmer_id": fid, "farmer_name": farmerName,
+			"farmer_id": fid, "farmer_name": farmerName, "party_name": displayParty,
+			"supplier_id": sid,
 			"product_id": productID, "product_name": productName, "variety": variety,
 			"created_at": created, "used_at": used, "ended_at": ended,
 		})
@@ -560,7 +603,8 @@ func (s *Services) voidTraceBatchCode(c *gin.Context) bool {
 		api.FailJSON(c, "CODE_REQUIRED")
 		return true
 	}
-	res, err := s.DB.Exec(`UPDATE pur_trace_batch_code SET status='void' WHERE code=? AND status='available'`, code)
+	// available=预打未用；reserved=入厂校验预占尚未落磅——均可后台作废
+	res, err := s.DB.Exec(`UPDATE pur_trace_batch_code SET status='void' WHERE code=? AND status IN ('available','reserved')`, code)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true

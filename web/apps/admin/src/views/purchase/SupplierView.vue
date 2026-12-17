@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { purchaseApi } from '@erp/shared'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
+import { PageShell, FilterBar, ListPageLayout } from '../../components/layout'
 import SupplierDetailDrawer from './components/SupplierDetailDrawer.vue'
 import {
   displaySupplierMobile,
@@ -127,8 +128,7 @@ onMounted(loadList)
 
 <template>
   <div class="panel" v-loading="loading">
-    <h2 class="title">供应商管理</h2>
-    <p class="desc">主数据 · 证照 · 可供物料 · 历史价 · 绩效 · KYC 查补</p>
+    <PageShell title="供应商管理" hint="主数据 · 证照 · 可供物料 · 历史价 · 绩效 · KYC 查补" />
 
     <el-alert
       v-if="alerts.length"
@@ -159,39 +159,43 @@ onMounted(loadList)
       </template>
     </el-alert>
 
-    <div class="toolbar">
-      <el-select v-model="filter.status" clearable placeholder="状态" style="width:120px" @change="loadList">
-        <el-option v-for="opt in statusFilterOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-      </el-select>
-      <el-select v-model="filter.supplier_type" clearable placeholder="类型" style="width:120px" @change="loadList">
-        <el-option label="原料" value="raw" />
-        <el-option label="辅料" value="aux" />
-        <el-option label="包材" value="pack" />
-        <el-option label="物流" value="logistics" />
-        <el-option label="委外" value="outsource" />
-        <el-option label="服务" value="service" />
-      </el-select>
-      <el-select v-model="filter.party_kind" clearable placeholder="主体" style="width:100px" @change="loadList">
-        <el-option label="个人" value="person" />
-        <el-option label="企业" value="enterprise" />
-      </el-select>
-      <el-select v-model="filter.kyc" clearable placeholder="KYC" style="width:110px" @change="loadList">
-        <el-option label="齐备" value="complete" />
-        <el-option label="缺件" value="incomplete" />
-      </el-select>
-      <el-input
-        v-model="filter.q"
-        placeholder="编码/名称/手机/证件号"
-        clearable
-        style="width:220px"
-        @keyup.enter="loadList"
-        @clear="loadList"
-      />
-      <el-button type="primary" @click="openCreate">新建供应商</el-button>
-      <el-button @click="loadList">刷新</el-button>
-      <span class="muted">共 {{ total }} 家</span>
-    </div>
-
+    <ListPageLayout>
+      <template #filter>
+        <FilterBar>
+          <el-select v-model="filter.status" clearable placeholder="状态" style="width:120px" @change="loadList">
+            <el-option v-for="opt in statusFilterOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+          <el-select v-model="filter.supplier_type" clearable placeholder="类型" style="width:120px" @change="loadList">
+            <el-option label="原料" value="raw" />
+            <el-option label="辅料" value="aux" />
+            <el-option label="包材" value="pack" />
+            <el-option label="物流" value="logistics" />
+            <el-option label="委外" value="outsource" />
+            <el-option label="服务" value="service" />
+          </el-select>
+          <el-select v-model="filter.party_kind" clearable placeholder="主体" style="width:100px" @change="loadList">
+            <el-option label="个人" value="person" />
+            <el-option label="企业" value="enterprise" />
+          </el-select>
+          <el-select v-model="filter.kyc" clearable placeholder="KYC" style="width:110px" @change="loadList">
+            <el-option label="齐备" value="complete" />
+            <el-option label="缺件" value="incomplete" />
+          </el-select>
+          <el-input
+            v-model="filter.q"
+            placeholder="编码/名称/手机/证件号"
+            clearable
+            style="width:220px"
+            @keyup.enter="loadList"
+            @clear="loadList"
+          />
+          <span class="muted">共 {{ total }} 家</span>
+          <template #actions>
+            <el-button @click="loadList">刷新</el-button>
+            <el-button type="primary" @click="openCreate">新建供应商</el-button>
+          </template>
+        </FilterBar>
+      </template>
     <TableOrCards :data="list" :loading="loading" :columns="supplierCols">
       <el-table :data="list" border stripe>
         <el-table-column prop="code" label="编码" width="120" />
@@ -247,6 +251,7 @@ onMounted(loadList)
         <el-button link type="danger" @click="removeRow(row)">删除</el-button>
       </template>
     </TableOrCards>
+    </ListPageLayout>
 
     <el-card shadow="never" style="margin-top:16px">
       <template #header>量价分析（已过账入库）</template>
@@ -272,11 +277,7 @@ onMounted(loadList)
 </template>
 
 <style scoped>
-.panel { background: #fff; border-radius: 8px; padding: 16px; border: 1px solid #d5dde3; }
-.title { margin: 0 0 4px; font-size: 18px; }
-.desc { margin: 0 0 12px; color: #5c6b75; font-size: 13px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-.toolbar .muted { margin-left: auto; }
-.muted { color: #5c6b75; font-size: 13px; }
+.panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.muted { color: var(--muted); font-size: 13px; }
 .alert-actions { margin-top: 4px; }
 </style>

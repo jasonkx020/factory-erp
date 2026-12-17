@@ -1,23 +1,21 @@
 # MES 与 ERP 同步运维
 
-面向值班和运维：两个进程之间的库存、计件、农户结算如何投递，失败后去哪里看、怎么重放、怎么对账。  
-不使用外部消息队列。MES 在业务提交时写入 `int_outbox`，后台再调用 ERP 集成接口。同一个幂等键在 ERP 只入账一次。
+**真小厂默认：单端口 `combined`（只起 `erp-api` `:18080`）。** 现场与账务同进程；Admin/App 全部走 `/api/v1`。不要起 `mes-api`，不要配 `MES_BASE` / `/mes-api`。
+
+面向值班和运维：库存、计件、农户结算如何经 `int_outbox` 入账，失败后去哪里看、怎么重放、怎么对账。  
+不使用外部消息队列。业务提交时写入 `int_outbox`，后台再调集成入账接口。同一个幂等键只入账一次。
 
 配套：[PostgreSQL运维手册.md](PostgreSQL运维手册.md)、[openapi-integration.yaml](openapi-integration.yaml)。
 
-| 项 | 开发约定 |
-|----|----------|
-| ERP 进程 | `cmd/erp-api`，`configs/erp.dev.yaml`，`:18080`，`runtime.role: erp` |
-| MES 进程 | `cmd/mes-api`，`configs/mes.dev.yaml`，`:18081`，`runtime.role: mes` |
-| 合并进程 | `runtime.role` 为空或 `combined` 时一个进程同时提供两端，仍然走 outbox |
-| 服务令牌 | 两边 `integration.service_token` 必须相同。请求头 `X-Integration-Token` |
-| ERP 对端 | MES 配置 `integration.peer_base`，开发为 `http://127.0.0.1:18080/api/v1` |
-| MES 对端 | ERP 配置 `integration.peer_base`，开发为 `http://127.0.0.1:18081/api/v1` |
-| JWT | 两边 `jwt.secret` 必须相同。登录在 ERP，同一令牌访问 MES |
-| 账务库 | ERP 的 `database.dsn`，表在 `public`。`deploy/postgresql/config.ini` 的库名是 `erp_factory` |
-| 执行库 | 同一个 `erp_factory` 的 schema `mes`。MES 的 `database.dsn` 带 `search_path=mes,public`。`int_outbox` 在 `mes` |
-| 入账连接 | `integration.erp_dsn` 指向同一库，且不带 `search_path`，避免把流水写进 `mes` |
-| 管理页 | 管理端「系统管理 → 运维 → 集成同步」，地址 `/system/integration-sync`。接口走 MES |
+| 项 | 小厂约定（默认） |
+|----|------------------|
+| 进程 | `cmd/erp-api`，`configs/erp.dev.yaml`，`:18080`，`runtime.role: combined` |
+| API | Admin/App → `http://<host>:18080/api/v1` |
+| 库 | `erp_factory`，执行表与账务表均在 `public`（combined 不写 `mes` schema） |
+| Outbox | 同进程内投递；管理端「系统管理 → 运维 → 集成同步」`/system/integration-sync` |
+| 服务令牌 | `integration.service_token`（同进程自调用时仍沿用） |
+
+> 下文若出现 `mes-api` / `:18081` / `search_path=mes`，仅作历史双进程说明，**非小厂默认路径**。
 
 库和 schema 的安装步骤见 [PostgreSQL运维手册.md](PostgreSQL运维手册.md) 第 3.6 节。下面只列和投递有关的对象：
 
@@ -77,12 +75,7 @@ go run ./cmd/erp-db upgrade --all
 go run ./cmd/erp-db split-mes --dsn $env:ERP_DATABASE_DSN --source-dsn $env:ERP_DATABASE_DSN
 ```
 
-### 2.2 启动 MES（开发）
-
-默认配置：`configs/mes.dev.yaml`（端口 `:18081`）。也可用环境变量 `MES_CONFIG` 指定配置文件。
-
-1. 确认 `mes.dev.yaml` 与 `erp.dev.yaml` 中 `jwt.secret`、`integration.service_token` 相同；MES 的 `peer_base` 指向 ERP（开发为 `http://127.0.0.1:18080/api/v1`）；MES 的 `database.dsn` 带 `search_path=mes,public`，`integration.erp_dsn` 不带该参数。
-2. **先启动 ERP，再启动 MES**（两个终端）：
+### 2.2 启动（小厂默认：combined）
 
 ```powershell
 cd D:\workplace\source\factory-erp
@@ -90,23 +83,12 @@ go run ./cmd/erp-api -config configs/erp.dev.yaml
 ```
 
 ```powershell
-cd D:\workplace\source\factory-erp
-go run ./cmd/mes-api -config configs/mes.dev.yaml
-# 或：$env:MES_CONFIG = "configs/mes.dev.yaml"; go run ./cmd/mes-api
-```
-
-3. 健康检查：
-
-```powershell
 curl http://127.0.0.1:18080/api/v1/live
-curl http://127.0.0.1:18081/api/v1/live
 ```
 
-4. MES 启动时会 `CREATE TABLE IF NOT EXISTS int_outbox`，不要求单独再跑一遍 MES 迁移才能起来。打开管理端「系统管理 → 运维 → 集成同步」。待投递应能在数秒内变成已入账；长期停留在待投递，按第 5 节排查。
+打开管理端「系统管理 → 运维 → 集成同步」。待投递应能在数秒内变成已入账；长期停留在待投递，按第 5 节排查。
 
-当前 `mes.dev.yaml` 示例连 `192.168.1.116`。若改用本机 `deploy/postgresql`，把 DSN 主机改成 `127.0.0.1`，并保留 `search_path=mes,public`。
-
-生产配置保持 `init_schema: false`。不要用开发种子初始化生产库。
+生产配置保持 `init_schema: false`。不要用开发种子初始化生产库。**不要**再启 `mes-api`（`:18081`），以免与 `public` 执行表写成两套数据。
 
 ---
 
@@ -147,7 +129,7 @@ curl http://127.0.0.1:18081/api/v1/live
 
 页面每行最多 200 条，顶部数字是全表计数：待投递、投递中、差异、死信。
 
-这些接口在 **MES**（开发环境管理端前缀 `/mes-api/v1`），使用登录用户，不使用集成令牌。系统管理员、财务、仓管、管理员，或权限「系统管理:集成同步:查看 / 编辑」可访问。
+这些接口在 **combined 同端口**（管理端前缀 `/api/v1`），使用登录用户，不使用集成令牌。系统管理员、财务、仓管、管理员，或权限「系统管理:集成同步:查看 / 编辑」可访问。
 
 | 方法 | 路径 | 作用 |
 |------|------|------|

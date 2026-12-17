@@ -19,8 +19,16 @@ async function asList(res: { code: number; data?: unknown }): Promise<Row[]> {
   return data?.list || []
 }
 
-export async function loadCustomers(): Promise<Row[]> {
-  return asList(await crmApi.customers())
+/** 兼容旧调用；客户多时请用 CustomerSelect 远程搜索，勿一次拉全量 */
+export async function loadCustomers(opts?: { tradableOnly?: boolean; keyword?: string; pageSize?: number }): Promise<Row[]> {
+  const tradable = opts?.tradableOnly !== false
+  const pageSize = opts?.pageSize ?? 40
+  const parts = [
+    tradable ? 'tradable_only=1' : 'tradable_only=0',
+    `page_size=${pageSize}`,
+  ]
+  if (opts?.keyword?.trim()) parts.push(`keyword=${encodeURIComponent(opts.keyword.trim())}`)
+  return asList(await crmApi.customers(parts.join('&')))
 }
 
 export async function loadProducts(): Promise<Row[]> {

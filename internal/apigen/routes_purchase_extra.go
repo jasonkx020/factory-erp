@@ -42,6 +42,29 @@ func RegisterPurchaseExtra(r *gin.RouterGroup, h Handler) {
 		"list",
 	))
 
+	// 供应商产品产地关联地址（可多条；入库下拉选用，手输则自动记住）
+	r.GET("/purchase/suppliers/:id/origin-addresses", h.Dispatch(
+		"GET",
+		"/api/v1/purchase/suppliers/{id}/origin-addresses",
+		"/purchase/suppliers/:id/origin-addresses",
+		"purchase/suppliers",
+		"list",
+	))
+	r.POST("/purchase/suppliers/:id/origin-addresses", h.Dispatch(
+		"POST",
+		"/api/v1/purchase/suppliers/{id}/origin-addresses",
+		"/purchase/suppliers/:id/origin-addresses",
+		"purchase/suppliers",
+		"update",
+	))
+	r.DELETE("/purchase/suppliers/:id/origin-addresses/:addrId", h.Dispatch(
+		"DELETE",
+		"/api/v1/purchase/suppliers/{id}/origin-addresses/{addrId}",
+		"/purchase/suppliers/:id/origin-addresses/:addrId",
+		"purchase/suppliers",
+		"update",
+	))
+
 	r.GET("/purchase/farmer-settlements/:id", h.Dispatch(
 		"GET",
 		"/api/v1/purchase/farmer-settlements/{id}",

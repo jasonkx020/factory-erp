@@ -154,7 +154,7 @@ Android SDK 可用 Android Studio 或命令行 `cmdline-tools`；设置 `ANDROID
 
 ### 运行本 App
 
-默认**单端口**：登录、过磅、过站、工资均走同一 `API_BASE`（`:18080`）。登录需租户编码（演示 `demo`）。仅联调拆分进程时才设 `MES_BASE`。
+默认**单端口**：登录、过磅、过站、工资均走同一 `API_BASE`（`:18080` combined）。登录需租户编码（演示 `demo`）。不要起 mes-api / 不要设 `MES_BASE`。
 
 ```powershell
 # Windows：只起 erp-api（combined）

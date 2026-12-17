@@ -7,6 +7,7 @@ import QRCode from 'qrcode'
 import { purchaseApi } from '@erp/shared'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
+import { PageShell, FilterBar, ListPageLayout } from '../../components/layout'
 
 const router = useRouter()
 
@@ -14,14 +15,19 @@ type Row = Record<string, unknown>
 
 const batchCols: MobileCardColumn[] = [
   { prop: 'code', label: '溯源码', primary: true },
+  { prop: 'biz_date', label: '业务日' },
   { prop: 'seq_no', label: '流水' },
   { prop: 'lot_no', label: '批次' },
   { prop: 'status_label', label: '状态' },
-  { prop: 'farmer_name', label: '锁定农户' },
+  { prop: 'party_name', label: '锁定对象' },
   { prop: 'product_name', label: '锁定产品' },
   { prop: 'weigh_ticket_id', label: '最近过磅单' },
   { prop: 'created_at', label: '生成时间' },
 ]
+
+function partyDisplay(row: Row): string {
+  return String(row.party_name || row.farmer_name || '').trim() || '—'
+}
 
 function statusLabel(row: Row) {
   const label = String(row.status_label || '')
@@ -66,15 +72,25 @@ const previewVisible = ref(false)
 const previewCode = ref('')
 const previewQr = ref('')
 
+/** 本地日历日 YYYY-MM-DD（勿用 toISOString，会偏 UTC） */
+function todayLocal() {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 const form = reactive({
-  biz_date: new Date().toISOString().slice(0, 10),
+  biz_date: todayLocal(),
   lot_no: '01',
   qty: 20,
 })
 const filter = reactive({
-  biz_date: new Date().toISOString().slice(0, 10),
+  biz_date: todayLocal() as string,
   status: '',
   lot_no: '',
+  keyword: '',
 })
 
 const codes = computed(() => list.value.map((x) => String(x.code || '')).filter(Boolean))
@@ -102,16 +118,27 @@ async function refresh() {
   loading.value = true
   try {
     const q = new URLSearchParams()
-    q.set('biz_date', filter.biz_date)
     q.set('page_size', '200')
+    if (filter.biz_date) {
+      q.set('biz_date', filter.biz_date)
+    } else {
+      // 显式跨日，避免后端在无 biz_date 时默认「今天」
+      q.set('all_dates', '1')
+    }
     if (filter.status) q.set('status', filter.status)
     if (filter.lot_no) q.set('lot_no', filter.lot_no)
+    if (filter.keyword.trim()) q.set('keyword', filter.keyword.trim())
     const res = await purchaseApi.traceBatchCodes(q.toString())
     list.value = ((res.data as { list?: Row[] })?.list) || []
     await buildAllQr()
   } finally {
     loading.value = false
   }
+}
+
+function clearDateAndRefresh() {
+  filter.biz_date = ''
+  void refresh()
 }
 
 async function generate() {
@@ -213,8 +240,9 @@ async function exportPdf() {
     const cellH = (pageH - marginY * 2 - gapY * (rows - 1) - 8) / rows
     const qrSize = Math.min(cellW - 6, cellH - 14)
     const perPage = cols * rows
-    const title = `Trace Batch ${filter.biz_date}${filter.lot_no ? ` Lot${filter.lot_no}` : ''}  Total ${codes.value.length}`
-    const fname = `trace-batch_${filter.biz_date}_${codes.value.length}.pdf`
+    const day = filter.biz_date || 'all'
+    const title = `Trace Batch ${day}${filter.lot_no ? ` Lot${filter.lot_no}` : ''}  Total ${codes.value.length}`
+    const fname = `trace-batch_${day}_${codes.value.length}.pdf`
 
     codes.value.forEach((code, i) => {
       const pageIdx = Math.floor(i / perPage)
@@ -267,8 +295,14 @@ onMounted(refresh)
 </script>
 
 <template>
-  <div v-loading="loading || exporting" :element-loading-text="exporting ? '正在生成 PDF…' : ''">
-    <el-card header="按天批量生成溯源码" style="margin-bottom: 16px">
+  <div class="panel" v-loading="loading || exporting" :element-loading-text="exporting ? '正在生成 PDF…' : ''">
+    <PageShell
+      title="溯源码管理"
+      hint="App 入厂即时生成、后台批量预打的码同属一批号池。可按业务日筛选，或清空日期 / 按码搜索查看全部。"
+    />
+
+    <el-card shadow="never" class="mb">
+      <template #header>批量预打（可打印）</template>
       <el-form inline size="small">
         <el-form-item label="业务日">
           <el-date-picker v-model="form.biz_date" type="date" value-format="YYYY-MM-DD" />
@@ -281,36 +315,53 @@ onMounted(refresh)
         </el-form-item>
         <el-button type="primary" @click="generate">生成并出码</el-button>
       </el-form>
-      <p class="hint">生成后自动生成二维码（码下显示溯源码）。可用「批量导出 PDF」下载 A4 排版文件，直接打印。</p>
+      <p class="hint">生成后可导出 PDF / 浏览器打印。现场 App 未填码时也可一键生成，生成后会出现在下方列表。</p>
     </el-card>
 
-    <el-card>
-      <template #header>
-        <div class="hdr">
-          <span>批号池 / 二维码</span>
-          <div class="hdr-actions">
-            <el-date-picker v-model="filter.biz_date" type="date" value-format="YYYY-MM-DD" size="small" @change="refresh" />
-            <el-select v-model="filter.status" clearable placeholder="状态" size="small" style="width: 120px" @change="refresh">
-              <el-option value="available" label="未启用" />
-              <el-option value="reserved" label="预占" />
-              <el-option value="in_progress" label="过站中" />
-              <el-option value="ended" label="已结束" />
-              <el-option value="void" label="作废" />
-            </el-select>
-            <el-radio-group v-model="viewMode" size="small">
-              <el-radio-button value="table">列表</el-radio-button>
-              <el-radio-button value="labels">标签预览</el-radio-button>
-            </el-radio-group>
-            <el-button size="small" @click="refresh">刷新</el-button>
-            <el-button size="small" @click="copyCodes">复制批号</el-button>
-            <el-button size="small" @click="printLabels">浏览器打印</el-button>
-            <el-button type="primary" size="small" :loading="exporting" @click="exportPdf">批量导出 PDF</el-button>
-          </div>
-        </div>
+    <ListPageLayout>
+      <template #filter>
+        <FilterBar>
+          <el-input
+            v-model="filter.keyword"
+            clearable
+            placeholder="搜索溯源码"
+            style="width:200px"
+            @keyup.enter="refresh"
+            @clear="refresh"
+          />
+          <el-date-picker
+            v-model="filter.biz_date"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="业务日（可清空）"
+            clearable
+            style="width:160px"
+            @change="refresh"
+          />
+          <el-button link type="primary" @click="clearDateAndRefresh">看全部日期</el-button>
+          <el-select v-model="filter.status" clearable placeholder="状态" style="width:120px" @change="refresh">
+            <el-option value="available" label="未启用" />
+            <el-option value="reserved" label="预占" />
+            <el-option value="in_progress" label="过站中" />
+            <el-option value="ended" label="已结束" />
+            <el-option value="void" label="作废" />
+          </el-select>
+          <el-input v-model="filter.lot_no" clearable placeholder="批次" style="width:80px" maxlength="2" @keyup.enter="refresh" @clear="refresh" />
+          <el-radio-group v-model="viewMode" size="small">
+            <el-radio-button value="table">列表</el-radio-button>
+            <el-radio-button value="labels">标签</el-radio-button>
+          </el-radio-group>
+          <template #actions>
+            <el-button @click="refresh">刷新</el-button>
+            <el-button @click="copyCodes">复制批号</el-button>
+            <el-button @click="printLabels">打印</el-button>
+            <el-button type="primary" :loading="exporting" @click="exportPdf">导出 PDF</el-button>
+          </template>
+        </FilterBar>
       </template>
 
       <TableOrCards v-if="viewMode === 'table'" :data="list" :loading="loading" :columns="batchCols">
-        <el-table :data="list" size="small" stripe>
+        <el-table :data="list" size="small" stripe border>
           <el-table-column label="二维码" width="88" align="center">
             <template #default="{ row }">
               <img
@@ -323,15 +374,18 @@ onMounted(refresh)
               <span v-else class="muted">…</span>
             </template>
           </el-table-column>
-          <el-table-column prop="code" label="溯源码" min-width="200" />
-          <el-table-column prop="seq_no" label="流水" width="80" />
+          <el-table-column prop="code" label="溯源码" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="biz_date" label="业务日" width="110" />
+          <el-table-column prop="seq_no" label="流水" width="70" />
           <el-table-column prop="lot_no" label="批次" width="70" />
           <el-table-column label="状态" width="100">
             <template #default="{ row }">
               <el-tag size="small" :type="statusTagType(String(row.status || ''))">{{ statusLabel(row) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="farmer_name" label="锁定农户" min-width="100" />
+          <el-table-column label="锁定对象" min-width="120">
+            <template #default="{ row }">{{ partyDisplay(row) }}</template>
+          </el-table-column>
           <el-table-column label="锁定产品" min-width="120">
             <template #default="{ row }">
               {{ row.product_name || row.variety || '—' }}
@@ -339,7 +393,7 @@ onMounted(refresh)
           </el-table-column>
           <el-table-column prop="weigh_ticket_id" label="最近过磅单" width="100" />
           <el-table-column prop="created_at" label="生成时间" width="160" />
-          <el-table-column label="操作" width="260">
+          <el-table-column label="操作" width="260" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openPreview(row)">查看</el-button>
               <el-button link type="primary" @click="openInboundInfo(row)">入库信息</el-button>
@@ -349,10 +403,11 @@ onMounted(refresh)
                 type="warning"
                 @click="endCode(row)"
               >结束</el-button>
-              <el-button v-if="row.status === 'available'" link type="danger" @click="voidCode(row)">作废</el-button>
+              <el-button v-if="row.status === 'available' || row.status === 'reserved'" link type="danger" @click="voidCode(row)">作废</el-button>
             </template>
           </el-table-column>
         </el-table>
+        <template #field-party_name="{ row }">{{ partyDisplay(row) }}</template>
         <template #extra="{ row }">
           <img
             v-if="qrMap[String(row.code || '')]"
@@ -371,7 +426,7 @@ onMounted(refresh)
             type="warning"
             @click="endCode(row)"
           >结束</el-button>
-          <el-button v-if="row.status === 'available'" link type="danger" @click="voidCode(row)">作废</el-button>
+          <el-button v-if="row.status === 'available' || row.status === 'reserved'" link type="danger" @click="voidCode(row)">作废</el-button>
         </template>
       </TableOrCards>
 
@@ -379,11 +434,11 @@ onMounted(refresh)
         <div v-for="row in list" :key="String(row.code)" class="label-card" @click="openPreview(row)">
           <img v-if="qrMap[String(row.code || '')]" :src="qrMap[String(row.code || '')]" alt="" />
           <div class="code">{{ row.code }}</div>
-          <div class="meta">{{ statusLabel(row) }} · #{{ row.seq_no }}</div>
+          <div class="meta">{{ statusLabel(row) }} · {{ row.biz_date }} · #{{ row.seq_no }}</div>
         </div>
-        <el-empty v-if="!list.length" description="当日无批号" />
+        <el-empty v-if="!list.length" description="无溯源码（可清空业务日或按码搜索）" />
       </div>
-    </el-card>
+    </ListPageLayout>
 
     <el-dialog v-model="previewVisible" title="溯源码二维码" width="360px" align-center>
       <div class="preview">
@@ -400,9 +455,9 @@ onMounted(refresh)
 </template>
 
 <style scoped>
-.hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.hdr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hint { color: #888; font-size: 12px; margin: 8px 0 0; }
+.panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mb { margin-bottom: 0; }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 .muted { color: #bbb; }
 .qr-thumb { width: 56px; height: 56px; cursor: pointer; vertical-align: middle; }
 .label-grid {

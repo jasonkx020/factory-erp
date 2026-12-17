@@ -660,8 +660,25 @@ export const crmApi = {
   unhideCustomer: (id: number) => api.del(`/crm/customers/${id}/hide`),
   lockCustomer: (id: number) => api.post(`/crm/customers/${id}/lock`, {}),
   unlockCustomer: (id: number) => api.del(`/crm/customers/${id}/lock`),
+  freezeCustomer: (id: number) => api.post(`/crm/customers/${id}/freeze`, {}),
+  unfreezeCustomer: (id: number) => api.post(`/crm/customers/${id}/unfreeze`, {}),
+  blacklistCustomer: (id: number) => api.post(`/crm/customers/${id}/blacklist`, {}),
+  activateCustomer: (id: number) => api.post(`/crm/customers/${id}/activate`, {}),
   getProfile: (id: number) => api.get(`/crm/customers/${id}/profile`),
   updateProfile: (id: number, body: Record<string, unknown>) => api.put(`/crm/customers/${id}/profile`, body),
+  shipAddresses: (id: number) =>
+    api.get<{ list?: Array<Record<string, unknown>>; total?: number }>(
+      `/crm/customers/${id}/ship-addresses`,
+    ),
+  addShipAddress: (
+    id: number,
+    body: { address: string; contact_name?: string; mobile?: string; is_default?: boolean },
+  ) => api.post<{ list?: Array<Record<string, unknown>> }>(`/crm/customers/${id}/ship-addresses`, body),
+  removeShipAddress: (id: number, addrId: number) =>
+    api.del<{ list?: Array<Record<string, unknown>> }>(`/crm/customers/${id}/ship-addresses/${addrId}`),
+  customerChangeLogs: (id: number, params?: string) =>
+    api.get<PageData>(`/crm/customers/${id}/change-logs${params ? `?${params}` : ''}`),
+  customerCredit: (id: number) => api.get(`/crm/customers/${id}/credit`),
   opportunities: (params?: string) =>
     api.get<PageData>(`/crm/opportunities${params ? `?${params}` : ''}`),
   createOpportunity: (body: Record<string, unknown>) => api.post('/crm/opportunities', body),
@@ -790,6 +807,16 @@ export const purchaseApi = {
   removeSupplier: (id: number) => api.del(`/purchase/suppliers/${id}`),
   supplierChangeLogs: (id: number, params?: string) =>
     api.get<PageData>(`/purchase/suppliers/${id}/change-logs${params ? `?${params}` : ''}`),
+  originAddresses: (id: number) =>
+    api.get<{ list?: Array<Record<string, unknown>>; total?: number }>(
+      `/purchase/suppliers/${id}/origin-addresses`,
+    ),
+  addOriginAddress: (id: number, body: { address: string; is_default?: boolean }) =>
+    api.post<{ list?: Array<Record<string, unknown>> }>(`/purchase/suppliers/${id}/origin-addresses`, body),
+  removeOriginAddress: (id: number, addrId: number) =>
+    api.del<{ list?: Array<Record<string, unknown>> }>(
+      `/purchase/suppliers/${id}/origin-addresses/${addrId}`,
+    ),
   ocrIdCard: async (file: File, side: 'front' | 'back' = 'front') => {
     const fd = new FormData()
     fd.append('file', file)

@@ -71,3 +71,39 @@ const MEDIA_FIELDS = new Set([
 export function isMediaChangeField(field: unknown): boolean {
   return MEDIA_FIELDS.has(String(field || ''))
 }
+
+/** 后端 KYC / 档案错误码 → 中文 */
+export const SUPPLIER_API_ERROR_LABEL: Record<string, string> = {
+  NAME_REQUIRED: '请填写名称',
+  MOBILE_REQUIRED: '请填写手机号',
+  MOBILE_INVALID: '手机号格式不正确',
+  LEGAL_MOBILE_REQUIRED: '请填写法人/联系手机',
+  ID_CARD_PHOTO_REQUIRED: '请上传身份证正反面照片',
+  LICENSE_COPY_REQUIRED: '请上传营业执照复印件',
+  INVALID_STATUS: '状态不合法',
+  PREFERRED_REQUIRES_QUALIFIED: '仅合格供应商可设为优选',
+  NOT_FOUND: '供应商不存在',
+}
+
+export function supplierApiError(msg: unknown): string {
+  const key = String(msg || '').trim()
+  if (!key) return '保存失败'
+  return SUPPLIER_API_ERROR_LABEL[key] || key
+}
+
+/** 保存前前端 KYC 校验；通过返回空串 */
+export function validateSupplierKycForm(form: SupplierRow): string {
+  const kind = supplierPartyKind(form)
+  if (kind === 'person') {
+    const mobile = String(form.mobile || form.legal_mobile || '').trim()
+    if (!mobile) return SUPPLIER_API_ERROR_LABEL.MOBILE_REQUIRED
+    if (!String(form.id_card_front_url || '').trim() || !String(form.id_card_back_url || '').trim()) {
+      return SUPPLIER_API_ERROR_LABEL.ID_CARD_PHOTO_REQUIRED
+    }
+    return ''
+  }
+  const legal = String(form.legal_mobile || form.mobile || '').trim()
+  if (!legal) return SUPPLIER_API_ERROR_LABEL.LEGAL_MOBILE_REQUIRED
+  if (!String(form.license_copy_url || '').trim()) return SUPPLIER_API_ERROR_LABEL.LICENSE_COPY_REQUIRED
+  return ''
+}

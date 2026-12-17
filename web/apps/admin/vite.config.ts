@@ -26,12 +26,8 @@ export default defineConfig(({ command }) => ({
     port: 5173,
     host: true,
     proxy: {
+      // 小厂单端口 combined：全部打 :18080，不再分流 mes-api
       '/api': { target: 'http://127.0.0.1:18080', changeOrigin: true },
-      '/mes-api': {
-        target: 'http://127.0.0.1:18081',
-        changeOrigin: true,
-        rewrite: (p: string) => p.replace(/^\/mes-api/, '/api'),
-      },
       '/files': { target: 'http://127.0.0.1:18080', changeOrigin: true },
     },
   },

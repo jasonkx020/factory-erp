@@ -74,6 +74,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
   final _netWeight = TextEditingController();
   final _bagQty = TextEditingController();
   final _origin = TextEditingController();
+  List<String> _originOptions = [];
   final _plate = TextEditingController();
   final _recvAddr = TextEditingController();
   final _partyName = TextEditingController();
@@ -518,17 +519,56 @@ class _ReceivingPageState extends State<ReceivingPage> {
     _batchNo.clear();
     _reusePrompted = false;
     _applyingFarmer = false;
+    final sid = _farmerId;
+    if (sid != null && sid > 0) {
+      // ignore: discarded_futures
+      _loadOriginOptions(sid);
+    } else {
+      _originOptions = [];
+    }
   }
 
   void _clearFarmerLink() {
     _farmerId = null;
     _farmerHits = [];
     _farmerCodes = [];
+    _originOptions = [];
     _batchOk = false;
     _bindingLocked = false;
     _boundFarmerName = '';
     _batchNo.clear();
     _reusePrompted = false;
+  }
+
+  Future<void> _loadOriginOptions(int supplierId) async {
+    if (supplierId <= 0) {
+      if (mounted) setState(() => _originOptions = []);
+      return;
+    }
+    final r = await context.read<AuthState>().api.get('/purchase/suppliers/$supplierId/origin-addresses');
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() => _originOptions = []);
+      return;
+    }
+    final data = r.data is Map ? Map<String, dynamic>.from(r.data as Map) : <String, dynamic>{};
+    final list = (data['list'] as List?) ?? const [];
+    final opts = <String>[];
+    String? defAddr;
+    for (final e in list) {
+      if (e is! Map) continue;
+      final m = Map<String, dynamic>.from(e);
+      final addr = (m['address'] ?? '').toString().trim();
+      if (addr.isEmpty) continue;
+      opts.add(addr);
+      if (m['is_default'] == true || m['is_default'] == 1) defAddr = addr;
+    }
+    setState(() {
+      _originOptions = opts;
+      if (_origin.text.trim().isEmpty && opts.isNotEmpty) {
+        _origin.text = defAddr ?? opts.first;
+      }
+    });
   }
 
   Future<void> _loadFarmerCodes() async {
@@ -884,6 +924,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
     _partyName.clear();
     _partyMobile.clear();
     _origin.clear();
+    _originOptions = [];
     _stockinStep = 0;
     _generatedTraceThisTicket = false;
     _reusePrompted = false;
@@ -1217,6 +1258,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
       partyName: _partyName,
       partyMobile: _partyMobile,
       origin: _origin,
+      originOptions: _originOptions,
       batchOk: _batchOk,
       bindingLocked: _bindingLocked,
       taskSupplierBound: _taskSupplierBound,
@@ -1392,6 +1434,7 @@ class _ReceivingPageState extends State<ReceivingPage> {
         _farmerId = sid;
         if (sname.isNotEmpty) _partyName.text = sname;
         bound = true;
+        await _loadOriginOptions(sid);
       }
     } else if (sname.isNotEmpty) {
       _partyName.text = sname;
@@ -1693,7 +1736,39 @@ class _ReceivingPageState extends State<ReceivingPage> {
           ),
         ),
       ),
-      FormRow.text(label: '产地地址', controller: _origin),
+      FormRow(
+        label: '产地地址',
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _origin,
+                textAlign: TextAlign.right,
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: _originOptions.isEmpty ? '选填，手输将自动记住' : '下拉选用或手输',
+                  hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
+                ),
+              ),
+            ),
+            if (_originOptions.isNotEmpty)
+              PopupMenuButton<String>(
+                tooltip: '选用已关联产地',
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.arrow_drop_down, color: Colors.grey.shade700),
+                onSelected: (v) => setState(() {
+                  _origin.text = v;
+                  _origin.selection = TextSelection.collapsed(offset: v.length);
+                }),
+                itemBuilder: (ctx) => [
+                  for (final a in _originOptions)
+                    PopupMenuItem<String>(value: a, child: Text(a, textAlign: TextAlign.right)),
+                ],
+              ),
+          ],
+        ),
+      ),
       const FormSectionHeader('现场照片'),
       FormRow(
         label: '现场照片',

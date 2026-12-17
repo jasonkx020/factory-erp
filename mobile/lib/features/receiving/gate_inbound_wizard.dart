@@ -68,6 +68,7 @@ class GateInboundWizard extends StatefulWidget {
     required this.partyName,
     required this.partyMobile,
     required this.origin,
+    this.originOptions = const [],
     required this.batchOk,
     this.bindingLocked = false,
     /// 任务已指定供应商：过磅直接绑定，不可清空（可换档另选）
@@ -120,6 +121,8 @@ class GateInboundWizard extends StatefulWidget {
   final TextEditingController partyName;
   final TextEditingController partyMobile;
   final TextEditingController origin;
+  /// 供应商已关联的产地地址；可下拉选用，也可手输新地址
+  final List<String> originOptions;
 
   final bool batchOk;
   /// 溯源码已过站中：农户/品种锁定为首单关联信息
@@ -786,8 +789,52 @@ class _GateInboundWizardState extends State<GateInboundWizard> with SingleTicker
             ),
           ),
         ),
-      _textRow('产地', widget.origin, hint: '选填'),
+      _originField(),
     ];
+  }
+
+  Widget _originField() {
+    final opts = widget.originOptions
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList();
+    return FormRow(
+      label: '产地',
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: widget.origin,
+              textAlign: TextAlign.right,
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: opts.isEmpty ? '选填，手输将自动记住' : '下拉选用或手输',
+                hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
+              ),
+            ),
+          ),
+          if (opts.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: '选用已关联产地',
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.arrow_drop_down, color: Colors.grey.shade700),
+              onSelected: (v) {
+                widget.origin.text = v;
+                widget.origin.selection = TextSelection.collapsed(offset: v.length);
+              },
+              itemBuilder: (ctx) => [
+                for (final a in opts)
+                  PopupMenuItem<String>(
+                    value: a,
+                    child: Text(a, textAlign: TextAlign.right),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _stepWeighPhotos() {

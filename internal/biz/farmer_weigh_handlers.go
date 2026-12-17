@@ -681,6 +681,10 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 			partyMobile = sMobile
 		}
 	}
+	// 本单有产地则记入供应商关联地址，下次下拉可选；允许无产地
+	if strings.TrimSpace(origin) != "" {
+		s.rememberSupplierOriginAddr(supplierID, origin)
+	}
 	_ = supplierID
 	if channel != "external" && channel != "internal" {
 		channel = "internal"

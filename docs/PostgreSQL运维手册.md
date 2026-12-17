@@ -211,7 +211,7 @@ integration:
 SHOW search_path;  -- 应为 mes, public
 SELECT COUNT(*) FROM pd_process;          -- mes 里的工序
 SELECT COUNT(*) FROM public.inv_balance;  -- 结存仍在 public
-SELECT to_regclass('mes.int_outbox');     -- 启动 mes-api 后应存在
+SELECT to_regclass('public.int_outbox');  -- combined 同库；勿再依赖 mes schema
 ```
 
 不要 `DROP SCHEMA public`，也不要删 `public` 里已有的执行表副本。结构真源：`migrations/mes/schema.sql`。同步、死信和对账见 [MES-ERP同步运维.md](MES-ERP同步运维.md)。
@@ -347,33 +347,25 @@ export ERP_JWT_SECRET='至少16位随机串'
 4. DSN 用户为 `erp`，库为 `erp_factory`；MES 已完成第 3.6 节 schema `mes`  
 5. 上传目录等应用依赖目录可写（如 `data/uploads`）
 
-### 5.2 启动 ERP 与 MES
+### 5.2 启动（小厂单端口 combined）
 
-开发环境（仓库根目录，两个终端；**先 ERP，后 MES**）：
+开发环境（仓库根目录）**只起一个进程**：
 
 ```powershell
 go run ./cmd/erp-api -config configs/erp.dev.yaml
 ```
 
-```powershell
-go run ./cmd/mes-api -config configs/mes.dev.yaml
-# 或：$env:MES_CONFIG = "configs/mes.dev.yaml"; go run ./cmd/mes-api
-```
-
 | 进程 | 配置 | 端口 | 说明 |
 |------|------|------|------|
-| `erp-api` | `configs/erp.dev.yaml` | `:18080` | 账务、登录、`public` |
-| `mes-api` | `configs/mes.dev.yaml` | `:18081` | 现场执行、`search_path=mes,public`、outbox 投递 |
+| `erp-api` | `configs/erp.dev.yaml` | `:18080` | `runtime.role: combined`：登录 + 现场 + 账务 |
 
-两边 `jwt.secret`、`integration.service_token` 必须相同。MES 的 `peer_base` 指向 ERP。完整核对与对账见 [MES-ERP同步运维.md](MES-ERP同步运维.md) 第 2 节。
+不要起 `mes-api`。对账与 outbox 见 [MES-ERP同步运维.md](MES-ERP同步运维.md)。
 
 ### 5.3 健康检查
 
 ```bash
 curl -s http://127.0.0.1:18080/api/v1/live
 curl -s http://127.0.0.1:18080/api/v1/ready
-curl -s http://127.0.0.1:18081/api/v1/live
-# ready 通常会探测数据库
 ```
 
 ### 5.4 登录冒烟（开发种子环境）

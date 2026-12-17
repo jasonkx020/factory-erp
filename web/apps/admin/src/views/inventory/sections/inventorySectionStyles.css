@@ -1,0 +1,16 @@
+.inventory-section {
+  min-width: 0;
+}
+.inventory-section .mb {
+  margin-bottom: 12px;
+}
+.inventory-section .hint {
+  margin: 0;
+  color: #6b7c85;
+  font-size: 13px;
+}
+.inventory-section .sec-title {
+  margin: 16px 0 10px;
+  font-size: 14px;
+  color: #334;
+}

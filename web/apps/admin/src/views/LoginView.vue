@@ -40,6 +40,7 @@ async function onSubmit() {
   <div class="login-wrap">
     <div class="login-card">
       <a class="back" :href="portalUrl">← 返回入口</a>
+      <img class="logo" src="/logo.png" alt="加工厂 ERP" width="72" height="72" />
       <h1>加工厂 ERP</h1>
       <p class="sub">多租户管理端 · 演示租户 demo / admin / admin123</p>
       <el-form label-position="top" @submit.prevent="onSubmit">
@@ -74,6 +75,16 @@ async function onSubmit() {
   align-items: center;
   justify-content: center;
   background: linear-gradient(135deg, #1a2b34, #0d7a6f);
+}
+.logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 4px auto 12px;
+  border-radius: 14px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
 .login-card {
   width: 380px;

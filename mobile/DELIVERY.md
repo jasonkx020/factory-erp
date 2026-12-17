@@ -44,7 +44,7 @@ go run ./cmd/station_pass_smoke        # STATION_PASS_SMOKE_OK
 bash scripts/delivery_loop.sh          # DELIVERY_LOOP_OK
 ```
 
-可选：仅联调时再起 `mes-api` 并设 `MES_BASE`。
+小厂只起 `erp-api` combined（`:18080`），不起 `mes-api`。
 
 ## 已知边界
 

@@ -13,7 +13,13 @@ import {
 import { EnumSelect, ProductSelect, WarehouseSelect } from '../../../components/select'
 import TableOrCards from '../../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../../components/mobile/MobileDataCards.vue'
-import { isMediaChangeField, supplierPartyKindLabel, supplierStatusLabel } from './supplierKyc'
+import {
+  isMediaChangeField,
+  supplierApiError,
+  supplierPartyKindLabel,
+  supplierStatusLabel,
+  validateSupplierKycForm,
+} from './supplierKyc'
 
 type Row = Record<string, unknown>
 
@@ -77,6 +83,9 @@ const currentId = ref<number | null>(null)
 const form = reactive<Row>({})
 const licenses = ref<Row[]>([])
 const supplyItems = ref<Row[]>([])
+const originAddrs = ref<Row[]>([])
+const originDraft = ref('')
+const originSaving = ref(false)
 const prices = ref<Row[]>([])
 const changeLogs = ref<Row[]>([])
 const perf = ref<Row | null>(null)
@@ -155,6 +164,8 @@ function resetForm() {
   Object.assign(form, emptyForm(props.defaultPartyKind))
   licenses.value = []
   supplyItems.value = []
+  originAddrs.value = []
+  originDraft.value = ''
   prices.value = []
   changeLogs.value = []
   perf.value = null
@@ -177,18 +188,76 @@ async function loadChangeLogs() {
 async function loadDetailTabs() {
   if (!currentId.value) return
   const id = currentId.value
-  const [lic, items, ph, pf, ch] = await Promise.all([
+  const [lic, items, ph, pf, ch, oa] = await Promise.all([
     purchaseApi.licenses(id),
     purchaseApi.supplyItems(id),
     purchaseApi.priceHistories(`supplier_id=${id}&page_size=50`),
     purchaseApi.performance(id),
     purchaseApi.supplierChangeLogs(id, 'page_num=1&page_size=50'),
+    purchaseApi.originAddresses(id),
   ])
   licenses.value = ((lic.data as { list?: Row[] })?.list) || []
   supplyItems.value = ((items.data as { list?: Row[] })?.list) || []
   prices.value = ((ph.data as { list?: Row[] })?.list) || []
   perf.value = (pf.data as Row) || null
   changeLogs.value = ((ch.data as { list?: Row[] })?.list) || []
+  originAddrs.value = ((oa.data as { list?: Row[] })?.list) || []
+}
+
+async function addOriginAddr(asDefault = false) {
+  if (!currentId.value) return
+  const addr = originDraft.value.trim() || String(form.origin || '').trim()
+  if (!addr) {
+    ElMessage.warning('请填写产地地址')
+    return
+  }
+  originSaving.value = true
+  try {
+    const res = await purchaseApi.addOriginAddress(currentId.value, {
+      address: addr,
+      is_default: asDefault,
+    })
+    if (res.code !== 1) {
+      ElMessage.error(res.msg || '保存失败')
+      return
+    }
+    originAddrs.value = ((res.data as { list?: Row[] })?.list) || originAddrs.value
+    originDraft.value = ''
+    if (asDefault) form.origin = addr
+    ElMessage.success('已保存产地关联')
+  } finally {
+    originSaving.value = false
+  }
+}
+
+async function setDefaultOrigin(row: Row) {
+  if (!currentId.value) return
+  const addr = String(row.address || '').trim()
+  if (!addr) return
+  const res = await purchaseApi.addOriginAddress(currentId.value, { address: addr, is_default: true })
+  if (res.code !== 1) {
+    ElMessage.error(res.msg || '设置失败')
+    return
+  }
+  originAddrs.value = ((res.data as { list?: Row[] })?.list) || originAddrs.value
+  form.origin = addr
+  ElMessage.success('已设为默认产地')
+}
+
+async function removeOriginAddr(row: Row) {
+  if (!currentId.value) return
+  const addrId = Number(row.id || 0)
+  if (addrId <= 0) {
+    ElMessage.warning('档案产地请在保存档案时清空，或先新增为关联后再删')
+    return
+  }
+  const res = await purchaseApi.removeOriginAddress(currentId.value, addrId)
+  if (res.code !== 1) {
+    ElMessage.error(res.msg || '删除失败')
+    return
+  }
+  originAddrs.value = ((res.data as { list?: Row[] })?.list) || []
+  ElMessage.success('已删除')
 }
 
 async function onDetailTabChange(name: string | number) {
@@ -289,6 +358,14 @@ async function onUploadLicenseAttachment(file: File, row: Row) {
 }
 
 async function save() {
+  if (!String(form.name || '').trim()) {
+    return ElMessage.warning('请填写名称')
+  }
+  const kycMsg = validateSupplierKycForm(form)
+  if (kycMsg) {
+    detailTab.value = 'profile'
+    return ElMessage.warning(kycMsg)
+  }
   saving.value = true
   try {
     const body = { ...form }
@@ -298,7 +375,7 @@ async function save() {
     } else {
       res = await purchaseApi.createSupplier(body)
     }
-    if (res.code !== 1) return ElMessage.error(res.msg)
+    if (res.code !== 1) return ElMessage.error(supplierApiError(res.msg))
     ElMessage.success('已保存')
     currentId.value = Number((res.data as Row)?.id || currentId.value)
     Object.assign(form, res.data || form)
@@ -353,7 +430,7 @@ function formatChangeVal(field: unknown, val: unknown): string {
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="dialogTitle" width="920px" destroy-on-close>
+  <el-dialog v-model="visible" :title="dialogTitle" width="var(--drawer-xl)" destroy-on-close>
     <el-tabs v-model="detailTab" @tab-change="onDetailTabChange">
       <el-tab-pane label="档案" name="profile">
         <el-form label-width="110px" v-loading="uploading">
@@ -390,7 +467,9 @@ function formatChangeVal(field: unknown, val: unknown): string {
             </el-form-item></el-col>
             <el-col :span="12"><el-form-item label="等级"><EnumSelect v-model="form.rating" :options="SUPPLIER_RATING_OPTIONS" :clearable="false" style="width:100%" /></el-form-item></el-col>
             <el-col :span="12"><el-form-item label="首选"><el-switch v-model="form.is_preferred" /></el-form-item></el-col>
-            <el-col :span="12"><el-form-item label="产地"><el-input v-model="form.origin" /></el-form-item></el-col>
+            <el-col :span="12"><el-form-item label="默认产地">
+              <el-input v-model="form.origin" placeholder="可空；多地址请到「产地关联」页签管理" />
+            </el-form-item></el-col>
             <el-col :span="12"><el-form-item label="默认单价"><el-input-number v-model="form.default_unit_price" :min="0" :step="0.01" style="width:100%" /></el-form-item></el-col>
             <el-col v-if="editing" :span="12"><el-form-item label="状态">
               <el-input :model-value="supplierStatusLabel(form.status)" disabled />
@@ -512,6 +591,33 @@ function formatChangeVal(field: unknown, val: unknown): string {
           </div>
           <el-button size="small" @click="addContact">加联系人</el-button>
         </el-form>
+      </el-tab-pane>
+
+      <el-tab-pane label="产地关联" name="origins" :disabled="!editing">
+        <p class="muted" style="margin:0 0 8px">可关联多条产品产地；入库时可下拉选用。手输新地址会在过磅时自动记住。</p>
+        <div class="origin-add-row">
+          <el-input v-model="originDraft" placeholder="新增产地地址" clearable @keyup.enter="addOriginAddr(false)" />
+          <el-button type="primary" :loading="originSaving" @click="addOriginAddr(false)">添加</el-button>
+          <el-button :loading="originSaving" @click="addOriginAddr(true)">添加并设默认</el-button>
+        </div>
+        <el-empty v-if="!originAddrs.length" description="暂无关联产地（允许为空）" />
+        <el-table v-else :data="originAddrs" size="small" border style="margin-top:8px">
+          <el-table-column prop="address" label="产地地址" min-width="200" />
+          <el-table-column label="默认" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag v-if="row.is_default" type="success" size="small">默认</el-tag>
+              <span v-else class="muted">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="use_count" label="使用次数" width="90" align="center" />
+          <el-table-column label="操作" width="160" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="!row.is_default && Number(row.id||0) > 0" link type="primary" @click="setDefaultOrigin(row)">设默认</el-button>
+              <el-button v-if="Number(row.id||0) > 0" link type="danger" @click="removeOriginAddr(row)">删除</el-button>
+              <span v-else class="muted">档案字段</span>
+            </template>
+          </el-table-column>
+        </el-table>
       </el-tab-pane>
 
       <el-tab-pane label="证照" name="licenses" :disabled="!editing">
@@ -658,4 +764,6 @@ function formatChangeVal(field: unknown, val: unknown): string {
 .chg-head { margin-bottom: 4px; }
 .chg-list { margin: 0; padding-left: 18px; color: #303133; font-size: 13px; }
 .chg-label { color: #606266; }
+.origin-add-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.origin-add-row .el-input { flex: 1; min-width: 200px; }
 </style>

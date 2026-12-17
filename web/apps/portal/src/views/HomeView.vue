@@ -34,6 +34,7 @@ const flow = ['鲜木薯入库', '清洗', '去皮计件', '收货卡点', '切�
 <template>
   <div class="page">
     <header class="hero">
+      <img class="hero-logo" src="/logo.png" alt="" width="72" height="72" />
       <p class="eyebrow">木薯加工 · 计件产线</p>
       <h1 class="brand">木薯加工厂 ERP</h1>
       <p class="lead">选择终端登录。员工现场作业仅使用 Flutter App；管理与报表统一在 Web 管理后台。客户自助走 Portal <code>/shop</code>。</p>
@@ -87,6 +88,16 @@ const flow = ['鲜木薯入库', '清洗', '去皮计件', '收货卡点', '切�
   padding: 48px 24px 28px;
   max-width: 960px;
   margin: 0 auto;
+}
+.hero-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 0 16px;
+  border-radius: 14px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(26, 43, 52, 0.12);
 }
 .eyebrow {
   margin: 0 0 8px;

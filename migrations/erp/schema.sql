@@ -1033,6 +1033,20 @@ CREATE TABLE IF NOT EXISTS pur_supplier_supply_item (
   FOREIGN KEY(supplier_id) REFERENCES pur_supplier(id)
 );
 
+-- 供应商产品产地关联地址（可多条；入库下拉选用，手输则自动记住）
+CREATE TABLE IF NOT EXISTS pur_supplier_origin_addr (
+  id BIGSERIAL PRIMARY KEY,
+  supplier_id BIGINT NOT NULL,
+  address TEXT NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT NOW(),
+  updated_at TEXT NOT NULL DEFAULT NOW(),
+  UNIQUE(supplier_id, address)
+);
+CREATE INDEX IF NOT EXISTS idx_pur_supplier_origin_addr_sid ON pur_supplier_origin_addr(supplier_id);
+
 CREATE TABLE IF NOT EXISTS pur_purchase_request (
   id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
@@ -1325,8 +1339,44 @@ CREATE TABLE IF NOT EXISTS crm_customer (
   created_by INTEGER,
   created_at TEXT NOT NULL DEFAULT NOW(),
   updated_at TEXT NOT NULL DEFAULT NOW(),
-  is_deleted INTEGER NOT NULL DEFAULT 0
+  is_deleted INTEGER NOT NULL DEFAULT 0,
+  party_kind TEXT NOT NULL DEFAULT 'enterprise',
+  uscc TEXT,
+  legal_person TEXT,
+  register_address TEXT,
+  invoice_title TEXT,
+  tax_no TEXT,
+  bank_name TEXT,
+  bank_account TEXT,
+  license_copy_url TEXT
 );
+
+CREATE TABLE IF NOT EXISTS crm_customer_ship_addr (
+  id BIGSERIAL PRIMARY KEY,
+  customer_id BIGINT NOT NULL,
+  address TEXT NOT NULL,
+  contact_name TEXT,
+  mobile TEXT,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT NOW(),
+  updated_at TEXT NOT NULL DEFAULT NOW(),
+  UNIQUE(customer_id, address)
+);
+CREATE INDEX IF NOT EXISTS idx_crm_customer_ship_addr_cid ON crm_customer_ship_addr(customer_id);
+
+CREATE TABLE IF NOT EXISTS crm_customer_change_log (
+  id BIGSERIAL PRIMARY KEY,
+  customer_id BIGINT NOT NULL,
+  action TEXT NOT NULL,
+  actor_user_id BIGINT,
+  actor_name TEXT,
+  changes_json TEXT NOT NULL DEFAULT '[]',
+  remark TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_crm_customer_chg_cid ON crm_customer_change_log(customer_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS crm_customer_import_batch (
   id BIGSERIAL PRIMARY KEY,

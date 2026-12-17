@@ -191,29 +191,21 @@ Windows 持久化环境变量示例见 mobile README。
 
 ## 快速启动（API）
 
-在仓库根目录。开发默认配置为 PostgreSQL（见 `configs/erp.dev.yaml` / `configs/mes.dev.yaml`）。
-
-先起 ERP，再起 MES（两个终端）：
+在仓库根目录。**真小厂只跑单端口 combined**（`configs/erp.dev.yaml`，`runtime.role: combined`）。
 
 ```powershell
 go run ./cmd/erp-api -config configs/erp.dev.yaml
 ```
 
-```powershell
-go run ./cmd/mes-api -config configs/mes.dev.yaml
-# 或：$env:MES_CONFIG = "configs/mes.dev.yaml"; go run ./cmd/mes-api
-```
-
 | 进程 | 配置 | 端口 |
 |------|------|------|
-| ERP | `configs/erp.dev.yaml` | `:18080` |
-| MES | `configs/mes.dev.yaml` | `:18081` |
+| erp-api（combined） | `configs/erp.dev.yaml` | `:18080` |
 
-演示账号：`admin` / `admin123`（登录在 ERP；同一 JWT 可访问 MES）。
+演示账号：`admin` / `admin123`。Admin / App 全部走 `http://<host>:18080/api/v1`（**不起** `mes-api`，**不配** `MES_BASE`）。
 
-健康检查：`GET http://127.0.0.1:18080/api/v1/live`、`GET http://127.0.0.1:18081/api/v1/live`。
+健康检查：`GET http://127.0.0.1:18080/api/v1/live`。
 
-MES 库需 schema `mes`（`search_path=mes,public`）。首次拆分与启动细则见 [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md) 第 2 节。
+库与升级见 [docs/PostgreSQL运维手册.md](docs/PostgreSQL运维手册.md)。集成 outbox 在 combined 同进程内闭环，见 [docs/MES-ERP同步运维.md](docs/MES-ERP同步运维.md)。
 
 ## Web 前端
 
@@ -259,15 +251,12 @@ chmod +x scripts/build_release.sh
 
 ## Flutter 员工 App
 
-须同时可达 **ERP `:18080`** 与 **MES `:18081`**（过站/过磅/计件走 MES；登录/工资单走 ERP）。
+只配一个 API（单端口 `:18080`）：
 
 ```bash
 cd mobile
 flutter pub get
-flutter run \
-  --dart-define=API_BASE=http://<host>:18080/api/v1 \
-  --dart-define=MES_BASE=http://<host>:18081/api/v1
-# 也可只设 API_BASE，默认把 18080 推导为 18081
+flutter run --dart-define=API_BASE=http://<host>:18080/api/v1
 ```
 
 登录 `client_type=mobile`；按 IAM 显隐车间 / 工人 / 仓管。详见 [mobile/README.md](mobile/README.md)。

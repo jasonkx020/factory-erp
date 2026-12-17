@@ -113,32 +113,25 @@ install_path = .
 data_path = .\data
 ```
 
-## ERP 与 MES
+## ERP（小厂单端口 combined）
 
-`config.ini` 的 `[Application]` 对应该项目唯一业务库。ERP 账务在 `public`，MES 执行表和 `int_outbox` 在 schema `mes`。
+`config.ini` 的 `[Application]` 对应该项目唯一业务库。小厂只起 `erp-api` combined，执行表与账务表均在 `public`。
 
 ```yaml
 # configs/erp.dev.yaml
 database:
   dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable
-
-# configs/mes.dev.yaml
-database:
-  dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable&search_path=mes,public
-integration:
-  erp_dsn: postgres://erp:erp123456@192.168.1.116:5432/erp_factory?sslmode=disable
+runtime:
+  role: combined
 ```
 
-建 `mes` 并拷入执行数据：`go run ./cmd/erp-db split-mes`。说明见 [docs/PostgreSQL运维手册.md](../../../docs/PostgreSQL运维手册.md) 第 3.6 节。
-
-启动进程（仓库根目录，两个终端，先 ERP 后 MES）：
+启动（仓库根目录）：
 
 ```powershell
 go run ./cmd/erp-api -config configs/erp.dev.yaml
-go run ./cmd/mes-api -config configs/mes.dev.yaml
 ```
 
-同步、对账与启动细则见 [docs/MES-ERP同步运维.md](../../../docs/MES-ERP同步运维.md) 第 2 节。
+**不要**起 `mes-api`。同步/对账见 [docs/MES-ERP同步运维.md](../../../docs/MES-ERP同步运维.md)。
 
 ## init-db
 
@@ -152,9 +145,8 @@ init-db.bat all --schema
 
 | Service | Default | Purpose |
 |---------|---------|---------|
-| PostgreSQL | 5432 | `erp_factory`，ERP 用 `public`，MES 用 schema `mes` |
-| erp-api | 18080 | 账务与登录 |
-| mes-api | 18081 | 现场执行与 outbox 投递 |
+| PostgreSQL | 5432 | `erp_factory`（`public`） |
+| erp-api | 18080 | combined：登录 + 现场 + 账务（唯一 API 端口） |
 
 ## See also
 
