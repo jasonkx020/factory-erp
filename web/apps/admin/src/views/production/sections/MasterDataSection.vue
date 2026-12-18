@@ -127,7 +127,7 @@ onMounted(() => refresh())
     <ListPageLayout>
       <template #filter>
         <p class="mode-hint">
-          计费：不计费 / 按重量 / 按件。仅「按重量|按件 × 计件工」才预估与日结金额（当前均按 kg×工价）。App 过站须手动指定工序。
+          计费：不计费 / 按重量 / 按件。仅「按重量|按件 × 计件工或计件临时工」才预估与日结金额（当前均按 kg×工价）。按天临时工只记产量。App 过站须手动指定工序。
         </p>
         <FilterBar>
           <template #actions>

@@ -136,6 +136,7 @@ func (s *Services) listProcessStockIns(c *gin.Context) bool {
 			"apply_kg": applyKg, "reweigh_kg": reweigh, "photo_url": photo, "status": st, "issue_ids": issueIDs,
 			"warehouse_id": whID, "approved_by": apprBy, "approved_at": apprAt, "remark": remark, "created_at": created,
 		})
+		s.attachStation(list[len(list)-1], trace, pid, 0)
 	}
 	api.PageOK(c, list, total, pageNum, pageSize)
 	return true
@@ -167,12 +168,14 @@ func (s *Services) loadProcessStockIn(id int64) gin.H {
 	if err != nil {
 		return nil
 	}
-	return gin.H{
+	row := gin.H{
 		"id": id, "doc_no": doc, "trace_code": trace, "process_id": pid, "process_name": s.processName(pid),
 		"board_id": bid, "board_code": bcode, "applicant_employee_id": appID, "worker_id": wid,
 		"apply_kg": applyKg, "reweigh_kg": reweigh, "photo_url": photo, "status": st, "issue_ids": issueIDs,
 		"warehouse_id": whID, "approved_by": apprBy, "approved_at": apprAt, "remark": remark, "created_at": created,
 	}
+	s.attachStation(row, trace, pid, 0)
+	return row
 }
 
 func (s *Services) approveProcessStockIn(c *gin.Context) bool {

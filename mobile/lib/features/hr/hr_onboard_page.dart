@@ -27,6 +27,8 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
   final _workshop = TextEditingController(text: '1');
   final _dept = TextEditingController(text: '1');
   String _empType = 'piece';
+  String _payType = 'piece';
+  final _dailyRate = TextEditingController();
   bool _needAccount = true;
   String _msg = '';
   bool _busy = false;
@@ -57,6 +59,7 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
     _job.dispose();
     _workshop.dispose();
     _dept.dispose();
+    _dailyRate.dispose();
     super.dispose();
   }
 
@@ -108,6 +111,8 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
       'emp_no': empNo,
       'name': name,
       'emp_type': _empType,
+      if (_empType == 'temp') 'pay_type': _payType,
+      if (_empType == 'temp' && _payType == 'daily') 'daily_rate': double.tryParse(_dailyRate.text.trim()) ?? 0,
       'org_id': 1,
       'dept_id': int.tryParse(_dept.text.trim()) ?? 1,
       'workshop_id': int.tryParse(_workshop.text.trim()) ?? 1,
@@ -211,8 +216,31 @@ class _HrOnboardPageState extends State<HrOnboardPage> {
             initialValue: _empType,
             decoration: const InputDecoration(labelText: '员工类型', border: OutlineInputBorder()),
             items: [for (final t in _types) DropdownMenuItem(value: t.$1, child: Text(t.$2))],
-            onChanged: (v) => setState(() => _empType = v ?? 'piece'),
+            onChanged: (v) => setState(() {
+              _empType = v ?? 'piece';
+              if (_empType != 'temp') _payType = 'piece';
+            }),
           ),
+          if (_empType == 'temp') ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _payType,
+              decoration: const InputDecoration(labelText: '计薪方式', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(value: 'piece', child: Text('计件')),
+                DropdownMenuItem(value: 'daily', child: Text('按天')),
+              ],
+              onChanged: (v) => setState(() => _payType = v ?? 'piece'),
+            ),
+            if (_payType == 'daily') ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _dailyRate,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: '日工资', border: OutlineInputBorder()),
+              ),
+            ],
+          ],
           const SizedBox(height: 8),
           TextField(
             controller: _workshop,

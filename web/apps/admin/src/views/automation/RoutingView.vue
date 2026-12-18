@@ -4,8 +4,8 @@ import FlowGraphEditorView from './FlowGraphEditorView.vue'
 
 <template>
   <div class="page">
-    <h2>工艺流程编排</h2>
-    <p class="sub">拖拽节点连线配置生产工序；保存生产类流程时自动编译为工艺步骤供报工引擎使用。</p>
+    <h2>流程编排</h2>
+    <p class="sub">与过磅流程共用同一套画布。生产工艺发布后编译为过站步骤；过磅流程发布后启用岗序。现场执行仍分开。</p>
     <FlowGraphEditorView kind-filter="production" />
   </div>
 </template>

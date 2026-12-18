@@ -44,7 +44,7 @@ func (s *Services) loadReportWork(id int64) gin.H {
 		"confirmed_by": confirmedBy, "confirmed_at": confirmedAt, "confirmed_snapshot_json": snap,
 		"process_qc_result": qc, "operator_user_id": opUserID, "operator_employee_id": opEmpID, "operator_name": opName,
 		"pass_for_other": opEmpID > 0 && workerID != opEmpID,
-		"evidences": s.listEvidence("report_work", id),
+		"evidences":      s.listEvidence("report_work", id),
 	}
 }
 
@@ -118,9 +118,16 @@ func (s *Services) applyReportWorkConfirm(c *gin.Context, id int64, body map[str
 	if loss > 0 {
 		pid, _ := asInt64(m["process_id"])
 		scrapType := strOrDef(body["scrap_type"], "process_loss")
+		scrapPID := int64(1)
+		if st := s.stationForTraceProcess("", pid, 0); st.InputProductID > 0 {
+			scrapPID = st.InputProductID
+			if scrapType == "process_loss" && st.ByproductType != "" {
+				scrapType = st.ByproductType
+			}
+		}
 		_, _ = tx.Exec(`INSERT INTO pd_scrap_record(doc_no, process_id, product_id, qty, weight, disposition, status, scrap_type)
-			VALUES(?,?,1,?,?, 'process_loss','recorded',?)`,
-			fmt.Sprintf("SCR-%d-%d", id, time.Now().UnixNano()%1e6), pid, loss, loss, scrapType)
+			VALUES(?,?,?,?,?, 'process_loss','recorded',?)`,
+			fmt.Sprintf("SCR-%d-%d", id, time.Now().UnixNano()%1e6), pid, scrapPID, loss, loss, scrapType)
 		box := strOr(m["scan_code"])
 		if box != "" {
 			move, ok := s.processLossMove(id, box, loss)

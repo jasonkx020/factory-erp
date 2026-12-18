@@ -67,6 +67,15 @@ CREATE TABLE IF NOT EXISTS pd_routing_step (
   auto_stock_out INTEGER NOT NULL DEFAULT 0,
   warehouse_id INTEGER,
   workshop_dept_id INTEGER,
+  tool_names TEXT,
+  input_product_id INTEGER,
+  aux_product_id INTEGER,
+  output_product_id INTEGER,
+  byproduct_type TEXT,
+  sku_change INTEGER NOT NULL DEFAULT 0,
+  allow_return INTEGER NOT NULL DEFAULT 1,
+  allow_scrap INTEGER NOT NULL DEFAULT 1,
+  default_exit TEXT NOT NULL DEFAULT 'next',
   UNIQUE(routing_id, seq_no),
   FOREIGN KEY(routing_id) REFERENCES pd_routing(id),
   FOREIGN KEY(process_id) REFERENCES pd_process(id)
@@ -364,12 +373,27 @@ CREATE TABLE IF NOT EXISTS pd_shift (
   created_at TEXT NOT NULL DEFAULT NOW()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pd_shift_workshop_date
+  ON pd_shift ((COALESCE(workshop_dept_id,0)), ((biz_date)::date));
+
 CREATE TABLE IF NOT EXISTS pd_shift_member (
   id BIGSERIAL PRIMARY KEY,
   shift_id INTEGER NOT NULL,
   employee_id INTEGER NOT NULL,
   process_id INTEGER NOT NULL DEFAULT 0,
   UNIQUE(shift_id, employee_id, process_id)
+);
+
+CREATE TABLE IF NOT EXISTS pd_shift_auto_plan (
+  id BIGSERIAL PRIMARY KEY,
+  workshop_dept_id INTEGER NOT NULL UNIQUE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  date_from TEXT,
+  date_to TEXT,
+  dates_json TEXT NOT NULL DEFAULT '[]',
+  reuse_members INTEGER NOT NULL DEFAULT 1,
+  remark TEXT,
+  updated_at TEXT NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS pur_trace_batch_code (
@@ -536,6 +560,15 @@ ALTER TABLE pd_report_work ADD COLUMN IF NOT EXISTS process_qc_result TEXT;
 ALTER TABLE pd_report_work ADD COLUMN IF NOT EXISTS utilization DOUBLE PRECISION;
 
 ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS checkpoint_bind_warehouse INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS tool_names TEXT;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS input_product_id INTEGER;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS aux_product_id INTEGER;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS output_product_id INTEGER;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS byproduct_type TEXT;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS sku_change INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS allow_return INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS allow_scrap INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS default_exit TEXT NOT NULL DEFAULT 'next';
 
 ALTER TABLE pd_scrap_record ADD COLUMN IF NOT EXISTS scrap_type TEXT;
 
@@ -678,6 +711,15 @@ ALTER TABLE pd_report_work ADD COLUMN IF NOT EXISTS process_qc_result TEXT;
 ALTER TABLE pd_report_work ADD COLUMN IF NOT EXISTS utilization DOUBLE PRECISION;
 
 ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS checkpoint_bind_warehouse INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS tool_names TEXT;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS input_product_id INTEGER;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS aux_product_id INTEGER;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS output_product_id INTEGER;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS byproduct_type TEXT;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS sku_change INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS allow_return INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS allow_scrap INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pd_routing_step ADD COLUMN IF NOT EXISTS default_exit TEXT NOT NULL DEFAULT 'next';
 
 ALTER TABLE pd_scrap_record ADD COLUMN IF NOT EXISTS scrap_type TEXT;
 

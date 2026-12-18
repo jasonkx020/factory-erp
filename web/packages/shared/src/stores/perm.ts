@@ -65,6 +65,15 @@ export const usePermStore = defineStore('perm', () => {
         return true
       }
     }
+    // 计件工资 → 产量日结：兼容旧菜单/权限码
+    if (domain === '生产管理' && module === '产量日结') {
+      if (
+        auth.menus.some((m) => m.visible && m.module === '计件工资') ||
+        hasDomainModulePerm(domain, '计件工资')
+      ) {
+        return true
+      }
+    }
     return hasDomainModulePerm(domain, module)
   }
 

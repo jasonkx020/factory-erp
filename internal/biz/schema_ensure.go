@@ -25,10 +25,10 @@ func isIdempotentSchemaErr(err error) bool {
 		strings.Contains(msg, "duplicate")
 }
 
-func EnsureAutomationSchema(db *sql.DB) { _ = db }
-func EnsureClosedLoopSchema(db *sql.DB) { _ = db }
-func EnsureFarmerSchema(db *sql.DB)     { _ = db }
-func EnsurePurchaseSchema(db *sql.DB)   { _ = db }
+func EnsureAutomationSchema(db *sql.DB)  { _ = db }
+func EnsureClosedLoopSchema(db *sql.DB)  { _ = db }
+func EnsureFarmerSchema(db *sql.DB)      { _ = db }
+func EnsurePurchaseSchema(db *sql.DB)    { _ = db }
 func EnsureFieldLedgerSchema(db *sql.DB) { _ = db }
 
 // migrateToolIssueToLines is a no-op: line table is in migrations/erp baseline.
@@ -114,21 +114,26 @@ func SeedOpenShiftForToday(db *sql.DB) {
 }
 
 func seedOpenShift(db *sql.DB) {
+	EnsureShiftPlanSchema(db)
+	RollShiftLifecycle(db)
+	ws := defaultWorkshopDeptIDDB(db)
 	var sid int64
-	_ = db.QueryRow(`SELECT id FROM pd_shift WHERE status='open' AND (biz_date::date)=CURRENT_DATE ORDER BY id DESC LIMIT 1`).Scan(&sid)
+	_ = db.QueryRow(`SELECT id FROM pd_shift WHERE COALESCE(workshop_dept_id,0)=? AND (biz_date::date)=CURRENT_DATE ORDER BY id DESC LIMIT 1`, ws).Scan(&sid)
 	if sid == 0 {
-		ws := defaultWorkshopDeptIDDB(db)
 		res, err := db.Exec(`INSERT INTO pd_shift(doc_no, workshop_dept_id, biz_date, status, remark) VALUES(?,?,CURRENT_DATE,'open','demo open shift')`,
 			fmt.Sprintf("SHF%d", time.Now().UnixNano()%1e9), nullIf0(ws))
 		if err != nil {
-			return
+			_ = db.QueryRow(`SELECT id FROM pd_shift WHERE COALESCE(workshop_dept_id,0)=? AND (biz_date::date)=CURRENT_DATE ORDER BY id DESC LIMIT 1`, ws).Scan(&sid)
+		} else {
+			sid, _ = res.LastInsertId()
 		}
-		sid, _ = res.LastInsertId()
+	} else {
+		_, _ = db.Exec(`UPDATE pd_shift SET status='open' WHERE id=?`, sid)
 	}
 	if sid == 0 {
 		return
 	}
-	seedShiftMembers(db, sid, `SELECT id FROM hr_employee WHERE badge_code IN ('EMP-PC','EMP-FX','EMP0301','EMP0205') AND status='active'`)
+	seedShiftMembers(db, sid, `SELECT id FROM hr_employee WHERE badge_code IN ('EMP-PC','EMP-FX','EMP-TM','EMP-TD','EMP0301','EMP0205') AND status='active'`)
 	seedShiftMembers(db, sid, `SELECT e.id FROM hr_employee e
 		INNER JOIN iam_user u ON u.employee_id=e.id AND COALESCE(u.is_deleted,0)=0
 		INNER JOIN iam_user_role ur ON ur.user_id=u.id
@@ -202,7 +207,12 @@ func repairCassavaRoutingSeed(db *sql.DB) bool {
 		id   int64
 		want string
 	}
-	rows, err := db.Query(`SELECT id, COALESCE(step_code,''), COALESCE(step_name,'') FROM pd_routing_step WHERE routing_id=1`)
+	var routingID int64
+	_ = db.QueryRow(`SELECT id FROM pd_routing WHERE code='RT-CASSAVA' AND COALESCE(is_deleted,0)=0 ORDER BY id LIMIT 1`).Scan(&routingID)
+	if routingID <= 0 {
+		routingID = 1
+	}
+	rows, err := db.Query(`SELECT id, COALESCE(step_code,''), COALESCE(step_name,'') FROM pd_routing_step WHERE routing_id=?`, routingID)
 	if err != nil {
 		return rebuild
 	}
@@ -244,25 +254,104 @@ func productionFlowGraphCorrupt(db *sql.DB) bool {
 	return strings.Contains(gjson, `"label":"??`) || strings.Contains(gjson, `"step_name":"??`)
 }
 
+// EnsureSeedFlowGraphs inserts missing demo flow graphs by code. Existing graphs are left unchanged.
+func EnsureSeedFlowGraphs(db *sql.DB) {
+	seedFlowGraphs(db)
+}
+
 func seedFlowGraphs(db *sql.DB) {
 	if db == nil {
 		return
 	}
-	gateJSON := purchaseGateFlowJSON()
-	stockJSON := purchaseStockinFlowJSON()
 	rebuildProd := repairCassavaRoutingSeed(db) || productionFlowGraphCorrupt(db)
 
-	var n int
-	_ = db.QueryRow(`SELECT COUNT(1) FROM pd_flow_graph WHERE COALESCE(is_deleted,0)=0`).Scan(&n)
-	if n == 0 {
-		seedFlowGraphsInitial(db, gateJSON, stockJSON)
-	} else if rebuildProd {
+	ensureCassavaProductionGraph(db)
+	ensureNamedFlowGraph(db, "PURCHASE_GATE", "过磅入厂流程", "purchase_gate", "active", purchaseGateFlowJSON(), "V2")
+	ensureNamedFlowGraph(db, "PURCHASE_STOCKIN", "过磅入库流程", "purchase_stockin", "active", purchaseStockinFlowJSON(), "V1")
+	if rebuildProd {
 		rebuildProductionFlowGraph(db)
 	}
-	// migrate: 入厂默认图改为 采购→仓管→财务（去掉质检必经）
-	_, _ = db.Exec(`UPDATE pd_flow_graph SET graph_json=?, name='过磅入厂流程', version_no='V2', updated_at=NOW()
-		WHERE code='PURCHASE_GATE' AND COALESCE(is_deleted,0)=0`, gateJSON)
-	_, _ = db.Exec(`UPDATE pd_flow_graph SET status='active' WHERE code='PURCHASE_GATE' AND COALESCE(is_deleted,0)=0`)
+	seedMissingProductionGraphsFromRoutings(db)
+	seedCassavaStationIO(db)
+	enrichProductionGraphsStationFromRouting(db)
+}
+
+func flowGraphCodeExists(db *sql.DB, code string) bool {
+	var n int
+	_ = db.QueryRow(`SELECT COUNT(1) FROM pd_flow_graph WHERE code=?`, code).Scan(&n)
+	return n > 0
+}
+
+func ensureNamedFlowGraph(db *sql.DB, code, name, kind, status, gjson, ver string) {
+	if flowGraphCodeExists(db, code) {
+		return
+	}
+	_, _ = db.Exec(`INSERT INTO pd_flow_graph(code, name, kind, status, graph_json, version_no) VALUES(?,?,?,?,?,?)`,
+		code, name, kind, status, gjson, ver)
+}
+
+func cassavaRoutingID(db *sql.DB) int64 {
+	var id int64
+	_ = db.QueryRow(`SELECT id FROM pd_routing WHERE code='RT-CASSAVA' AND COALESCE(is_deleted,0)=0 ORDER BY id LIMIT 1`).Scan(&id)
+	return id
+}
+
+func ensureCassavaProductionGraph(db *sql.DB) {
+	if flowGraphCodeExists(db, "RT-CASSAVA") {
+		return
+	}
+	rid := cassavaRoutingID(db)
+	if rid <= 0 {
+		return
+	}
+	prodJSON := buildProductionFlowJSONFromRouting(db, rid)
+	_, _ = db.Exec(`INSERT INTO pd_flow_graph(code, name, kind, status, routing_id, graph_json, version_no) VALUES(?,?,?,?,?,?,?)`,
+		"RT-CASSAVA", "木薯丁产线", "production", "active", rid, prodJSON, "V1")
+	_, _ = db.Exec(`UPDATE pd_routing SET graph_json=? WHERE id=? AND COALESCE(graph_json,'')=''`, prodJSON, rid)
+}
+
+func seedMissingProductionGraphsFromRoutings(db *sql.DB) {
+	rows, err := db.Query(`SELECT id, COALESCE(code,''), COALESCE(name,''), COALESCE(status,'active') FROM pd_routing WHERE COALESCE(is_deleted,0)=0 ORDER BY id`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	type rt struct {
+		id         int64
+		code, name string
+		status     string
+	}
+	list := []rt{}
+	for rows.Next() {
+		var r rt
+		if rows.Scan(&r.id, &r.code, &r.name, &r.status) != nil || r.id <= 0 || r.code == "" {
+			continue
+		}
+		list = append(list, r)
+	}
+	for _, r := range list {
+		var steps int
+		_ = db.QueryRow(`SELECT COUNT(1) FROM pd_routing_step WHERE routing_id=?`, r.id).Scan(&steps)
+		if steps == 0 {
+			continue
+		}
+		var n int
+		_ = db.QueryRow(`SELECT COUNT(1) FROM pd_flow_graph WHERE COALESCE(is_deleted,0)=0 AND kind='production' AND (code=? OR routing_id=?)`, r.code, r.id).Scan(&n)
+		if n > 0 {
+			continue
+		}
+		if flowGraphCodeExists(db, r.code) {
+			continue
+		}
+		gjson := buildProductionFlowJSONFromRouting(db, r.id)
+		st := r.status
+		if st == "" {
+			st = "active"
+		}
+		_, _ = db.Exec(`INSERT INTO pd_flow_graph(code, name, kind, status, routing_id, graph_json, version_no) VALUES(?,?,?,?,?,?,?)`,
+			r.code, r.name, "production", st, r.id, gjson, "V1")
+		_, _ = db.Exec(`UPDATE pd_routing SET graph_json=? WHERE id=? AND COALESCE(graph_json,'')=''`, gjson, r.id)
+	}
 }
 
 func purchaseGateFlowJSON() string {
@@ -295,29 +384,59 @@ func purchaseStockinFlowJSON() string {
 
 func buildProductionFlowJSONFromRouting(db *sql.DB, routingID int64) string {
 	prodJSON := `{"nodes":[{"id":"start","type":"start","position":{"x":80,"y":200},"data":{}},{"id":"end","type":"end","position":{"x":80,"y":200},"data":{}}],"edges":[]}`
-	type stepRow struct {
-		seq                     int
-		pid, wh                 int64
-		code, name              string
-		piece, cp, an, asi, aso int
-	}
+	type stepRow = routingStepJSONRow
 	rows, err := db.Query(`SELECT seq_no, process_id, COALESCE(step_code,''), COALESCE(step_name,''),
 		COALESCE(is_piecework,0), COALESCE(is_inbound_checkpoint,0), COALESCE(auto_next,1),
-		COALESCE(auto_stock_in,0), COALESCE(auto_stock_out,0), COALESCE(warehouse_id,0)
+		COALESCE(auto_stock_in,0), COALESCE(auto_stock_out,0), COALESCE(warehouse_id,0),
+		COALESCE(is_qc_required,0), COALESCE(tool_names,''), COALESCE(input_product_id,0), COALESCE(aux_product_id,0),
+		COALESCE(output_product_id,0), COALESCE(byproduct_type,''), COALESCE(sku_change,0),
+		COALESCE(allow_return,1), COALESCE(allow_scrap,1), COALESCE(default_exit,'next')
 		FROM pd_routing_step WHERE routing_id=? ORDER BY seq_no`, routingID)
 	if err != nil {
-		return prodJSON
+		rows, err = db.Query(`SELECT seq_no, process_id, COALESCE(step_code,''), COALESCE(step_name,''),
+			COALESCE(is_piecework,0), COALESCE(is_inbound_checkpoint,0), COALESCE(auto_next,1),
+			COALESCE(auto_stock_in,0), COALESCE(auto_stock_out,0), COALESCE(warehouse_id,0)
+			FROM pd_routing_step WHERE routing_id=? ORDER BY seq_no`, routingID)
+		if err != nil {
+			return prodJSON
+		}
+		defer rows.Close()
+		var steps []routingStepJSONRow
+		for rows.Next() {
+			var r routingStepJSONRow
+			_ = rows.Scan(&r.seq, &r.pid, &r.code, &r.name, &r.piece, &r.cp, &r.an, &r.asi, &r.aso, &r.wh)
+			r.ret, r.scrap = 1, 1
+			r.exit = "next"
+			if want, ok := cassavaRoutingStepNames[r.code]; ok && (looksLikeEncodingCorruption(r.name) || r.name == "") {
+				r.name = want
+			}
+			steps = append(steps, r)
+		}
+		return marshalProductionFlowJSON(steps)
 	}
 	defer rows.Close()
-	var steps []stepRow
+	var steps []routingStepJSONRow
 	for rows.Next() {
-		var r stepRow
-		_ = rows.Scan(&r.seq, &r.pid, &r.code, &r.name, &r.piece, &r.cp, &r.an, &r.asi, &r.aso, &r.wh)
+		var r routingStepJSONRow
+		_ = rows.Scan(&r.seq, &r.pid, &r.code, &r.name, &r.piece, &r.cp, &r.an, &r.asi, &r.aso, &r.wh,
+			&r.qc, &r.tools, &r.inPID, &r.auxPID, &r.outPID, &r.byproduct, &r.sku, &r.ret, &r.scrap, &r.exit)
 		if want, ok := cassavaRoutingStepNames[r.code]; ok && (looksLikeEncodingCorruption(r.name) || r.name == "") {
 			r.name = want
 		}
 		steps = append(steps, r)
 	}
+	return marshalProductionFlowJSON(steps)
+}
+
+type routingStepJSONRow struct {
+	seq                                          int
+	pid, wh, inPID, auxPID, outPID               int64
+	code, name, tools, byproduct, exit           string
+	piece, cp, an, asi, aso, qc, sku, ret, scrap int
+}
+
+func marshalProductionFlowJSON(steps []routingStepJSONRow) string {
+	prodJSON := `{"nodes":[{"id":"start","type":"start","position":{"x":80,"y":200},"data":{}},{"id":"end","type":"end","position":{"x":80,"y":200},"data":{}}],"edges":[]}`
 	if len(steps) == 0 {
 		return prodJSON
 	}
@@ -328,6 +447,18 @@ func buildProductionFlowJSONFromRouting(db *sql.DB, routingID int64) string {
 	prev := "start"
 	for i, st := range steps {
 		nid := fmt.Sprintf("ps%d", st.seq)
+		exit := st.exit
+		if exit == "" {
+			if st.asi == 1 {
+				exit = "warehouse"
+			} else {
+				exit = "next"
+			}
+		}
+		outPID := st.outPID
+		if outPID <= 0 {
+			outPID = st.inPID
+		}
 		nodes = append(nodes, map[string]interface{}{
 			"id": nid, "type": "process_step",
 			"position": map[string]float64{"x": float64(40 + (i%4)*220), "y": float64(140 + (i/4)*140)},
@@ -336,6 +467,10 @@ func buildProductionFlowJSONFromRouting(db *sql.DB, routingID int64) string {
 				"is_piecework": st.piece == 1, "is_inbound_checkpoint": st.cp == 1,
 				"auto_next": st.an == 1, "auto_stock_in": st.asi == 1, "auto_stock_out": st.aso == 1,
 				"warehouse_id": st.wh, "label": st.name,
+				"is_qc_required": st.qc == 1, "tool_names": st.tools,
+				"input_product_id": st.inPID, "aux_product_id": st.auxPID, "output_product_id": outPID,
+				"byproduct_type": st.byproduct, "sku_change": st.sku == 1,
+				"allow_return": st.ret != 0, "allow_scrap": st.scrap != 0, "default_exit": exit,
 			},
 		})
 		edges = append(edges, map[string]interface{}{
@@ -357,20 +492,12 @@ func buildProductionFlowJSONFromRouting(db *sql.DB, routingID int64) string {
 }
 
 func rebuildProductionFlowGraph(db *sql.DB) {
-	prodJSON := buildProductionFlowJSONFromRouting(db, 1)
+	rid := cassavaRoutingID(db)
+	if rid <= 0 {
+		return
+	}
+	prodJSON := buildProductionFlowJSONFromRouting(db, rid)
 	_, _ = db.Exec(`UPDATE pd_flow_graph SET name=?, graph_json=?, version_no='V1-fixed', updated_at=NOW()
 		WHERE code='RT-CASSAVA' AND COALESCE(is_deleted,0)=0`, "木薯丁产线", prodJSON)
 	_, _ = db.Exec(`UPDATE pd_routing SET name=?, graph_json=? WHERE code='RT-CASSAVA'`, "木薯丁产线", prodJSON)
 }
-
-func seedFlowGraphsInitial(db *sql.DB, gateJSON, stockJSON string) {
-	prodJSON := buildProductionFlowJSONFromRouting(db, 1)
-	_, _ = db.Exec(`INSERT INTO pd_flow_graph(code, name, kind, status, routing_id, graph_json, version_no) VALUES(?,?,?,?,?,?,?)`,
-		"RT-CASSAVA", "木薯丁产线", "production", "active", 1, prodJSON, "V1")
-	_, _ = db.Exec(`UPDATE pd_routing SET graph_json=? WHERE id=1`, prodJSON)
-	_, _ = db.Exec(`INSERT INTO pd_flow_graph(code, name, kind, status, graph_json, version_no) VALUES(?,?,?,?,?,?)`,
-		"PURCHASE_GATE", "过磅入厂流程", "purchase_gate", "active", gateJSON, "V2")
-	_, _ = db.Exec(`INSERT INTO pd_flow_graph(code, name, kind, status, graph_json, version_no) VALUES(?,?,?,?,?,?)`,
-		"PURCHASE_STOCKIN", "过磅入库流程", "purchase_stockin", "active", stockJSON, "V1")
-}
-

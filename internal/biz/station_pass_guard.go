@@ -30,23 +30,38 @@ func (s *Services) rejectReportWorkCreate(c *gin.Context) bool {
 	return true
 }
 
-// workerShiftAuthorized: when pd_shift has open rows for today, worker must be on shift for process.
-func (s *Services) workerShiftAuthorized(workerID, processID int64) bool {
+const shiftTodaySQL = `(biz_date::date)=CURRENT_DATE`
+
+// workerShiftGate returns "" when authorized; otherwise SHIFT_NOT_OPEN / SHIFT_NOT_AUTHORIZED / SHIFT_CHECK_FAILED.
+func (s *Services) workerShiftGate(workerID, processID int64) string {
 	if workerID <= 0 {
-		return false
+		return "SHIFT_NOT_AUTHORIZED"
 	}
+	s.prepareShiftRuntime()
 	var openShifts int
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_shift WHERE status='open' AND date(biz_date)=date('now')`).Scan(&openShifts)
+	if err := s.DB.QueryRow(`SELECT COUNT(1) FROM pd_shift WHERE status='open' AND ` + shiftTodaySQL).Scan(&openShifts); err != nil {
+		return "SHIFT_CHECK_FAILED"
+	}
 	if openShifts == 0 {
-		return true
+		return "SHIFT_NOT_OPEN"
 	}
 	var ok int
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_shift_member m
+	if err := s.DB.QueryRow(`SELECT COUNT(1) FROM pd_shift_member m
 		INNER JOIN pd_shift sh ON sh.id=m.shift_id
-		WHERE sh.status='open' AND date(sh.biz_date)=date('now')
+		WHERE sh.status='open' AND (sh.biz_date::date)=CURRENT_DATE
 		  AND m.employee_id=? AND (COALESCE(m.process_id,0)=0 OR m.process_id=?)`,
-		workerID, processID).Scan(&ok)
-	return ok > 0
+		workerID, processID).Scan(&ok); err != nil {
+		return "SHIFT_CHECK_FAILED"
+	}
+	if ok == 0 {
+		return "SHIFT_NOT_AUTHORIZED"
+	}
+	return ""
+}
+
+// workerShiftAuthorized: today's open shift is required; worker must be a member for the process.
+func (s *Services) workerShiftAuthorized(workerID, processID int64) bool {
+	return s.workerShiftGate(workerID, processID) == ""
 }
 
 // advanceBoxToStep updates box routing pointer without spawning dispatch/work-order.

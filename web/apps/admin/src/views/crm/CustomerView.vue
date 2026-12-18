@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { crmApi } from '@erp/shared'
+import { crmApi, useAuthStore } from '@erp/shared'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
 import { PageShell, FilterBar, ListPageLayout } from '../../components/layout'
@@ -41,15 +41,19 @@ const filter = reactive({
   party_kind: '',
   owner_user_id: null as number | null,
   sea_only: false,
+  mine_only: false,
+  locked_only: false,
+  hidden_only: false,
 })
+const auth = useAuthStore()
 const drawerOpen = ref(false)
 const drawerId = ref<number | null>(null)
 const drawerTab = ref('profile')
 const drawerParty = ref<'person' | 'enterprise'>('enterprise')
 
-const title = props.mode === 'locks' ? '线索锁定' : props.mode === 'hides' ? '线索隐藏' : 'CRM客户管理'
+const title = props.mode === 'locks' ? '线索锁定' : props.mode === 'hides' ? '线索隐藏' : '客户档案'
 const hint = props.mode === 'all'
-  ? '列表立户全部客户：筛选 → 新建/打开抽屉维护档案、开票、收货地址与信用；行内可冻结/拉黑/锁定。'
+  ? '立户并打开 360：档案、跟进、商机、订单与询价。可筛公海/我的客户；行内可冻结/拉黑/锁定。'
   : props.mode === 'locks'
     ? '仅显示已锁定客户；可在此解锁或打开详情。'
     : '仅显示已隐藏客户；可在此取消隐藏或打开详情。'
@@ -78,10 +82,11 @@ async function loadList() {
     if (filter.status) qs.set('status', filter.status)
     if (filter.level) qs.set('level', filter.level)
     if (filter.party_kind) qs.set('party_kind', filter.party_kind)
-    if (filter.owner_user_id) qs.set('owner_user_id', String(filter.owner_user_id))
+    if (filter.mine_only && auth.user?.id) qs.set('owner_user_id', String(auth.user.id))
+    else if (filter.owner_user_id) qs.set('owner_user_id', String(filter.owner_user_id))
     if (filter.sea_only) qs.set('is_public_sea', '1')
-    if (props.mode === 'hides') qs.set('is_hidden', '1')
-    if (props.mode === 'locks') qs.set('is_locked', '1')
+    if (props.mode === 'hides' || filter.hidden_only) qs.set('is_hidden', '1')
+    if (props.mode === 'locks' || filter.locked_only) qs.set('is_locked', '1')
     const res = await crmApi.customers(qs.toString())
     if (res.code !== 1) {
       ElMessage.error(res.msg || '加载失败')
@@ -203,10 +208,22 @@ onMounted(loadList)
             <el-option label="个人" value="person" />
             <el-option label="企业" value="enterprise" />
           </el-select>
-          <UserSelect v-model="filter.owner_user_id" clearable style="width:160px" @update:model-value="onSearch" />
+          <UserSelect v-if="!filter.mine_only" v-model="filter.owner_user_id" clearable style="width:160px" @update:model-value="onSearch" />
+          <span class="sea">
+            <el-switch v-model="filter.mine_only" @change="onSearch" />
+            <span class="muted">仅我的</span>
+          </span>
           <span class="sea">
             <el-switch v-model="filter.sea_only" @change="onSearch" />
             <span class="muted">仅公海</span>
+          </span>
+          <span v-if="mode === 'all'" class="sea">
+            <el-switch v-model="filter.locked_only" @change="onSearch" />
+            <span class="muted">仅锁定</span>
+          </span>
+          <span v-if="mode === 'all'" class="sea">
+            <el-switch v-model="filter.hidden_only" @change="onSearch" />
+            <span class="muted">仅隐藏</span>
           </span>
           <span class="muted">共 {{ total }} 家</span>
           <template #actions>

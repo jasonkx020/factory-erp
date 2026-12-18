@@ -237,6 +237,7 @@ class _ProcessStockInApplyPageState extends State<ProcessStockInApplyPage> {
                 .toList(),
             onChanged: _stockableProcesses.isEmpty ? null : (v) => setState(() => _processId = v),
           ),
+          ..._stationHint(),
           if ((_selectedTraceCode ?? '').isNotEmpty && !_loadingWip && _stockableProcesses.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 6),
@@ -272,5 +273,30 @@ class _ProcessStockInApplyPageState extends State<ProcessStockInApplyPage> {
         ],
       ),
     );
+  }
+
+  List<Widget> _stationHint() {
+    final pid = _processId ?? 0;
+    Map<String, dynamic>? st;
+    for (final s in _wipSteps) {
+      if ((s['process_id'] as num?)?.toInt() == pid) {
+        st = s;
+        break;
+      }
+    }
+    if (st == null) return const [];
+    final out = '${st['output_product_name'] ?? ''}'.trim();
+    final wh = '${st['warehouse_name'] ?? ''}'.trim();
+    if (out.isEmpty && wh.isEmpty) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          '将入库：${out.isEmpty ? '-' : out}${st['sku_change'] == true ? '（换料）' : ''}'
+          '${wh.isEmpty ? '' : ' · 目标仓 $wh'}',
+          style: const TextStyle(fontSize: 13),
+        ),
+      ),
+    ];
   }
 }

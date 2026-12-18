@@ -25,6 +25,8 @@ const kDebugDemoAccounts = <DebugDemoAccount>[
   DebugDemoAccount(login: 'u_foreman', label: '车间主任', roleCode: 'foreman'),
   DebugDemoAccount(login: 'u_piece', label: '计件工', roleCode: 'piece'),
   DebugDemoAccount(login: 'u_fixed', label: '固定工', roleCode: 'fixed'),
+  DebugDemoAccount(login: 'u_temp', label: '临时计件', roleCode: 'piece'),
+  DebugDemoAccount(login: 'u_temp_day', label: '临时日工', roleCode: 'piece'),
   DebugDemoAccount(login: 'u_sales', label: '销售', roleCode: 'sales'),
   DebugDemoAccount(login: 'u_finance', label: '财务', roleCode: 'finance'),
   DebugDemoAccount(login: 'u_boss', label: '老板', roleCode: 'boss'),

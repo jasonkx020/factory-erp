@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   crmApi,
@@ -8,7 +9,7 @@ import {
   CUSTOMER_SOURCE_OPTIONS,
   SETTLE_METHOD_OPTIONS,
 } from '@erp/shared'
-import { EnumSelect, UserSelect } from '../../../components/select'
+import { EnumSelect, ProductSelect, UserSelect } from '../../../components/select'
 
 type Row = Record<string, unknown>
 
@@ -46,6 +47,13 @@ const credit = ref<Row | null>(null)
 const followUps = ref<Row[]>([])
 const opportunities = ref<Row[]>([])
 const orders = ref<Row[]>([])
+const inquiries = ref<Row[]>([])
+const followDraft = reactive({ follow_type: 'visit', content: '', next_remind_at: '' })
+const oppDraft = reactive({ title: '', stage: 'lead', amount: 0, expected_date: '' })
+const convertDlg = ref(false)
+const convertOppId = ref(0)
+const convertForm = reactive({ product_id: 0, qty: 100, price: 0 })
+const router = useRouter()
 const previewUrl = ref('')
 const previewVisible = ref(false)
 
@@ -129,6 +137,14 @@ function resetForm() {
   followUps.value = []
   opportunities.value = []
   orders.value = []
+  inquiries.value = []
+  followDraft.follow_type = 'visit'
+  followDraft.content = ''
+  followDraft.next_remind_at = ''
+  oppDraft.title = ''
+  oppDraft.stage = 'lead'
+  oppDraft.amount = 0
+  oppDraft.expected_date = ''
   shipDraft.address = ''
   shipDraft.contact_name = ''
   shipDraft.mobile = ''
@@ -166,6 +182,72 @@ async function loadExtras() {
   shipAddrs.value = ((ships.data as { list?: Row[] })?.list) || []
   changeLogs.value = ((logs.data as { list?: Row[] })?.list) || []
   if (cred.code === 1) credit.value = (cred.data as Row) || credit.value
+  const inq = await crmApi.inquiries(`customer_id=${id}&page_size=50`)
+  inquiries.value = ((inq.data as { list?: Row[] })?.list) || []
+}
+
+async function addFollow() {
+  if (!currentId.value) return
+  if (!followDraft.content.trim()) return ElMessage.warning('请填写跟进内容')
+  const res = await crmApi.createFollowUp({
+    customer_id: currentId.value,
+    follow_type: followDraft.follow_type,
+    content: followDraft.content,
+    next_remind_at: followDraft.next_remind_at || undefined,
+  })
+  if (res.code !== 1) return ElMessage.error(res.msg)
+  ElMessage.success('跟进已记录')
+  followDraft.content = ''
+  followDraft.next_remind_at = ''
+  await loadExtras()
+}
+
+async function addOpportunity() {
+  if (!currentId.value) return
+  if (!oppDraft.title.trim()) return ElMessage.warning('请填写商机标题')
+  const res = await crmApi.createOpportunity({
+    customer_id: currentId.value,
+    title: oppDraft.title,
+    stage: oppDraft.stage,
+    amount: oppDraft.amount,
+    expected_date: oppDraft.expected_date,
+  })
+  if (res.code !== 1) return ElMessage.error(res.msg)
+  ElMessage.success('商机已创建')
+  oppDraft.title = ''
+  await loadExtras()
+}
+
+function openConvert(id: number) {
+  convertOppId.value = id
+  convertForm.product_id = 0
+  convertForm.qty = 100
+  convertForm.price = 0
+  convertDlg.value = true
+}
+
+async function confirmConvert() {
+  if (!convertForm.product_id) return ElMessage.warning('请选择产品')
+  if (!(convertForm.qty > 0)) return ElMessage.warning('请填写数量')
+  const body: Record<string, unknown> = { product_id: convertForm.product_id, qty: convertForm.qty }
+  if (convertForm.price > 0) body.price = convertForm.price
+  const res = await crmApi.convertOpportunity(convertOppId.value, body)
+  if (res.code !== 1) return ElMessage.error(res.msg)
+  const order = (res.data as Row)?.order as Row | undefined
+  ElMessage.success(`已转化订单 ${order?.doc_no || ''}`)
+  convertDlg.value = false
+  visible.value = false
+  void router.push('/sales/hub/orders')
+}
+
+function goOrders() {
+  visible.value = false
+  void router.push('/sales/hub/orders')
+}
+
+function goInquiries() {
+  visible.value = false
+  void router.push('/sales/hub/inquiries')
 }
 
 async function openInternal() {
@@ -470,6 +552,71 @@ function openPreview(path: unknown) {
         </el-table>
       </el-tab-pane>
 
+      <el-tab-pane label="跟进" name="follow" :disabled="!editing">
+        <div class="ship-add">
+          <el-select v-model="followDraft.follow_type" style="width:100px">
+            <el-option label="拜访" value="visit" />
+            <el-option label="电话" value="call" />
+            <el-option label="微信" value="wechat" />
+          </el-select>
+          <el-input v-model="followDraft.content" placeholder="跟进内容" />
+          <el-date-picker v-model="followDraft.next_remind_at" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="下次提醒" style="width:190px" />
+          <el-button type="primary" @click="addFollow">登记跟进</el-button>
+        </div>
+        <el-table :data="followUps" size="small" border empty-text="暂无跟进" style="margin-top:8px">
+          <el-table-column prop="follow_at" label="时间" width="160" />
+          <el-table-column prop="follow_type" label="方式" width="80" />
+          <el-table-column prop="content" label="内容" />
+          <el-table-column prop="next_remind_at" label="下次提醒" width="160" />
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="商机" name="opps" :disabled="!editing">
+        <div class="ship-add">
+          <el-input v-model="oppDraft.title" placeholder="商机标题" />
+          <el-select v-model="oppDraft.stage" style="width:110px">
+            <el-option label="线索" value="lead" />
+            <el-option label="意向" value="interest" />
+            <el-option label="报价" value="proposal" />
+            <el-option label="谈判" value="negotiation" />
+          </el-select>
+          <el-input-number v-model="oppDraft.amount" :min="0" :step="1000" />
+          <el-button type="primary" @click="addOpportunity">新建商机</el-button>
+        </div>
+        <el-table :data="opportunities" size="small" border empty-text="暂无商机" style="margin-top:8px">
+          <el-table-column prop="title" label="标题" />
+          <el-table-column prop="stage" label="阶段" width="90" />
+          <el-table-column prop="amount" label="金额" width="100" />
+          <el-table-column prop="status" label="状态" width="80" />
+          <el-table-column label="操作" width="100">
+            <template #default="{ row }">
+              <el-button v-if="row.status !== 'won'" link type="primary" @click="openConvert(Number(row.id))">转订单</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="订单" name="orders" :disabled="!editing">
+        <el-button link type="primary" @click="goOrders">打开销售订单</el-button>
+        <el-table :data="orders" size="small" border empty-text="暂无订单" style="margin-top:8px">
+          <el-table-column prop="doc_no" label="单号" width="140" />
+          <el-table-column prop="status" label="状态" width="90" />
+          <el-table-column prop="total_amount" label="金额" width="100" />
+          <el-table-column prop="created_at" label="时间" />
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="询价" name="inquiries" :disabled="!editing">
+        <el-button link type="primary" @click="goInquiries">打开销售询价</el-button>
+        <el-table :data="inquiries" size="small" border empty-text="暂无询价" style="margin-top:8px">
+          <el-table-column prop="doc_no" label="询价单号" width="150" />
+          <el-table-column prop="status" label="状态" width="100" />
+          <el-table-column prop="source" label="来源" width="90" />
+          <el-table-column prop="expire_at" label="有效期" width="160" />
+          <el-table-column prop="created_at" label="创建时间" />
+        </el-table>
+      </el-tab-pane>
+
       <el-tab-pane label="信用/360" name="credit" :disabled="!editing">
         <el-descriptions v-if="credit" :column="2" border size="small" style="margin-bottom:12px">
           <el-descriptions-item label="信用额">{{ credit.unlimited ? '不限额' : credit.credit_limit }}</el-descriptions-item>
@@ -520,6 +667,24 @@ function openPreview(path: unknown) {
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
       <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="convertDlg" title="商机转订单" width="420px" append-to-body destroy-on-close>
+    <el-form label-width="80px" size="small">
+      <el-form-item label="产品" required>
+        <ProductSelect v-model="convertForm.product_id" :clearable="false" style="width:100%" />
+      </el-form-item>
+      <el-form-item label="数量" required>
+        <el-input-number v-model="convertForm.qty" :min="0.01" :step="1" style="width:100%" />
+      </el-form-item>
+      <el-form-item label="单价">
+        <el-input-number v-model="convertForm.price" :min="0" :step="0.01" style="width:100%" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="convertDlg = false">取消</el-button>
+      <el-button type="primary" @click="confirmConvert">确认转化</el-button>
     </template>
   </el-dialog>
 

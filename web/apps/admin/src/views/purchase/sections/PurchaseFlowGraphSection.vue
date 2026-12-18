@@ -5,8 +5,8 @@ import FlowGraphEditorView from '../../automation/FlowGraphEditorView.vue'
 
 <template>
   <PageShell
-    title="过磅流程编排"
-    hint="配置入厂/入库过磅岗序；运行时按图推送下一角色待办。"
+    title="流程编排"
+    hint="与工艺流程共用同一套画布。过磅发布后启用岗序；生产工艺发布后编译过站步骤。现场执行仍分开。"
   >
     <FlowGraphEditorView kind-filter="purchase" />
   </PageShell>

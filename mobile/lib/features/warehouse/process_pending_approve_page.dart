@@ -378,7 +378,9 @@ class _ProcessPendingApprovePageState extends State<ProcessPendingApprovePage> w
                   title: Text('${e['doc_no'] ?? ''} · ${e['process_name'] ?? ''}'),
                   subtitle: Text(
                     '申请 ${e['apply_kg']} kg · ${e['trace_code']}'
-                    '${'${e['board_code'] ?? ''}'.trim().isEmpty ? ' · 待分配板码' : ' · ${e['board_code']}'}',
+                    '${'${e['board_code'] ?? ''}'.trim().isEmpty ? ' · 待分配板码' : ' · ${e['board_code']}'}'
+                    '${'${e['output_product_name'] ?? ''}'.trim().isEmpty ? '' : ' · 产出 ${e['output_product_name']}'}'
+                    '${'${e['warehouse_name'] ?? ''}'.trim().isEmpty ? '' : ' · ${e['warehouse_name']}'}',
                   ),
                   trailing: TextButton(onPressed: () => _approveStockIn(e), child: const Text('过账')),
                 ),

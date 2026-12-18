@@ -48,13 +48,108 @@ func (s *Services) handleFlowGraphs(c *gin.Context, method, action, openapiPath 
 	return true
 }
 
+func flowGraphReadScope(c *gin.Context) (allowProd, allowPurchase bool) {
+	claims := middleware.Claims(c)
+	if claims == nil {
+		return false, false
+	}
+	if claims.UserID == 1 || claimsIsSysAdmin(claims.Roles, claims.Permissions) {
+		return true, true
+	}
+	allowProd = claimsHasModulePerm(claims.Permissions, "生产管理", "工艺流程", false)
+	allowPurchase = claimsHasModulePerm(claims.Permissions, "采购管理", "过磅流程编排", false)
+	return
+}
+
+func flowGraphWriteScope(c *gin.Context) (allowProd, allowPurchase bool) {
+	claims := middleware.Claims(c)
+	if claims == nil {
+		return false, false
+	}
+	if claims.UserID == 1 || claimsIsSysAdmin(claims.Roles, claims.Permissions) {
+		return true, true
+	}
+	allowProd = claimsHasModulePerm(claims.Permissions, "生产管理", "工艺流程", true)
+	allowPurchase = claimsHasModulePerm(claims.Permissions, "采购管理", "过磅流程编排", true)
+	return
+}
+
+func flowGraphKindReadable(c *gin.Context, kind string) bool {
+	allowProd, allowPurchase := flowGraphReadScope(c)
+	if kind == "production" {
+		return allowProd
+	}
+	if strings.HasPrefix(kind, "purchase") {
+		return allowPurchase
+	}
+	return false
+}
+
+func flowGraphKindWritable(c *gin.Context, kind string) bool {
+	allowProd, allowPurchase := flowGraphWriteScope(c)
+	if kind == "production" {
+		return allowProd
+	}
+	if strings.HasPrefix(kind, "purchase") {
+		return allowPurchase
+	}
+	return false
+}
+
+func validateFlowGraphKindNodes(kind, gjson string) string {
+	if strings.TrimSpace(gjson) == "" || gjson == "{}" {
+		return ""
+	}
+	doc, err := parseFlowGraph(gjson)
+	if err != nil {
+		return "GRAPH_JSON_INVALID"
+	}
+	for _, n := range doc.Nodes {
+		switch n.Type {
+		case "", "start", "end", "gateway_xor", "default":
+			continue
+		case "process_step":
+			if kind != "production" {
+				return "GRAPH_NODE_KIND_MISMATCH"
+			}
+		case "role_task":
+			if kind == "production" {
+				return "GRAPH_NODE_KIND_MISMATCH"
+			}
+		}
+	}
+	return ""
+}
+
 func (s *Services) listFlowGraphs(c *gin.Context) bool {
 	pageNum, pageSize := sqlutil.Page(c)
 	where := `WHERE COALESCE(is_deleted,0)=0`
 	args := []interface{}{}
-	if kind := c.Query("kind"); kind != "" {
-		where += ` AND kind=?`
-		args = append(args, kind)
+	allowProd, allowPurchase := flowGraphReadScope(c)
+	if !allowProd && !allowPurchase {
+		api.FailJSON(c, "PERM_DENIED")
+		return true
+	}
+	if !allowProd {
+		where += ` AND kind LIKE 'purchase%'`
+	} else if !allowPurchase {
+		where += ` AND kind='production'`
+	}
+	if kind := strings.TrimSpace(c.Query("kind")); kind != "" {
+		if kind == "purchase" {
+			if !allowPurchase {
+				api.PageOK(c, []gin.H{}, 0, pageNum, pageSize)
+				return true
+			}
+			where += ` AND kind LIKE 'purchase%'`
+		} else {
+			if !flowGraphKindReadable(c, kind) {
+				api.PageOK(c, []gin.H{}, 0, pageNum, pageSize)
+				return true
+			}
+			where += ` AND kind=?`
+			args = append(args, kind)
+		}
 	}
 	if st := c.Query("status"); st != "" {
 		where += ` AND status=?`
@@ -110,6 +205,10 @@ func (s *Services) getFlowGraph(c *gin.Context) bool {
 		api.FailJSON(c, "NOT_FOUND")
 		return true
 	}
+	if !flowGraphKindReadable(c, strOr(m["kind"])) {
+		api.FailJSON(c, "PERM_DENIED")
+		return true
+	}
 	api.OK(c, m)
 	return true
 }
@@ -127,8 +226,16 @@ func (s *Services) createFlowGraph(c *gin.Context) bool {
 		api.FailJSON(c, "INVALID_KIND")
 		return true
 	}
+	if !flowGraphKindWritable(c, kind) {
+		api.FailJSON(c, "PERM_DENIED")
+		return true
+	}
 	status := strOrDef(body["status"], "draft")
 	gjson := graphJSONFromBody(body)
+	if errMsg := validateFlowGraphKindNodes(kind, gjson); errMsg != "" {
+		api.FailJSON(c, errMsg)
+		return true
+	}
 	ver := strOrDef(body["version_no"], "V1")
 	routingID := asInt64Or0(body["routing_id"])
 
@@ -166,15 +273,31 @@ func (s *Services) updateFlowGraph(c *gin.Context) bool {
 		api.FailJSON(c, "NOT_FOUND")
 		return true
 	}
+	if !flowGraphKindWritable(c, strOr(cur["kind"])) {
+		api.FailJSON(c, "PERM_DENIED")
+		return true
+	}
 	body := bindBody(c)
 	code := strOrDef(body["code"], strOr(cur["code"]))
 	name := strOrDef(body["name"], strOr(cur["name"]))
 	kind := strOrDef(body["kind"], strOr(cur["kind"]))
+	if kind != "production" && kind != "purchase_gate" && kind != "purchase_stockin" {
+		api.FailJSON(c, "INVALID_KIND")
+		return true
+	}
+	if !flowGraphKindWritable(c, kind) {
+		api.FailJSON(c, "PERM_DENIED")
+		return true
+	}
 	status := strOrDef(body["status"], strOr(cur["status"]))
 	ver := strOrDef(body["version_no"], strOr(cur["version_no"]))
 	gjson := graphJSONFromBody(body)
 	if gjson == "{}" || gjson == "" {
 		gjson = strOr(cur["graph_json"])
+	}
+	if errMsg := validateFlowGraphKindNodes(kind, gjson); errMsg != "" {
+		api.FailJSON(c, errMsg)
+		return true
 	}
 	routingID := asInt64Or0(cur["routing_id"])
 	if v := asInt64Or0(body["routing_id"]); v > 0 {
@@ -209,6 +332,15 @@ func (s *Services) updateFlowGraph(c *gin.Context) bool {
 
 func (s *Services) deleteFlowGraph(c *gin.Context) bool {
 	id := paramID(c)
+	cur := s.loadFlowGraphRow(id)
+	if cur == nil {
+		api.FailJSON(c, "NOT_FOUND")
+		return true
+	}
+	if !flowGraphKindWritable(c, strOr(cur["kind"])) {
+		api.FailJSON(c, "PERM_DENIED")
+		return true
+	}
 	_, _ = s.DB.Exec(`UPDATE pd_flow_graph SET is_deleted=1, updated_at=NOW() WHERE id=?`, id)
 	api.OK(c, gin.H{"id": id})
 	return true
@@ -322,19 +454,26 @@ func (s *Services) upsertRoutingSteps(routingID int64, steps []compiledStep) str
 		}
 		if id > 0 {
 			_, err := s.DB.Exec(`UPDATE pd_routing_step SET seq_no=?, process_id=?, step_code=?, step_name=?,
-				is_piecework=?, is_inbound_checkpoint=?, checkpoint_bind_warehouse=?, auto_next=?, auto_stock_in=?, auto_stock_out=?, warehouse_id=? WHERE id=?`,
+				is_piecework=?, is_inbound_checkpoint=?, checkpoint_bind_warehouse=?, auto_next=?, auto_stock_in=?, auto_stock_out=?, warehouse_id=?,
+				is_qc_required=?, tool_names=?, input_product_id=?, aux_product_id=?, output_product_id=?, byproduct_type=?,
+				sku_change=?, allow_return=?, allow_scrap=?, default_exit=? WHERE id=?`,
 				st.Seq, st.ProcessID, st.Code, st.Name, boolToInt(st.Piece), boolToInt(st.Checkpoint), boolToInt(st.CheckpointBind),
-				boolToInt(st.AutoNext), boolToInt(st.StockIn), boolToInt(st.StockOut), nullIf0(st.WarehouseID), id)
+				boolToInt(st.AutoNext), boolToInt(st.StockIn), boolToInt(st.StockOut), nullIf0(st.WarehouseID),
+				boolToInt(st.QCRequired), st.ToolNames, nullIf0(st.InputProductID), nullIf0(st.AuxProductID), nullIf0(st.OutputProductID), st.ByproductType,
+				boolToInt(st.SkuChange), boolToInt(st.AllowReturn), boolToInt(st.AllowScrap), st.DefaultExit, id)
 			if err != nil {
 				return "DB_ERROR:" + err.Error()
 			}
 			keep[id] = true
 			continue
 		}
-		res, err := s.DB.Exec(`INSERT INTO pd_routing_step(routing_id, seq_no, process_id, step_code, step_name, is_piecework, is_inbound_checkpoint, checkpoint_bind_warehouse, auto_next, auto_stock_in, auto_stock_out, warehouse_id)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		res, err := s.DB.Exec(`INSERT INTO pd_routing_step(routing_id, seq_no, process_id, step_code, step_name, is_piecework, is_inbound_checkpoint, checkpoint_bind_warehouse, auto_next, auto_stock_in, auto_stock_out, warehouse_id,
+			is_qc_required, tool_names, input_product_id, aux_product_id, output_product_id, byproduct_type, sku_change, allow_return, allow_scrap, default_exit)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			routingID, st.Seq, st.ProcessID, st.Code, st.Name, boolToInt(st.Piece), boolToInt(st.Checkpoint), boolToInt(st.CheckpointBind),
-			boolToInt(st.AutoNext), boolToInt(st.StockIn), boolToInt(st.StockOut), nullIf0(st.WarehouseID))
+			boolToInt(st.AutoNext), boolToInt(st.StockIn), boolToInt(st.StockOut), nullIf0(st.WarehouseID),
+			boolToInt(st.QCRequired), st.ToolNames, nullIf0(st.InputProductID), nullIf0(st.AuxProductID), nullIf0(st.OutputProductID), st.ByproductType,
+			boolToInt(st.SkuChange), boolToInt(st.AllowReturn), boolToInt(st.AllowScrap), st.DefaultExit)
 		if err != nil {
 			return "DB_ERROR:" + err.Error()
 		}
@@ -361,9 +500,10 @@ func (s *Services) upsertRoutingSteps(routingID int64, steps []compiledStep) str
 }
 
 type compiledStep struct {
-	Seq, ProcessID, WarehouseID                                      int64
-	Code, Name                                                       string
-	Piece, Checkpoint, CheckpointBind, AutoNext, StockIn, StockOut bool
+	Seq, ProcessID, WarehouseID, InputProductID, AuxProductID, OutputProductID int64
+	Code, Name, ToolNames, ByproductType, DefaultExit                          string
+	Piece, Checkpoint, CheckpointBind, AutoNext, StockIn, StockOut             bool
+	QCRequired, SkuChange, AllowReturn, AllowScrap                             bool
 }
 
 func compileProcessSteps(doc *flowGraphDoc) ([]compiledStep, string) {
@@ -447,11 +587,36 @@ func compileProcessSteps(doc *flowGraphDoc) ([]compiledStep, string) {
 		if _, ok := d["auto_next"]; ok {
 			an = asBool(d["auto_next"])
 		}
+		inPID := asInt64Or0(d["input_product_id"])
+		outPID := asInt64Or0(d["output_product_id"])
+		if outPID <= 0 {
+			outPID = inPID
+		}
+		sku := asBool(d["sku_change"]) || (inPID > 0 && outPID > 0 && inPID != outPID)
+		allowRet, allowScrap := true, true
+		if _, ok := d["allow_return"]; ok {
+			allowRet = asBool(d["allow_return"])
+		}
+		if _, ok := d["allow_scrap"]; ok {
+			allowScrap = asBool(d["allow_scrap"])
+		}
+		exit := strOrDef(d["default_exit"], "")
+		if exit == "" {
+			if asi {
+				exit = "warehouse"
+			} else {
+				exit = "next"
+			}
+		}
 		steps = append(steps, compiledStep{
 			Seq: int64(i + 1), ProcessID: pid, WarehouseID: wh, Code: code, Name: name,
 			Piece: asBool(d["is_piecework"]), Checkpoint: asBool(d["is_inbound_checkpoint"]),
 			CheckpointBind: asBool(d["checkpoint_bind_warehouse"]),
-			AutoNext: an, StockIn: asi, StockOut: aso,
+			AutoNext:       an, StockIn: asi, StockOut: aso,
+			QCRequired: asBool(d["is_qc_required"]),
+			ToolNames:  strOr(d["tool_names"]), ByproductType: strOr(d["byproduct_type"]),
+			InputProductID: inPID, AuxProductID: asInt64Or0(d["aux_product_id"]), OutputProductID: outPID,
+			SkuChange: sku, AllowReturn: allowRet, AllowScrap: allowScrap, DefaultExit: exit,
 		})
 	}
 	return steps, ""

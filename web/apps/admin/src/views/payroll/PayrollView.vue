@@ -28,6 +28,7 @@ const workerCols: MobileCardColumn[] = [
   { prop: 'emp_type_label', label: '用工类型' },
   { prop: 'pay_type_label', label: '计薪方式' },
   { prop: 'monthly_base_display', label: '月薪基数' },
+  { prop: 'daily_rate_display', label: '日工资' },
   { prop: 'bank_account', label: '银行卡' },
   { prop: 'tax_no', label: '税号' },
   { prop: 'status_label', label: '状态' },
@@ -148,7 +149,7 @@ function payTypeTagType(v: unknown): 'warning' | 'success' | 'info' | '' {
   if (s === 'piece') return 'warning'
   if (s === 'fixed') return 'success'
   if (s === 'mixed') return 'info'
-  if (s === 'commission') return 'warning'
+  if (s === 'commission' || s === 'daily') return 'warning'
   return ''
 }
 
@@ -176,6 +177,7 @@ async function load() {
         pay_type_label: payTypeLabel(r.pay_type),
         status_label: statusActiveLabel(r.status),
         monthly_base_display: formatMoney(r.monthly_base),
+        daily_rate_display: formatMoney(r.daily_rate),
       }))
     } else if (m === '工资批量管理') {
       const res = await payrollApi.listSheets()
@@ -212,7 +214,7 @@ function openCreate() {
   editingId.value = null
   Object.keys(form).forEach((k) => delete form[k])
   const m = props.module
-  if (m === '工人信息管理') Object.assign(form, { employee_id: null, pay_type: 'piece', monthly_base: 0, bank_account: '', tax_no: '', status: 'active' })
+  if (m === '工人信息管理') Object.assign(form, { employee_id: null, pay_type: 'piece', monthly_base: 0, daily_rate: 0, bank_account: '', tax_no: '', status: 'active' })
   else if (m === '工资批量管理' || m === '薪酬核算') {
     Object.assign(form, {
       period_kind: 'month',
@@ -236,6 +238,7 @@ function openEdit(row: Row) {
     form.employee_id = Number(row.employee_id) || null
     form.pay_type = String(row.pay_type || 'piece')
     form.monthly_base = Number(row.monthly_base) || 0
+    form.daily_rate = Number(row.daily_rate) || 0
     form.bank_account = String(row.bank_account || '')
     form.tax_no = String(row.tax_no || '')
     form.status = String(row.status || 'active')
@@ -258,6 +261,7 @@ async function save() {
       employee_id: Number(form.employee_id),
       pay_type: String(form.pay_type || 'piece'),
       monthly_base: Number(form.monthly_base) || 0,
+      daily_rate: Number(form.daily_rate) || 0,
       bank_account: String(form.bank_account || ''),
       tax_no: String(form.tax_no || ''),
       status: String(form.status || 'active'),
@@ -500,7 +504,7 @@ const pageDesc = computed(() => {
     return '维护工人计薪方式、月薪基数与收款银行卡；与人事档案银行卡同源，供工资单使用。'
   }
   if (props.module === '工资批量管理') {
-    return '发薪仅在 ERP：按月汇总计件+月薪+提成，或按日仅发计件；计件金额来自 MES 同步的 int_piecework_entry。'
+    return '发薪仅在 ERP：按月汇总计件+月薪+日工资+提成，或按日发计件或日工资；计件金额来自 MES 同步的 int_piecework_entry。'
   }
   return '工厂工资：MES 计件事实 → ERP 按日/按月工资单（确认/发放）。'
 })
@@ -587,6 +591,11 @@ onMounted(load)
         <el-table-column label="月薪基数" width="120" align="right">
           <template #default="{ row }">
             <span class="rate-num">{{ row.monthly_base_display || formatMoney(row.monthly_base) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="日工资" width="110" align="right">
+          <template #default="{ row }">
+            <span class="rate-num">{{ row.daily_rate_display || formatMoney(row.daily_rate) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="银行卡" min-width="160">
@@ -781,6 +790,9 @@ onMounted(load)
           <el-form-item label="月薪基数">
             <el-input-number v-model="form.monthly_base" :min="0" :step="100" :precision="2" controls-position="right" style="width:100%" />
           </el-form-item>
+          <el-form-item v-if="form.pay_type === 'daily'" label="日工资">
+            <el-input-number v-model="form.daily_rate" :min="0" :step="10" :precision="2" controls-position="right" style="width:100%" />
+          </el-form-item>
           <el-form-item label="银行卡">
             <el-input v-model="form.bank_account" placeholder="收款账号，与人事档案同源" maxlength="64" show-word-limit />
           </el-form-item>
@@ -790,13 +802,13 @@ onMounted(load)
           <el-form-item label="状态">
             <EnumSelect v-model="form.status" :options="STATUS_ACTIVE_OPTIONS" :clearable="false" style="width:100%" />
           </el-form-item>
-          <p class="hint">计件：吃 MES 产量日结同步金额；固定月薪：取月薪基数；混合：计件 + 月薪；提成：销售提成。发薪只在工资单。</p>
+          <p class="hint">计件：吃 MES 产量日结同步金额；按天：出勤一天发日工资；固定月薪：取月薪基数；混合：计件 + 月薪；提成：销售提成。发薪只在工资单。</p>
         </template>
         <template v-else-if="module === '工资批量管理' || module === '薪酬核算'">
           <el-form-item label="结算方式">
             <el-radio-group v-model="form.period_kind">
               <el-radio label="month">按月</el-radio>
-              <el-radio label="day">按日（仅计件）</el-radio>
+              <el-radio label="day">按日（计件或日工资）</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item v-if="form.period_kind !== 'day'" label="月份">
@@ -807,8 +819,8 @@ onMounted(load)
           </el-form-item>
           <el-form-item label="车间"><WorkshopSelect v-model="form.workshop_dept_id" style="width:100%" /></el-form-item>
           <el-form-item label="强制重算"><el-switch v-model="form.force" /></el-form-item>
-          <p v-if="form.period_kind === 'day'" class="hint">日结工资单：仅汇总当日 MES 已同步的计件金额；固定月薪请走按月生成。</p>
-          <p v-else class="hint">月结：计件读同步落账；固定/职能取月薪基数（可按迟到微调）；提成取已算提成。</p>
+          <p v-if="form.period_kind === 'day'" class="hint">日结工资单：计件人员汇总当日已同步的计件金额；按天人员当天出勤则发一日日工资。固定月薪请走按月生成。</p>
+          <p v-else class="hint">月结：计件读同步落账；按天按当月出勤天数乘日工资；固定/职能取月薪基数（可按迟到微调）；提成取已算提成。</p>
         </template>
         <template v-else-if="module === '工序工资'">
           <el-form-item label="工序" required>

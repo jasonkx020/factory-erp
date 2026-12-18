@@ -43,6 +43,9 @@ var Registry = map[string]*Spec{
 				{"is_piecework", TypeBool}, {"is_inbound_checkpoint", TypeBool}, {"is_qc_required", TypeBool},
 				{"auto_next", TypeBool}, {"auto_stock_in", TypeBool}, {"auto_stock_out", TypeBool},
 				{"warehouse_id", TypeInt}, {"workshop_dept_id", TypeInt},
+				{"tool_names", TypeStr}, {"input_product_id", TypeInt}, {"aux_product_id", TypeInt},
+				{"output_product_id", TypeInt}, {"byproduct_type", TypeStr}, {"sku_change", TypeBool},
+				{"allow_return", TypeBool}, {"allow_scrap", TypeBool}, {"default_exit", TypeStr},
 			},
 		},
 		Actions: map[string]string{"activate": "active", "close": "closed"},
@@ -152,7 +155,7 @@ var Registry = map[string]*Spec{
 	},
 	"system/announcements": {
 		Table: "sys_announcement", Status: "status", SoftDelete: true,
-		Cols: []Col{{"title", TypeStr}, {"content", TypeStr}, {"status", TypeStr}, {"published_at", TypeStr}, {"created_by", TypeInt}},
+		Cols:    []Col{{"title", TypeStr}, {"content", TypeStr}, {"status", TypeStr}, {"published_at", TypeStr}, {"created_by", TypeInt}},
 		Actions: map[string]string{"publish": "published"},
 	},
 	"system/memos": {

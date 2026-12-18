@@ -68,6 +68,7 @@ class _StationPassPageState extends State<StationPassPage> {
   String? _selectedSourceKey;
   bool _loadingSources = false;
   String? _reweighPhotoUrl;
+  List<Map<String, dynamic>> _routingSteps = [];
 
   static const _sourcePrefKey = 'erp.station.material_source_key';
   static const _tracePrefKey = 'erp.station.selected_trace';
@@ -96,6 +97,8 @@ class _StationPassPageState extends State<StationPassPage> {
         'BOX_NOT_FOUND': '未找到该$_codeLabel',
         'PROCESS_REQUIRED': '请先选择工序',
         'SHIFT_NOT_AUTHORIZED': '当前班次未授权该工序',
+        'SHIFT_NOT_OPEN': '今日尚未开班，请先在产线班次开工',
+        'SHIFT_CHECK_FAILED': '班次校验失败，请稍后重试',
         'ROLE_FORBIDDEN': '仅生管可代领',
         'REWEIGH_REQUIRED': '请填写复磅重量',
         'REWEIGH_PHOTO_REQUIRED': '请拍摄复磅照片',
@@ -104,6 +107,9 @@ class _StationPassPageState extends State<StationPassPage> {
         'ISSUE_PENDING_EXISTS': '该溯源已有待仓管确认的领料申请',
         'ROUTING_TRANSITION_FORBIDDEN': '该工序不在工艺路线允许范围内',
         'APP_ONLY': '请在 App 操作',
+        'INPUT_PRODUCT_MISMATCH': '板上物料与本步主投入不一致',
+        'RETURN_NOT_ALLOWED': '本步不允许退库',
+        'PROCESS_QC_REQUIRED': '本步必检，须先给出合格结论',
       };
 
   bool get _isSubPage => widget.initialMode != StationPassMode.home;
@@ -240,6 +246,11 @@ class _StationPassPageState extends State<StationPassPage> {
     final data = Map<String, dynamic>.from(r.data as Map);
     final steps = data['routing_steps'];
     if (steps is! List || steps.isEmpty) return;
+    final parsed = <Map<String, dynamic>>[];
+    for (final e in steps) {
+      if (e is Map) parsed.add(Map<String, dynamic>.from(e));
+    }
+    if (mounted) setState(() => _routingSteps = parsed);
     int? hint;
     for (final e in steps) {
       if (e is! Map) continue;
@@ -752,6 +763,7 @@ class _StationPassPageState extends State<StationPassPage> {
           onChanged: (v) => setState(() => _processId = v),
         ),
       ),
+      ..._stationCard(),
       const FormSectionHeader('领料人'),
       if (_mode == StationPassMode.self)
         FormRow.text(
@@ -864,7 +876,50 @@ class _StationPassPageState extends State<StationPassPage> {
         ),
         const SizedBox(height: 8),
         Text(_actionHint(), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        ..._stationCard(),
       ],
     );
+  }
+
+  Map<String, dynamic>? _currentStation() {
+    final pid = _processId ?? 0;
+    if (pid <= 0) return null;
+    for (final s in _routingSteps) {
+      if ((s['process_id'] as num?)?.toInt() == pid) return s;
+    }
+    return _preview;
+  }
+
+  List<Widget> _stationCard() {
+    final st = _currentStation();
+    if (st == null) return const [];
+    final tools = '${st['tool_names'] ?? ''}'.trim();
+    final inn = '${st['input_product_name'] ?? ''}'.trim();
+    final out = '${st['output_product_name'] ?? ''}'.trim();
+    if (tools.isEmpty && inn.isEmpty && out.isEmpty) return const [];
+    final exit = '${st['default_exit'] ?? 'next'}' == 'warehouse' ? '指定仓库' : '下道';
+    final actions = <String>['确认完工'];
+    if (st['auto_stock_in'] == true || '${st['default_exit']}' == 'warehouse') actions.add('入仓');
+    if (st['is_qc_required'] == true) actions.add('质检');
+    if (st['allow_return'] != false) actions.add('退库');
+    if (st['allow_scrap'] != false) actions.add('报废');
+    return [
+      const FormSectionHeader('本步工位'),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (tools.isNotEmpty) Text('工具：$tools', style: const TextStyle(fontSize: 13)),
+            if (inn.isNotEmpty) Text('进入：$inn', style: const TextStyle(fontSize: 13)),
+            if (out.isNotEmpty) Text('产出：$out${st['sku_change'] == true ? '（换料）' : ''}', style: const TextStyle(fontSize: 13)),
+            if ('${st['byproduct_type'] ?? ''}'.trim().isNotEmpty)
+              Text('副产物：${st['byproduct_type']}', style: const TextStyle(fontSize: 13)),
+            Text('默认去向：$exit', style: const TextStyle(fontSize: 13)),
+            Text('可做：${actions.join('、')}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          ],
+        ),
+      ),
+    ];
   }
 }

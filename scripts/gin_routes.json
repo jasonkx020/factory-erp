@@ -65,6 +65,10 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/production/piecework-summaries/day-preview"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/production/piece-issue-sheets"
   },
   {
@@ -177,19 +181,27 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/production/shifts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts/reuse-preview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts/auto-plan"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts/:id"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/production/scraps"
   },
   {
     "method": "GET",
     "path": "/api/v1/production/scraps/:id"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/production/shifts"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/production/shifts/:id"
   },
   {
     "method": "GET",
@@ -1829,6 +1841,42 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/production/shifts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/:id/members"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/:id/members/batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/:id/members/copy-prev"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/:id/members/set"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/:id/close"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/scan"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/scan/resolve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/scraps"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/production/report-works"
   },
   {
@@ -1926,30 +1974,6 @@
   {
     "method": "POST",
     "path": "/api/v1/production/boms/generate"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/production/scan"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/production/scan/resolve"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/production/scraps"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/production/shifts"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/production/shifts/:id/close"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/production/shifts/:id/members"
   },
   {
     "method": "POST",
@@ -3541,6 +3565,18 @@
   },
   {
     "method": "PUT",
+    "path": "/api/v1/production/shifts/auto-plan"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/production/shifts/:id"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/production/scraps/:id"
+  },
+  {
+    "method": "PUT",
     "path": "/api/v1/production/consignments/:id"
   },
   {
@@ -3554,14 +3590,6 @@
   {
     "method": "PUT",
     "path": "/api/v1/production/processes/:id/status"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/production/scraps/:id"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/production/shifts/:id"
   },
   {
     "method": "PUT",

@@ -49,10 +49,6 @@ func (s *Services) workerEmpType(workerID int64) string {
 	return strings.ToLower(strings.TrimSpace(t))
 }
 
-func (s *Services) workerYieldEligible(workerID int64) bool {
-	return s.workerEmpType(workerID) == "piece"
-}
-
 func (s *Services) shouldLockYieldWage(processID, workerID int64) bool {
 	return s.processPaysYield(processID) && s.workerYieldEligible(workerID)
 }

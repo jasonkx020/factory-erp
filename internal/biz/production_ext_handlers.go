@@ -609,6 +609,13 @@ func (s *Services) handleScraps(c *gin.Context, method, action string) bool {
 		docNo := strOrDef(body["doc_no"], fmt.Sprintf("SC%s", time.Now().Format("060102150405")))
 		pid, _ := asInt64(body["product_id"])
 		if pid == 0 {
+			if procID, ok := asInt64(body["process_id"]); ok && procID > 0 {
+				if st := s.stationForTraceProcess(strOr(body["trace_code"]), procID, 0); st.InputProductID > 0 {
+					pid = st.InputProductID
+				}
+			}
+		}
+		if pid == 0 {
 			pid = 1
 		}
 		qty, _ := asFloat(body["qty"])
@@ -857,24 +864,46 @@ func (s *Services) handleWorkshopWorkbench(c *gin.Context, path string) bool {
 		return true
 	}
 	// overview — 领料/流水导向 KPI（派工仅作例外参考）
-	var tasksOpen, stationToday, openIssues, flowFail, openShifts int
+	s.prepareShiftRuntime()
+	var tasksOpen, stationToday, openIssues, flowFail, openShifts, shiftMembers int
+	var pendingConfirmDone, occupiedIssues, issuePending, returnPending, stockInPending int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_production_task WHERE COALESCE(is_deleted,0)=0 AND status IN ('pending','released','in_progress')`).Scan(&tasksOpen)
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_station_flow_log WHERE biz_date=date('now') OR CAST(created_at AS TEXT) LIKE date('now')||'%'`).Scan(&stationToday)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_station_flow_log WHERE (biz_date::date)=CURRENT_DATE OR (created_at::date)=CURRENT_DATE`).Scan(&stationToday)
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue WHERE status='open' AND COALESCE(worker_id,0)>0`).Scan(&openIssues)
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_flow_event WHERE status IN ('error','failed')`).Scan(&flowFail)
-	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_shift WHERE status='open' AND date(biz_date)=date('now')`).Scan(&openShifts)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_shift WHERE status='open' AND (biz_date::date)=CURRENT_DATE`).Scan(&openShifts)
+	_ = s.DB.QueryRow(`SELECT COUNT(DISTINCT m.employee_id) FROM pd_shift_member m
+		INNER JOIN pd_shift sh ON sh.id=m.shift_id
+		WHERE sh.status='open' AND (sh.biz_date::date)=CURRENT_DATE`).Scan(&shiftMembers)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue
+		WHERE COALESCE(biz_status,'open')='open'
+		  AND (issue_kg - returned_kg - COALESCE(completed_kg,0)) <= 0.0005`).Scan(&pendingConfirmDone)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue
+		WHERE COALESCE(biz_status,'open')='open'
+		  AND (issue_kg - returned_kg - COALESCE(completed_kg,0)) > 0.0005`).Scan(&occupiedIssues)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue WHERE biz_status='issue_pending_warehouse'`).Scan(&issuePending)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue WHERE biz_status='return_pending'`).Scan(&returnPending)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_stock_in WHERE COALESCE(status,'')='pending_warehouse'`).Scan(&stockInPending)
 	var exceptionDispatches int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_dispatch WHERE status IN ('dispatched','reassigned')`).Scan(&exceptionDispatches)
 	api.OK(c, gin.H{
-		"open_tasks":           tasksOpen,
-		"today_station_passes": stationToday,
-		"pending_confirm":      openIssues,
-		"failed_flow_events":   flowFail,
-		"open_shifts":          openShifts,
-		"exception_dispatches": exceptionDispatches,
-		"today_reports":        stationToday,
-		"open_dispatches":      exceptionDispatches,
-		"hint":                 "车间工作台：今日领料流水/在制占用/流转失败/产线班次（派工数仅作例外参考）",
+		"open_tasks":              tasksOpen,
+		"today_station_passes":    stationToday,
+		"pending_confirm":         pendingConfirmDone,
+		"pending_confirm_done":    pendingConfirmDone,
+		"occupied_issues":         occupiedIssues,
+		"open_worker_issues":      occupiedIssues,
+		"issue_pending_warehouse": issuePending,
+		"return_pending":          returnPending,
+		"stock_in_pending":        stockInPending,
+		"open_shift_members":      shiftMembers,
+		"failed_flow_events":      flowFail,
+		"open_shifts":             openShifts,
+		"exception_dispatches":    exceptionDispatches,
+		"today_reports":           stationToday,
+		"open_dispatches":         exceptionDispatches,
+		"open_issues":             openIssues,
+		"hint":                    "车间工作台：待确认结束、占用、待审与当日开工班次",
 	})
 	return true
 }

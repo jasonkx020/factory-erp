@@ -15,19 +15,29 @@ import (
 )
 
 type routingStep struct {
-	ID                        int64
-	RoutingID                 int64
-	SeqNo                     int
-	ProcessID                 int64
-	StepCode                  string
-	StepName                  string
-	IsPiecework               bool
-	IsInboundCheckpoint       bool
-	CheckpointBindWarehouse   bool
-	AutoNext                  bool
-	AutoStockIn               bool
-	AutoStockOut              bool
-	WarehouseID               int64
+	ID                      int64
+	RoutingID               int64
+	SeqNo                   int
+	ProcessID               int64
+	StepCode                string
+	StepName                string
+	IsPiecework             bool
+	IsInboundCheckpoint     bool
+	CheckpointBindWarehouse bool
+	AutoNext                bool
+	AutoStockIn             bool
+	AutoStockOut            bool
+	WarehouseID             int64
+	IsQCRequired            bool
+	ToolNames               string
+	InputProductID          int64
+	AuxProductID            int64
+	OutputProductID         int64
+	ByproductType           string
+	SkuChange               bool
+	AllowReturn             bool
+	AllowScrap              bool
+	DefaultExit             string
 }
 
 // legacyReportWorkSideEffects: 旧 report-works / AfterReportWork 旁路记账开关。
@@ -40,17 +50,17 @@ func (s *Services) AfterReportWork(c *gin.Context, reportID, processID, workerID
 	traceID := middleware.TraceID(c)
 	if !legacyReportWorkSideEffects {
 		return gin.H{
-			"report_id":            reportID,
-			"feature":              "REMOVED",
-			"legacy_side_effects":  false,
-			"hint":                 "use_board_issues_confirm_done_and_day_settle",
-			"piecework":            false,
-			"next":                 gin.H{},
-			"trace_id":             traceID,
-			"process_id":           processID,
-			"worker_id":            workerID,
-			"qty":                  qty,
-			"board_code":           boxCode,
+			"report_id":           reportID,
+			"feature":             "REMOVED",
+			"legacy_side_effects": false,
+			"hint":                "use_board_issues_confirm_done_and_day_settle",
+			"piecework":           false,
+			"next":                gin.H{},
+			"trace_id":            traceID,
+			"process_id":          processID,
+			"worker_id":           workerID,
+			"qty":                 qty,
+			"board_code":          boxCode,
 		}
 	}
 
@@ -205,6 +215,47 @@ func (s *Services) loadStep(id int64) *routingStep {
 		return nil
 	}
 	var st routingStep
+	var piece, cp, bind, an, asi, aso, qc, sku, ret, scrap int
+	err := s.DB.QueryRow(`SELECT id, routing_id, seq_no, process_id, COALESCE(step_code,''), COALESCE(step_name,''),
+		COALESCE(is_piecework,0), COALESCE(is_inbound_checkpoint,0), COALESCE(checkpoint_bind_warehouse,0), COALESCE(auto_next,1),
+		COALESCE(auto_stock_in,0), COALESCE(auto_stock_out,0), COALESCE(warehouse_id,0),
+		COALESCE(is_qc_required,0), COALESCE(tool_names,''), COALESCE(input_product_id,0), COALESCE(aux_product_id,0),
+		COALESCE(output_product_id,0), COALESCE(byproduct_type,''), COALESCE(sku_change,0), COALESCE(allow_return,1),
+		COALESCE(allow_scrap,1), COALESCE(default_exit,'next')
+		FROM pd_routing_step WHERE id=?`, id).
+		Scan(&st.ID, &st.RoutingID, &st.SeqNo, &st.ProcessID, &st.StepCode, &st.StepName, &piece, &cp, &bind, &an, &asi, &aso, &st.WarehouseID,
+			&qc, &st.ToolNames, &st.InputProductID, &st.AuxProductID, &st.OutputProductID, &st.ByproductType, &sku, &ret, &scrap, &st.DefaultExit)
+	if err != nil {
+		return s.loadStepLegacy(id)
+	}
+	st.IsPiecework = piece == 1
+	st.IsInboundCheckpoint = cp == 1
+	st.CheckpointBindWarehouse = bind == 1
+	st.AutoNext = an == 1
+	st.AutoStockIn = asi == 1
+	st.AutoStockOut = aso == 1
+	st.IsQCRequired = qc == 1
+	st.SkuChange = sku == 1
+	st.AllowReturn = ret != 0
+	st.AllowScrap = scrap != 0
+	if st.OutputProductID <= 0 {
+		st.OutputProductID = st.InputProductID
+	}
+	if st.DefaultExit == "" {
+		if st.AutoStockIn {
+			st.DefaultExit = "warehouse"
+		} else {
+			st.DefaultExit = "next"
+		}
+	}
+	return &st
+}
+
+func (s *Services) loadStepLegacy(id int64) *routingStep {
+	if id <= 0 {
+		return nil
+	}
+	var st routingStep
 	var piece, cp, bind, an, asi, aso int
 	err := s.DB.QueryRow(`SELECT id, routing_id, seq_no, process_id, COALESCE(step_code,''), COALESCE(step_name,''),
 		COALESCE(is_piecework,0), COALESCE(is_inbound_checkpoint,0), COALESCE(checkpoint_bind_warehouse,0), COALESCE(auto_next,1),
@@ -220,6 +271,8 @@ func (s *Services) loadStep(id int64) *routingStep {
 	st.AutoNext = an == 1
 	st.AutoStockIn = asi == 1
 	st.AutoStockOut = aso == 1
+	st.AllowReturn, st.AllowScrap = true, true
+	st.DefaultExit = "next"
 	return &st
 }
 
@@ -295,7 +348,7 @@ func (s *Services) autoStock(boxCode string, warehouseID, processID int64, qty f
 		ProductID:      productID,
 		Qty:            qty,
 		Direction:      dir,
-		BoardCodeID:      boxID,
+		BoardCodeID:    boxID,
 		Remark:         "auto:" + boxCode,
 	}); err != nil {
 		return err
@@ -374,10 +427,7 @@ func (s *Services) handleFlowRules(c *gin.Context, method, action string) bool {
 				rid = v
 			}
 		}
-		rows, err := s.DB.Query(`SELECT id, routing_id, seq_no, process_id, COALESCE(step_code,''), COALESCE(step_name,''),
-			COALESCE(is_piecework,0), COALESCE(is_inbound_checkpoint,0), COALESCE(checkpoint_bind_warehouse,0), COALESCE(auto_next,1),
-			COALESCE(auto_stock_in,0), COALESCE(auto_stock_out,0), COALESCE(warehouse_id,0)
-			FROM pd_routing_step WHERE routing_id=? ORDER BY seq_no`, rid)
+		rows, err := s.DB.Query(`SELECT id FROM pd_routing_step WHERE routing_id=? ORDER BY seq_no`, rid)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR")
 			return true
@@ -385,15 +435,26 @@ func (s *Services) handleFlowRules(c *gin.Context, method, action string) bool {
 		defer rows.Close()
 		list := []gin.H{}
 		for rows.Next() {
-			var id, rrid, pid, wh int64
-			var seq, piece, cp, bind, an, asi, aso int
-			var code, name string
-			_ = rows.Scan(&id, &rrid, &seq, &pid, &code, &name, &piece, &cp, &bind, &an, &asi, &aso, &wh)
-			list = append(list, gin.H{
-				"id": id, "routing_id": rrid, "seq_no": seq, "process_id": pid, "step_code": code, "step_name": name,
-				"is_piecework": piece == 1, "is_inbound_checkpoint": cp == 1, "checkpoint_bind_warehouse": bind == 1, "auto_next": an == 1,
-				"auto_stock_in": asi == 1, "auto_stock_out": aso == 1, "warehouse_id": wh,
-			})
+			var id int64
+			if rows.Scan(&id) != nil {
+				continue
+			}
+			st := s.loadStep(id)
+			if st == nil {
+				continue
+			}
+			item := gin.H{
+				"id": st.ID, "routing_id": st.RoutingID, "seq_no": st.SeqNo, "process_id": st.ProcessID, "step_code": st.StepCode, "step_name": st.StepName,
+				"is_piecework": st.IsPiecework, "is_inbound_checkpoint": st.IsInboundCheckpoint, "checkpoint_bind_warehouse": st.CheckpointBindWarehouse, "auto_next": st.AutoNext,
+				"auto_stock_in": st.AutoStockIn, "auto_stock_out": st.AutoStockOut, "warehouse_id": st.WarehouseID,
+				"is_qc_required": st.IsQCRequired, "tool_names": st.ToolNames,
+				"input_product_id": st.InputProductID, "aux_product_id": st.AuxProductID, "output_product_id": st.OutputProductID,
+				"byproduct_type": st.ByproductType, "sku_change": st.SkuChange, "allow_return": st.AllowReturn, "allow_scrap": st.AllowScrap,
+				"default_exit": st.DefaultExit,
+			}
+			item["input_product_name"] = s.productNameOf(st.InputProductID)
+			item["output_product_name"] = s.productNameOf(st.OutputProductID)
+			list = append(list, item)
 		}
 		api.OK(c, gin.H{"routing_id": rid, "steps": list})
 		return true

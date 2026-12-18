@@ -250,14 +250,16 @@ func (s *Services) getProcessWip(c *gin.Context) bool {
 		totalBoxes += st.boxCount
 		totalWeight += st.wipWeight
 		totalStock += st.stockKg
-		list = append(list, gin.H{
+		item := gin.H{
 			"step_id": st.stepID, "seq_no": st.seqNo, "step_code": st.stepCode, "step_name": st.stepName,
 			"process_id": st.processID, "process_name": st.processName, "warehouse_id": st.warehouseID,
 			"box_count": st.boxCount, "board_count": st.boxCount,
 			"available_kg": st.availableKg, "occupied_kg": st.occupiedKg,
 			"wip_weight": st.wipWeight, "wip_qty": st.wipQty,
 			"stock_kg": st.stockKg, "stock_box_count": st.stockBoxCount,
-		})
+		}
+		s.attachStation(item, "", st.processID, st.stepID)
+		list = append(list, item)
 	}
 	totalWeight = roundKg(totalWeight)
 	totalStock = roundKg(totalStock)
@@ -265,9 +267,9 @@ func (s *Services) getProcessWip(c *gin.Context) bool {
 		"routing_id": routingID, "routing_code": routingCode,
 		"product_id":  productFilter,
 		"total_boxes": totalBoxes, "total_boards": totalBoxes, "total_weight": totalWeight,
-		"total_stock_kg": totalStock,
+		"total_stock_kg":          totalStock,
 		"pending_confirm_reports": pendingCnt, "pending_confirm_weight": pendingWeight,
-		"open_worker_issues":      pendingCnt, "open_worker_issue_kg": pendingWeight,
+		"open_worker_issues": pendingCnt, "open_worker_issue_kg": pendingWeight,
 		"unassigned": gin.H{"box_count": unassignedBoxes, "board_count": unassignedBoxes, "wip_weight": roundKg(unassignedWeight)},
 		"steps":      list,
 	})

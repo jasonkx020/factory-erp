@@ -105,9 +105,14 @@ class _StatusLegend extends StatelessWidget {
 
 /// 领料历史：本人 / 代领；工牌号与时间过滤；申请退库；主任确认结束
 class ProcessIssueHistoryPage extends StatefulWidget {
-  const ProcessIssueHistoryPage({super.key, this.scope = 'related'});
+  const ProcessIssueHistoryPage({
+    super.key,
+    this.scope = 'related',
+    this.bizStatus = '',
+  });
 
   final String scope;
+  final String bizStatus;
 
   @override
   State<ProcessIssueHistoryPage> createState() => _ProcessIssueHistoryPageState();
@@ -133,7 +138,7 @@ class _ProcessIssueHistoryPageState extends State<ProcessIssueHistoryPage> {
   void initState() {
     super.initState();
     _scope = widget.scope.isEmpty ? 'related' : widget.scope;
-    _applyDatePreset('d7');
+    _applyDatePreset(widget.bizStatus.isEmpty ? 'd7' : 'all');
     _load();
   }
 
@@ -202,6 +207,9 @@ class _ProcessIssueHistoryPageState extends State<ProcessIssueHistoryPage> {
     }
     if (_dateFrom != null) q.write('&date_from=${_fmtYmd(_dateFrom!)}');
     if (_dateTo != null) q.write('&date_to=${_fmtYmd(_dateTo!)}');
+    if (widget.bizStatus.isNotEmpty) {
+      q.write('&biz_status=${Uri.encodeQueryComponent(widget.bizStatus)}');
+    }
     final r = await context.read<AuthState>().api.get(q.toString());
     if (!mounted) return;
     setState(() => _loading = false);
@@ -482,10 +490,33 @@ class _IssueDetailSheetState extends State<_IssueDetailSheet> {
     }
   }
 
-  Future<void> _confirmDone() async {
+  Future<void> _scrapApply() async {
+    final kg = double.tryParse(_kg.text) ?? 0;
+    if (kg <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先填写报废重量')));
+      return;
+    }
+    setState(() => _busy = true);
+    final r = await context.read<AuthState>().api.post('/production/scraps', {
+      'process_id': _row['process_id'],
+      'product_id': _row['input_product_id'],
+      'qty': kg,
+      'weight': kg,
+      'disposition': 'waste',
+      'scrap_type': '${_row['byproduct_type'] ?? 'process_loss'}',
+      'remark': '过站报废 ${_row['trace_code'] ?? ''}',
+    });
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.ok ? '报废已登记' : r.msg)));
+  }
+
+  Future<void> _confirmDone({bool qcPass = false}) async {
     final id = (_row['id'] as num).toInt();
     setState(() => _busy = true);
-    final r = await context.read<AuthState>().api.post('/production/process-issues/$id/confirm-done', {});
+    final r = await context.read<AuthState>().api.post('/production/process-issues/$id/confirm-done', {
+      if (qcPass) 'qc_result': 'pass',
+    });
     if (!mounted) return;
     setState(() => _busy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.ok ? '已确认结束' : r.msg)));
@@ -517,6 +548,11 @@ class _IssueDetailSheetState extends State<_IssueDetailSheet> {
             Text('时间 ${_row['created_at'] ?? '-'}'),
             Text(
                 '已领 ${_row['issue_kg']} / 已退 ${_row['returned_kg']} / 已产出 ${_row['completed_kg']} / 可退 ${_row['returnable_kg']}'),
+            if ('${_row['tool_names'] ?? ''}'.trim().isNotEmpty) Text('工具 ${_row['tool_names']}'),
+            if ('${_row['input_product_name'] ?? ''}'.trim().isNotEmpty)
+              Text('进入 ${_row['input_product_name']} · 产出 ${_row['output_product_name'] ?? '-'}'),
+            Text('默认去向 ${'${_row['default_exit']}' == 'warehouse' ? '指定仓库' : '下道'}'
+                '${_row['is_qc_required'] == true ? ' · 本步必检' : ''}'),
             Builder(builder: (context) {
               final style = _statusStyleFor(_row);
               return Padding(
@@ -535,7 +571,7 @@ class _IssueDetailSheetState extends State<_IssueDetailSheet> {
                 ),
               );
             }),
-            if (!ended && !pending && !whPending && !rejected) ...[
+            if (!ended && !pending && !whPending && !rejected && _row['allow_return'] != false) ...[
               const SizedBox(height: 12),
               TextField(
                   controller: _kg,
@@ -549,9 +585,21 @@ class _IssueDetailSheetState extends State<_IssueDetailSheet> {
               ),
               FilledButton(onPressed: _busy ? null : _returnApply, child: const Text('申请部分退库')),
             ],
+            if (!ended && !pending && !whPending && !rejected && _row['allow_scrap'] != false) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: _busy ? null : _scrapApply, child: const Text('登记本步报废')),
+            ],
             if (widget.isForeman && !ended && !pending && !whPending && !rejected) ...[
               const SizedBox(height: 8),
-              OutlinedButton(onPressed: _busy ? null : _confirmDone, child: const Text('确认结束（进日结）')),
+              if (_row['is_qc_required'] == true)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('本步必检：确认结束前须给出合格结论', style: TextStyle(color: Colors.orange, fontSize: 12)),
+                ),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _confirmDone(qcPass: _row['is_qc_required'] == true),
+                child: Text(_row['is_qc_required'] == true ? '质检合格并确认结束' : '确认结束（进日结）'),
+              ),
             ],
             if (pending)
               const Padding(

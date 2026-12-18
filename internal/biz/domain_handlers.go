@@ -839,9 +839,11 @@ func (s *Services) genericDoc(c *gin.Context, method, action, rk string) bool {
 func (s *Services) handleEmployees(c *gin.Context, method, action string) bool {
 	switch action {
 	case "list":
+		EnsurePayWorkerDailyRate(s.DB)
 		rows, err := s.DB.Query(`SELECT e.id, e.emp_no, e.name, COALESCE(e.org_id,0), COALESCE(e.dept_id,0), COALESCE(e.team_id,0),
 			COALESCE(e.job_title,''), e.emp_type, e.status, COALESCE(e.user_id,0), COALESCE(e.badge_code,''), COALESCE(e.mobile,''),
-			COALESCE(e.id_card_no,''), COALESCE(u.login_name,''), COALESCE(p.bank_account,''), COALESCE(p.tax_no,'')
+			COALESCE(e.id_card_no,''), COALESCE(u.login_name,''), COALESCE(p.bank_account,''), COALESCE(p.tax_no,''),
+			COALESCE(p.pay_type,''), COALESCE(p.daily_rate,0)
 			FROM hr_employee e
 			LEFT JOIN iam_user u ON u.id=e.user_id AND COALESCE(u.is_deleted,0)=0
 			LEFT JOIN pay_worker_profile p ON p.employee_id=e.id
@@ -854,8 +856,12 @@ func (s *Services) handleEmployees(c *gin.Context, method, action string) bool {
 		list := []gin.H{}
 		for rows.Next() {
 			var id, org, dept, team, uid int64
-			var no, name, job, typ, status, badge, mobile, idCard, login, bank, tax string
-			_ = rows.Scan(&id, &no, &name, &org, &dept, &team, &job, &typ, &status, &uid, &badge, &mobile, &idCard, &login, &bank, &tax)
+			var no, name, job, typ, status, badge, mobile, idCard, login, bank, tax, payType string
+			var dailyRate float64
+			_ = rows.Scan(&id, &no, &name, &org, &dept, &team, &job, &typ, &status, &uid, &badge, &mobile, &idCard, &login, &bank, &tax, &payType, &dailyRate)
+			if payType == "" {
+				payType = payTypeFromEmpType(typ)
+			}
 			if login == "" && uid > 0 {
 				_ = s.DB.QueryRow(`SELECT COALESCE(login_name,'') FROM iam_user WHERE employee_id=? AND COALESCE(is_deleted,0)=0 LIMIT 1`, id).Scan(&login)
 			}
@@ -864,7 +870,7 @@ func (s *Services) handleEmployees(c *gin.Context, method, action string) bool {
 				"id": id, "emp_no": no, "name": name, "org_id": org, "dept_id": dept, "team_id": team,
 				"job_title": job, "emp_type": typ, "status": status, "user_id": uid, "badge_code": badge, "mobile": mobile,
 				"id_card_no": idCard, "login_name": login, "has_account": uid > 0 || login != "",
-				"bank_account": bank, "tax_no": tax,
+				"bank_account": bank, "tax_no": tax, "pay_type": payType, "daily_rate": dailyRate,
 			}
 			list = append(list, s.enrichEmployeeDeptFields(row))
 		}

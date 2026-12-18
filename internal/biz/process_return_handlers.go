@@ -164,8 +164,14 @@ func (s *Services) createProcessReturn(c *gin.Context) bool {
 		api.FailJSON(c, "BOX_NOT_FOUND")
 		return true
 	}
+	st := s.stationForTraceProcess("", processID, stepID)
+	if st.InputProductID > 0 {
+		productID = st.InputProductID
+	}
 	if v, ok := asInt64(body["warehouse_id"]); ok && v > 0 {
 		whID = v
+	} else if st.InputProductID > 0 {
+		whID = s.returnWarehouseForProduct(productID)
 	}
 	if whID <= 0 {
 		whID = 1

@@ -327,18 +327,32 @@ class _PunchPageState extends State<PunchPage> {
               child: Text(_msg, style: TextStyle(color: _msgColor)),
             ),
           const Divider(height: 32),
-          const Text('今日计件核对', style: TextStyle(fontWeight: FontWeight.bold)),
-          ListTile(
-            title: const Text('预计工钱'),
-            trailing: Text(
-              '¥${_wage?['total_amount'] ?? 0}',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          Text((_wage?['pay_type'] ?? '') == 'daily' ? '今日按天核对' : '今日计件核对', style: const TextStyle(fontWeight: FontWeight.bold)),
+          if ((_wage?['pay_type'] ?? '') == 'daily') ...[
+            ListTile(
+              title: const Text('今日日工资'),
+              trailing: Text(
+                '¥${_wage?['daily_wage_today'] ?? 0}',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
             ),
-          ),
-          ListTile(
-            title: const Text('完工重量'),
-            trailing: Text('${_wage?['total_output_weight'] ?? _wage?['total_qty'] ?? 0} kg'),
-          ),
+            ListTile(
+              title: const Text('本月出勤'),
+              trailing: Text('${_wage?['attend_days_month'] ?? 0} 天 · ¥${_wage?['daily_wage_month'] ?? 0}'),
+            ),
+          ] else ...[
+            ListTile(
+              title: const Text('预计工钱'),
+              trailing: Text(
+                '¥${_wage?['total_amount'] ?? 0}',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              title: const Text('完工重量'),
+              trailing: Text('${_wage?['total_output_weight'] ?? _wage?['total_qty'] ?? 0} kg'),
+            ),
+          ],
           TextButton(onPressed: _loadWage, child: const Text('刷新核对')),
         ],
       ),

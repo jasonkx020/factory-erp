@@ -76,4 +76,20 @@ func TestCheckAPIPerm(t *testing.T) {
 	if CheckAPIPerm(c, "production/process-issues", "create", "POST") {
 		t.Fatal("warehouse without process perm should not create process-issues")
 	}
+
+	c = mk([]string{"purchase"}, []string{"采购管理:过磅流程编排:查看"})
+	if !CheckAPIPerm(c, "production/flow-graphs", "list", "GET") {
+		t.Fatal("purchase flow view should list flow-graphs")
+	}
+	if CheckAPIPerm(c, "production/flow-graphs", "create", "POST") {
+		t.Fatal("purchase flow view should not create flow-graphs")
+	}
+	c = mk([]string{"planner"}, []string{"生产管理:工艺流程:编辑"})
+	if !CheckAPIPerm(c, "production/flow-graphs", "create", "POST") {
+		t.Fatal("routing edit should create flow-graphs")
+	}
+	c = mk([]string{"sales"}, []string{"销售管理:销售订单:编辑"})
+	if CheckAPIPerm(c, "production/flow-graphs", "list", "GET") {
+		t.Fatal("unrelated perm should not list flow-graphs")
+	}
 }

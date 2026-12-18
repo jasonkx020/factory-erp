@@ -17,6 +17,7 @@ type demoRoleUser struct {
 	JobTitle, Mobile, IDCard, Badge, Bank, Tax    string
 	Monthly                                       float64
 	PayType                                       string
+	DailyRate                                     float64
 	GroupID                                       int64
 }
 
@@ -50,29 +51,25 @@ func presetRoleGrant(roleCode string) presetGrant {
 						"成本核算", "合同利润", "销售认款", "销售退货退单", "往来调整单", "财务审批", "资金管理",
 						"财务报表", "成本明细溯源表", "月度结转",
 					)...),
-					pair("销售管理", "销售订单", "询价管理", "历史报价查询", "订单复购", "数据排行榜")...,
+					pair("销售管理", "客户档案", "客户跟进", "商机管理", "任务提醒", "销售订单", "询价管理", "历史报价查询", "订单复购", "数据排行榜")...,
 				),
 				pair("审批管理", "任务管理", "单据审核", "费用财务审批", "询价财务审批", "询价明细审批", "采购审批", "采购计划单审批", "考勤审批")...,
 			),
 		}
 	case "sales":
 		return presetGrant{
-			edits: append(
-				pair("销售管理",
-					"销售订单", "自助下单", "询价管理", "合同管理", "修改订单", "发货审批", "预发货管理", "单据打印",
-					"订单复购", "数据排行榜", "销售锁价", "询价审批", "历史报价查询", "销售BOM", "我的订单", "成本预算", "报价计算器", "出厂结算",
-				),
-				pair("客户管理",
-					"CRM客户管理", "商机管理", "客户档案", "客户跟进", "资源分配", "保护机制", "释放机制",
-					"询价管理", "导入客户", "线索锁定", "线索隐藏", "任务提醒",
-				)...,
+			edits: pair("销售管理",
+				"客户档案", "导入客户", "资源分配", "保护机制", "释放机制", "线索锁定", "线索隐藏",
+				"客户跟进", "商机管理", "任务提醒",
+				"销售订单", "自助下单", "询价管理", "合同管理", "修改订单", "发货审批", "预发货管理", "单据打印",
+				"订单复购", "数据排行榜", "销售锁价", "询价审批", "历史报价查询", "销售BOM", "我的订单", "成本预算", "报价计算器", "出厂结算",
 			),
 		}
 	case "purchase":
 		return presetGrant{
 			edits: append(
 				pair("采购管理",
-					"供应商管理", "供应商录入", "过磅收货", "过磅品种", "溯源批号", "农户结算", "原料溯源", "采购申请",
+					"供应商管理", "供应商录入", "过磅收货", "过磅流程编排", "过磅品种", "溯源批号", "农户结算", "原料溯源", "采购申请",
 					"采购计划单", "采购入库", "来料质检", "采购退货", "采购分析", "历史价格查看", "采购任务管理",
 				),
 				append(
@@ -97,8 +94,8 @@ func presetRoleGrant(roleCode string) presetGrant {
 	case "planner":
 		return presetGrant{
 			edits: pair("生产管理",
-				"多单整合管理", "生产任务单", "图纸分发", "工序定义", "产线班次", "例外派岗", "灵活派发工单",
-				"过站记录", "计件工资", "计件领料表", "自动BOM", "MRP物料分析", "联动式领料", "车间工作台",
+				"多单整合管理", "生产任务单", "图纸分发", "工序定义", "工艺流程", "产线班次", "例外派岗", "灵活派发工单",
+				"过站记录", "工序流水", "产量日结", "领料台账", "溯源生产", "计件领料表", "自动BOM", "MRP物料分析", "联动式领料", "车间工作台",
 				"工序在制", "委外加工", "受托加工生产流程管控", "一单多商品", "进度跟踪", "质检管理", "返修单", "废料管理", "退库未用完还仓",
 			),
 			views: append(
@@ -110,7 +107,7 @@ func presetRoleGrant(roleCode string) presetGrant {
 	case "foreman":
 		return presetGrant{
 			edits: pair("生产管理",
-				"生产任务单", "例外派岗", "灵活派发工单", "过站记录", "联动式领料", "车间工作台", "工序在制", "进度跟踪", "质检管理", "返修单",
+				"生产任务单", "例外派岗", "灵活派发工单", "过站记录", "工序流水", "领料台账", "溯源生产", "联动式领料", "车间工作台", "工序在制", "进度跟踪", "质检管理", "返修单",
 			),
 			views: append(
 				pair("库存管理", "库存查询"),
@@ -192,31 +189,35 @@ func presetRoleGrant(roleCode string) presetGrant {
 func demoRoleUserSeeds() []demoRoleUser {
 	return []demoRoleUser{
 		{"admin", "E0001", "系统管理员", "office", "sys_admin", "系统管理",
-			"HQ01", nil, "", "系统管理员", "13800001001", "450103198001011011", "EMP-ADMIN", "6222080000000001", "450103198001011", 0, "fixed", 1},
+			"HQ01", nil, "", "系统管理员", "13800001001", "450103198001011011", "EMP-ADMIN", "6222080000000001", "450103198001011", 0, "fixed", 0, 1},
 		{"u_boss", "E-BS", "韦建国", "office", "boss", "统计报表",
-			"HQ01", nil, "", "总经理", "13800001018", "450103197501011018", "EMP-BS", "6222080000000018", "450103197501011", 12000, "fixed", 2},
+			"HQ01", nil, "", "总经理", "13800001018", "450103197501011018", "EMP-BS", "6222080000000018", "450103197501011", 12000, "fixed", 0, 2},
 		{"u_sales", "E-SL", "周海燕", "sales", "sales", "销售管理",
-			"D-SALES", nil, "", "销售员", "13800001016", "450103199203151016", "EMP-SL", "6222080000000016", "450103199203151", 4500, "fixed", 3},
+			"D-SALES", nil, "", "销售员", "13800001016", "450103199203151016", "EMP-SL", "6222080000000016", "450103199203151", 4500, "fixed", 0, 3},
 		{"u_purchase", "E-PUR", "李采购", "office", "purchase", "采购管理",
-			"D-PUR", nil, "", "采购员", "13800001010", "450103199104121010", "EMP-PUR", "6222080000000010", "450103199104121", 4800, "fixed", 3},
+			"D-PUR", nil, "", "采购员", "13800001010", "450103199104121010", "EMP-PUR", "6222080000000010", "450103199104121", 4800, "fixed", 0, 3},
 		{"u_warehouse", "E-WH", "黄仓管", "warehouse", "warehouse", "库存管理",
-			"D-WH", nil, "", "仓管员", "13800001012", "450103199006081012", "EMP-WH", "6222080000000012", "450103199006081", 4200, "fixed", 4},
+			"D-WH", nil, "", "仓管员", "13800001012", "450103199006081012", "EMP-WH", "6222080000000012", "450103199006081", 4200, "fixed", 0, 4},
 		{"u_planner", "E-PL", "吴计划", "office", "planner", "生产管理",
-			"D-PROD", nil, "", "生产计划员", "13800001019", "450103198812011019", "EMP-PL", "6222080000000019", "450103198812011", 5500, "fixed", 4},
+			"D-PROD", nil, "", "生产计划员", "13800001019", "450103198812011019", "EMP-PL", "6222080000000019", "450103198812011", 5500, "fixed", 0, 4},
 		{"u_foreman", "E-FM", "赵主任", "office", "foreman", "生产管理",
-			"D-PROD", []string{"WS01"}, "", "车间主任", "13800001013", "450103198703221013", "EMP-FM", "6222080000000013", "450103198703221", 6200, "fixed", 4},
+			"D-PROD", []string{"WS01"}, "", "车间主任", "13800001013", "450103198703221013", "EMP-FM", "6222080000000013", "450103198703221", 6200, "fixed", 0, 4},
 		{"u_piece", "E-PC", "陈计件", "piece", "piece", "生产管理",
-			"WS01", nil, "T01", "去皮计件工", "13800001014", "450103199505051014", "EMP-PC", "6222080000000014", "450103199505051", 0, "piece", 5},
+			"WS01", nil, "T01", "去皮计件工", "13800001014", "450103199505051014", "EMP-PC", "6222080000000014", "450103199505051", 0, "piece", 0, 5},
 		{"u_fixed", "E-FX", "刘固定", "fixed", "fixed", "生产管理",
-			"WS01", nil, "T02", "收货固定工", "13800001015", "450103199408181015", "EMP-FX", "6222080000000015", "450103199408181", 3800, "fixed", 5},
+			"WS01", nil, "T02", "收货固定工", "13800001015", "450103199408181015", "EMP-FX", "6222080000000015", "450103199408181", 3800, "fixed", 0, 5},
+		{"u_temp", "E-TM", "临时计件", "temp", "piece", "生产管理",
+			"WS01", nil, "T01", "去皮临时工", "13800001022", "450103199701011022", "EMP-TM", "6222080000000022", "450103199701011", 0, "piece", 0, 5},
+		{"u_temp_day", "E-TD", "临时日工", "temp", "piece", "生产管理",
+			"WS01", nil, "T01", "搬运临时工", "13800001023", "450103199702021023", "EMP-TD", "6222080000000023", "450103199702021", 0, "daily", 80, 5},
 		{"u_qc", "E-QC", "孙质检", "office", "qc", "采购管理",
-			"D-QC", nil, "", "质检员", "13800001011", "450103199211091011", "EMP-QC", "6222080000000011", "450103199211091", 4600, "fixed", 4},
+			"D-QC", nil, "", "质检员", "13800001011", "450103199211091011", "EMP-QC", "6222080000000011", "450103199211091", 4600, "fixed", 0, 4},
 		{"u_hr", "E-HR", "郑人事", "office", "hr", "人事管理",
-			"D-HR", nil, "", "人事专员", "13800001020", "450103199109211020", "EMP-HR", "6222080000000020", "450103199109211", 5000, "fixed", 6},
+			"D-HR", nil, "", "人事专员", "13800001020", "450103199109211020", "EMP-HR", "6222080000000020", "450103199109211", 5000, "fixed", 0, 6},
 		{"u_payroll", "E-PAY", "冯薪资", "office", "payroll", "工资管理",
-			"D-FIN", nil, "", "薪资员", "13800001021", "450103199307011021", "EMP-PAY", "6222080000000021", "450103199307011", 5200, "fixed", 6},
+			"D-FIN", nil, "", "薪资员", "13800001021", "450103199307011021", "EMP-PAY", "6222080000000021", "450103199307011", 5200, "fixed", 0, 6},
 		{"u_finance", "E-FN", "钱会计", "office", "finance", "财务管理",
-			"D-FIN", nil, "", "会计", "13800001017", "450103198909091017", "EMP-FN", "6222080000000017", "450103198909091", 5800, "fixed", 6},
+			"D-FIN", nil, "", "会计", "13800001017", "450103198909091017", "EMP-FN", "6222080000000017", "450103198909091", 5800, "fixed", 0, 6},
 	}
 }
 
@@ -329,18 +330,24 @@ func ensureOneDemoRoleUser(db *sql.DB, u demoRoleUser) {
 		ensureEmployeeDeptMembership(db, empID, deptIDByCode(db, extra), false)
 	}
 	ensureWorkerPayProfile(db, empID, u.PayType, u.Bank, u.Tax, u.Monthly)
+	if u.DailyRate > 0 || u.PayType == "daily" {
+		_, _ = db.Exec(`UPDATE pay_worker_profile SET daily_rate=?, pay_type=? WHERE employee_id=?`, u.DailyRate, u.PayType, empID)
+	}
 
-	_, _ = db.Exec(`INSERT INTO iam_user(login_name, password_hash, employee_id, user_type, status, is_deleted)
-		VALUES(?,?,?,'biz','active',0)
-		ON CONFLICT (login_name) DO NOTHING`, u.Login, demoPasswordHash, empID)
 	userType := "biz"
 	if u.RoleCode == "sys_admin" {
 		userType = "admin"
 	}
+	var userID int64
+	_ = db.QueryRow(`SELECT id FROM iam_user WHERE login_name=? LIMIT 1`, u.Login).Scan(&userID)
+	if userID == 0 {
+		_, _ = db.Exec(`INSERT INTO iam_user(login_name, password_hash, employee_id, user_type, status, is_deleted)
+			VALUES(?,?,?,?,'active',0)`, u.Login, demoPasswordHash, empID, userType)
+		_ = db.QueryRow(`SELECT id FROM iam_user WHERE login_name=? LIMIT 1`, u.Login).Scan(&userID)
+	}
 	_, _ = db.Exec(`UPDATE iam_user SET password_hash=?, employee_id=?, user_type=?, status='active', is_deleted=0 WHERE login_name=?`,
 		demoPasswordHash, empID, userType, u.Login)
 
-	var userID int64
 	roleID := lookupRoleID(db, u.RoleCode)
 	_ = db.QueryRow(`SELECT id FROM iam_user WHERE login_name=? LIMIT 1`, u.Login).Scan(&userID)
 	if userID == 0 {

@@ -28,13 +28,17 @@ export function docStatusLabel(st: unknown): string {
 
 export function shiftStatusLabel(st: unknown): string {
   const s = String(st || '')
+  if (s === 'planned') return '已排班'
   if (s === 'open') return '开工中'
   if (s === 'closed') return '已收工'
   return s || '—'
 }
 
-export function shiftStatusTagType(st: unknown): 'success' | 'info' {
-  return String(st) === 'open' ? 'success' : 'info'
+export function shiftStatusTagType(st: unknown): 'success' | 'warning' | 'info' {
+  const s = String(st || '')
+  if (s === 'open') return 'success'
+  if (s === 'planned') return 'warning'
+  return 'info'
 }
 
 export function traceStepStatusLabel(st: unknown): string {

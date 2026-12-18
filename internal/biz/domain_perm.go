@@ -37,11 +37,11 @@ var resourceDomainModule = map[string]domainModule{
 	"purchase/trace":      {"采购管理", "原料溯源"}, "purchase/requests": {"采购管理", "采购申请"},
 	"purchase/plans": {"采购管理", "采购计划单"}, "purchase/inbounds": {"采购管理", "采购入库"},
 	"purchase/qcs": {"采购管理", "来料质检"}, "purchase/returns": {"采购管理", "采购退货"},
-	"purchase/tasks": {"采购管理", "采购任务管理"},
-	"planting/dashboard": {"种植管理", "木薯种植管理"},
-	"planting/plots":     {"种植管理", "地块档案"},
-	"planting/contracts": {"种植管理", "种植合同"},
-	"planting/field-logs": {"种植管理", "田间作业"},
+	"purchase/tasks":         {"采购管理", "采购任务管理"},
+	"planting/dashboard":     {"种植管理", "木薯种植管理"},
+	"planting/plots":         {"种植管理", "地块档案"},
+	"planting/contracts":     {"种植管理", "种植合同"},
+	"planting/field-logs":    {"种植管理", "田间作业"},
 	"planting/harvest-plans": {"种植管理", "采收计划"},
 	// production
 	"production/tasks": {"生产管理", "生产任务单"}, "production/processes": {"生产管理", "工序定义"},
@@ -51,20 +51,20 @@ var resourceDomainModule = map[string]domainModule{
 	"production/process-wip":         {"生产管理", "工序在制"},
 	"production/scan":                {"生产管理", "工序流水"},
 	"production/scan/resolve":        {"生产管理", "工序流水"},
-	"production/piecework-summaries": {"生产管理", "计件工资"}, "production/requisitions": {"生产管理", "联动式领料"},
+	"production/piecework-summaries": {"生产管理", "产量日结"}, "production/requisitions": {"生产管理", "联动式领料"},
 	"production/station-flow-logs": {"生产管理", "工序流水"},
 	"production/boms":              {"生产管理", "自动BOM"},
 	"production/qc":                {"生产管理", "质检管理"}, "production/scraps": {"生产管理", "废料管理"},
-	"production/process-returns": {"生产管理", "退库未用完还仓"},
-	"production/board-issues":    {"生产管理", "工序流水"},
-	"production/lineage":         {"生产管理", "工序流水"},
-	"production/process-issues":  {"生产管理", "工序流水"},
+	"production/process-returns":   {"生产管理", "退库未用完还仓"},
+	"production/board-issues":      {"生产管理", "工序流水"},
+	"production/lineage":           {"生产管理", "工序流水"},
+	"production/process-issues":    {"生产管理", "领料台账"},
 	"production/process-stock-ins": {"生产管理", "工序流水"},
-	"production/board-moves":     {"生产管理", "工序流水"},
-	"production/board-close":     {"生产管理", "工序流水"},
-	"production/trace-productions":   {"生产管理", "工序流水"},
-	"production/process-yields":  {"生产管理", "工序扣损"},
-	"production/reworks":         {"生产管理", "返修单"}, "production/routings": {"生产管理", "工艺流程"},
+	"production/board-moves":       {"生产管理", "工序流水"},
+	"production/board-close":       {"生产管理", "工序流水"},
+	"production/trace-productions": {"生产管理", "溯源生产"},
+	"production/process-yields":    {"生产管理", "工序扣损"},
+	"production/reworks":           {"生产管理", "返修单"}, "production/routings": {"生产管理", "工艺流程"},
 	"production/flow-graphs": {"生产管理", "工艺流程"}, "production/flow-rules": {"生产管理", "工艺流程"},
 	// inventory
 	"inventory/balances": {"库存管理", "库存查询"}, "inventory/stock-txns": {"库存管理", "出入库记录汇总"},
@@ -92,17 +92,22 @@ var resourceDomainModule = map[string]domainModule{
 	"hr/employees": {"人事管理", "员工档案"}, "hr/onboards": {"人事管理", "入职登记"},
 	"hr/departments": {"人事管理", "公司架构"}, "hr/work-teams": {"人事管理", "员工档案"},
 	"hr/tool-issues": {"人事管理", "工具领还"}, "system/personnel-transfers": {"人事管理", "人事调动"},
-	"hr/attendance/geofences": {"人事管理", "打卡范围"},
-	"hr/attendance/records": {"人事管理", "考勤明细"},
+	"hr/attendance/geofences":     {"人事管理", "打卡范围"},
+	"hr/attendance/records":       {"人事管理", "考勤明细"},
 	"hr/attendance/records/punch": {"人事管理", "考勤明细"},
 	"hr/attendance/records/patch": {"人事管理", "考勤明细"},
-	"hr/shifts": {"人事管理", "班次管理"},
-	"hr/leave-requests": {"人事管理", "请假管理"},
-	"payroll/wage-rates":   {"工资管理", "工序工资"},
-	"payroll/sheets":       {"工资管理", "薪酬核算"},
-	"payroll/work-records": {"工资管理", "员工工作台账"},
+	"hr/shifts":                   {"人事管理", "班次管理"},
+	"hr/leave-requests":           {"人事管理", "请假管理"},
+	"payroll/wage-rates":          {"工资管理", "工序工资"},
+	"payroll/sheets":              {"工资管理", "薪酬核算"},
+	"payroll/work-records":        {"工资管理", "员工工作台账"},
 	// crm / product / asset / approval / report
-	"crm/customers": {"客户管理", "CRM客户管理"}, "product/products": {"产品管理", "产品档案"},
+	"crm/customers": {"销售管理", "客户档案"}, "crm/opportunities": {"销售管理", "商机管理"},
+	"crm/follow-ups": {"销售管理", "客户跟进"}, "crm/lead-assigns": {"销售管理", "资源分配"},
+	"crm/protect-rules": {"销售管理", "保护机制"}, "crm/releases": {"销售管理", "释放机制"},
+	"crm/imports": {"销售管理", "导入客户"}, "crm/task-reminders": {"销售管理", "任务提醒"},
+	"crm/inquiries":      {"销售管理", "客户档案"},
+	"product/products":   {"产品管理", "产品档案"},
 	"asset/fixed-assets": {"固定资产管理", "固定资产项目"}, "approval/tasks": {"审批管理", "任务管理"},
 	"report/dashboards": {"统计报表", "老板驾驶舱"},
 	// IAM used by 人事管理/角色管理
@@ -113,19 +118,24 @@ var resourceDomainModule = map[string]domainModule{
 
 // modulePermAliases 模块重命名后兼容旧权限码
 var modulePermAliases = map[string][]string{
-	"公司架构": {"部门管理"},
-	"工序流水": {"过站记录", "扫码报工", "加工记录"},
-	"过站记录": {"扫码报工", "加工记录", "工序流水"},
-	"例外派岗": {"生产派工"},
-	"工序定义": {"工序设置", "工序管理"},
-	"角色管理": {"权限分配"},
+	"公司架构":  {"部门管理"},
+	"工序流水":  {"过站记录", "扫码报工", "加工记录"},
+	"过站记录":  {"扫码报工", "加工记录", "工序流水"},
+	"产量日结":  {"计件工资"},
+	"计件工资":  {"产量日结"},
+	"领料台账":  {"工序流水", "过站记录"},
+	"溯源生产":  {"工序流水"},
+	"例外派岗":  {"生产派工"},
+	"工序定义":  {"工序设置", "工序管理"},
+	"角色管理":  {"权限分配"},
 	"供应商录入": {"农户档案"},
+	"客户档案":  {"CRM客户管理"},
 }
 
 var domainPrefixCN = map[string]string{
 	"sales": "销售管理", "purchase": "采购管理", "planting": "种植管理", "production": "生产管理",
 	"inventory": "库存管理", "finance": "财务管理", "hr": "人事管理",
-	"payroll": "工资管理", "crm": "客户管理", "system": "系统管理",
+	"payroll": "工资管理", "crm": "销售管理", "system": "系统管理",
 	"iam": "系统管理", "approval": "审批管理", "report": "统计报表",
 	"product": "产品管理", "asset": "固定资产管理", "notify": "", // notify 仅需登录
 	"workflow": "", // 工单 API 在 handler 内做可见性/配置鉴权
@@ -136,10 +146,9 @@ var allDomainMenus = []struct {
 	Domain  string
 	Modules []string
 }{
-	{"销售管理", []string{"销售订单", "自助下单", "询价管理", "合同管理", "修改订单", "发货审批", "预发货管理", "单据打印", "订单复购", "数据排行榜", "销售锁价", "询价审批", "历史报价查询", "销售BOM", "我的订单", "成本预算", "报价计算器", "出厂结算"}},
-	{"客户管理", []string{"CRM客户管理", "商机管理", "客户档案", "客户跟进", "资源分配", "保护机制", "释放机制", "询价管理", "导入客户", "线索锁定", "线索隐藏", "任务提醒"}},
+	{"销售管理", []string{"客户档案", "导入客户", "资源分配", "保护机制", "释放机制", "线索锁定", "线索隐藏", "客户跟进", "商机管理", "任务提醒", "销售订单", "自助下单", "询价管理", "合同管理", "修改订单", "发货审批", "预发货管理", "单据打印", "订单复购", "数据排行榜", "销售锁价", "询价审批", "历史报价查询", "销售BOM", "我的订单", "成本预算", "报价计算器", "出厂结算"}},
 	{"采购管理", []string{"供应商管理", "供应商录入", "过磅收货", "过磅品种", "溯源码", "农户结算", "原料溯源", "采购申请", "采购计划单", "采购入库", "来料质检", "采购退货", "采购分析", "历史价格查看", "采购任务管理"}},
-	{"生产管理", []string{"多单整合管理", "生产任务单", "图纸分发", "工序定义", "产线班次", "例外派岗", "灵活派发工单", "工序流水", "计件工资", "计件领料表", "自动BOM", "MRP物料分析", "联动式领料", "车间工作台", "工序在制", "委外加工", "受托加工生产流程管控", "成本隐藏", "一单多商品", "进度跟踪", "质检管理", "返修单", "废料管理", "退库未用完还仓"}},
+	{"生产管理", []string{"多单整合管理", "生产任务单", "图纸分发", "工序定义", "工艺流程", "产线班次", "例外派岗", "灵活派发工单", "工序流水", "产量日结", "领料台账", "计件领料表", "自动BOM", "MRP物料分析", "联动式领料", "车间工作台", "工序在制", "溯源生产", "委外加工", "受托加工生产流程管控", "成本隐藏", "一单多商品", "进度跟踪", "质检管理", "返修单", "废料管理", "退库未用完还仓"}},
 	{"库存管理", []string{"库存查询", "仓管待入库", "地磅台账", "亏料预警", "过量预警", "入库质检", "仓库盘点", "车间盘点", "仓库盘点记录", "销售退皮", "物料调拨耗用", "商品调价组装拆分", "物料转应付", "在途量统计", "待用量统计", "可用量分析", "期初入库", "出入库记录汇总", "采购退货", "板码管理"}},
 	{"产品管理", []string{"产品档案", "产品单位管理", "APP产品排序", "生产规格绑定"}},
 	{"固定资产管理", []string{"固定资产类别", "固定资产项目", "固定资产内部转移", "固定资产统计"}},
@@ -178,6 +187,27 @@ func resolveDomainModule(resourceKey string) (domainModule, bool) {
 		return domainModule{}, false
 	}
 	return domainModule{Domain: dom, Module: ""}, true
+}
+
+func claimsHasModulePerm(perms []string, domain, module string, write bool) bool {
+	codes := modulePermCodes(domain, module, false)
+	if write {
+		codes = modulePermCodes(domain, module, true)
+	} else {
+		codes = append(codes, modulePermCodes(domain, module, true)...)
+	}
+	return claimsHasCode(perms, codes...)
+}
+
+func checkFlowGraphAPIPerm(c *gin.Context, claims *security.Claims, action, method string) bool {
+	write := needWrite(action, method)
+	ok := claimsHasModulePerm(claims.Permissions, "生产管理", "工艺流程", write) ||
+		claimsHasModulePerm(claims.Permissions, "采购管理", "过磅流程编排", write)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusForbidden, api.Response{Code: 0, Msg: "PERM_DENIED"})
+		return false
+	}
+	return true
 }
 
 func needWrite(action, method string) bool {
@@ -342,6 +372,9 @@ func CheckAPIPerm(c *gin.Context, resourceKey, action, method string) bool {
 	}
 	if claims.UserID == 1 || claimsIsSysAdmin(claims.Roles, claims.Permissions) {
 		return true
+	}
+	if resourceKey == "production/flow-graphs" || strings.HasPrefix(resourceKey, "production/flow-graphs/") {
+		return checkFlowGraphAPIPerm(c, claims, action, method)
 	}
 
 	write := needWrite(action, method)

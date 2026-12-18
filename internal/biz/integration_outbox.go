@@ -17,7 +17,11 @@ import (
 )
 
 func (s *Services) ensureOutboxTable() {
-	_, _ = s.DB.Exec(`CREATE TABLE IF NOT EXISTS int_outbox (
+	s.ensureOutboxTableTx(nil)
+}
+
+func (s *Services) ensureOutboxTableTx(tx *sql.Tx) {
+	createSQL := `CREATE TABLE IF NOT EXISTS int_outbox (
 		id BIGSERIAL PRIMARY KEY,
 		kind TEXT NOT NULL,
 		idempotency_key TEXT NOT NULL UNIQUE,
@@ -29,12 +33,19 @@ func (s *Services) ensureOutboxTable() {
 		remote_id BIGINT NOT NULL DEFAULT 0,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-	)`)
-	_, _ = s.DB.Exec(`CREATE INDEX IF NOT EXISTS idx_int_outbox_due ON int_outbox (status, next_retry_at)`)
+	)`
+	indexSQL := `CREATE INDEX IF NOT EXISTS idx_int_outbox_due ON int_outbox (status, next_retry_at)`
+	if tx != nil {
+		_, _ = tx.Exec(createSQL)
+		_, _ = tx.Exec(indexSQL)
+		return
+	}
+	_, _ = s.DB.Exec(createSQL)
+	_, _ = s.DB.Exec(indexSQL)
 }
 
 func (s *Services) enqueueIntegration(tx *sql.Tx, kind, key string, payload any) error {
-	s.ensureOutboxTable()
+	s.ensureOutboxTableTx(tx)
 	if strings.TrimSpace(key) == "" {
 		return fmt.Errorf("IDEMPOTENCY_REQUIRED")
 	}

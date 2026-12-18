@@ -42,7 +42,7 @@ func (s *Services) isPieceworkProcess(processID, stepID int64) bool {
 	return false
 }
 
-// workerLockedPieceworkKg 领料预锁定 kg（issue − 退库 − 已日结），未入日汇总；仅计件工。
+// workerLockedPieceworkKg 领料预锁定 kg（issue − 退库 − 已日结），未入日汇总；计件工与计件临时工。
 func (s *Services) workerLockedPieceworkKg(workerID, processID int64) float64 {
 	if workerID <= 0 || !s.workerYieldEligible(workerID) {
 		return 0
@@ -136,6 +136,9 @@ func (s *Services) handlePieceworkSummaries(c *gin.Context, method, action, open
 	if strings.Contains(openapiPath, "/recalc") || strings.Contains(c.Request.URL.Path, "/recalc") {
 		return s.recalcPieceworkSummaries(c)
 	}
+	if strings.Contains(openapiPath, "/day-preview") || strings.Contains(c.Request.URL.Path, "/day-preview") {
+		return s.handlePieceworkDayPreview(c)
+	}
 	if strings.Contains(openapiPath, "/day-settle") || strings.Contains(c.Request.URL.Path, "/day-settle") {
 		if method != "POST" {
 			api.FailJSON(c, "METHOD_NOT_ALLOWED")
@@ -228,7 +231,7 @@ func (s *Services) pieceworkMine(c *gin.Context) bool {
 		totalOut += outW
 	}
 	reports := []gin.H{}
-		rrows, _ := s.DB.Query(`SELECT id, event_type, COALESCE(process_id,0), COALESCE(kg,0), COALESCE(amount,0),
+	rrows, _ := s.DB.Query(`SELECT id, event_type, COALESCE(process_id,0), COALESCE(kg,0), COALESCE(amount,0),
 		COALESCE(board_code,''), COALESCE(CAST(created_at AS TEXT),'')
 		FROM pd_station_flow_log WHERE worker_id=? AND biz_date=? ORDER BY id DESC LIMIT 100`, workerID, bizDate)
 	if rrows != nil {
@@ -247,7 +250,7 @@ func (s *Services) pieceworkMine(c *gin.Context) bool {
 	var workerName string
 	_ = s.DB.QueryRow(`SELECT name FROM hr_employee WHERE id=?`, workerID).Scan(&workerName)
 	pending, pendingKg, pendingAmt := s.listWorkerPieceworkLocks(workerID)
-	api.OK(c, gin.H{
+	out := gin.H{
 		"worker_id": workerID, "worker_name": workerName, "biz_date": bizDate,
 		"summaries": list, "reports": reports,
 		"pending_locks": pending,
@@ -255,7 +258,9 @@ func (s *Services) pieceworkMine(c *gin.Context) bool {
 		"total_input_weight": totalIn, "total_output_weight": totalOut,
 		"pending_locked_kg": pendingKg, "pending_locked_amount": pendingAmt,
 		"settled_kg": totalQty, "settled_amount": totalAmount,
-	})
+	}
+	s.attachDailyWagePreview(out, workerID, bizDate)
+	api.OK(c, out)
 	return true
 }
 
@@ -375,22 +380,76 @@ func (s *Services) upsertPieceworkSummaryTx(tx *sql.Tx, workerID, processID int6
 		VALUES(?,?,?,?,?,?,?,?,?,?,?)`, workerID, processID, bizDate, qty, outputWeight, inputWeight, outputWeight, loss, utilization, amount, rid)
 }
 
-func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
-	body := bindBody(c)
-	bizDate := strings.TrimSpace(strOrDef(body["biz_date"], time.Now().Format("2006-01-02")))
-	batchNo := fmt.Sprintf("DS%s-%d", strings.ReplaceAll(bizDate, "-", ""), time.Now().Unix()%1e6)
-	rows, err := s.DB.Query(`SELECT i.id, i.board_id, COALESCE(i.board_code,''), COALESCE(i.trace_code,''),
-		i.process_id, COALESCE(i.step_id,0), i.worker_id,
-		(i.issue_kg - i.returned_kg - COALESCE(i.wage_settled_kg,0)) AS rem
-		FROM pd_process_issue i
-		INNER JOIN hr_employee e ON e.id=i.worker_id AND COALESCE(e.emp_type,'')='piece'
+const pieceworkDaySettleDateSQL = `(
+			(i.work_done_at IS NOT NULL AND (i.work_done_at::date)=?::date)
+			OR (i.work_done_at IS NULL AND (i.created_at::date)=?::date)
+		)`
+
+func (s *Services) handlePieceworkDayPreview(c *gin.Context) bool {
+	bizDate := strings.TrimSpace(c.Query("biz_date"))
+	if bizDate == "" {
+		bizDate = time.Now().Format("2006-01-02")
+	}
+	EnsurePayWorkerDailyRate(s.DB)
+	var pendingSettle, unconfirmed, occupied int
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue i
+		INNER JOIN hr_employee e ON e.id=i.worker_id
+		LEFT JOIN pay_worker_profile pw ON pw.employee_id=e.id
 		INNER JOIN pd_process p ON p.id=i.process_id
 		WHERE COALESCE(i.worker_id,0)>0
 		  AND COALESCE(i.biz_status,'open')='work_done'
 		  AND (i.issue_kg - i.returned_kg - COALESCE(i.completed_kg,0)) <= 0.0005
 		  AND (i.issue_kg - i.returned_kg - COALESCE(i.wage_settled_kg,0)) > 0
 		  AND (COALESCE(NULLIF(p.pay_mode,''),'') IN ('weight','piece') OR (COALESCE(NULLIF(p.pay_mode,''),'')='' AND COALESCE(p.is_piecework,0)=1))
-		ORDER BY i.worker_id, i.process_id, i.id`)
+		  AND (
+			COALESCE(e.emp_type,'')='piece'
+			OR (
+				COALESCE(e.emp_type,'')='temp'
+				AND COALESCE(NULLIF(pw.pay_type,''),'piece') IN ('piece','mixed')
+			)
+		  )
+		  AND `+pieceworkDaySettleDateSQL, bizDate, bizDate).Scan(&pendingSettle)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue
+		WHERE COALESCE(biz_status,'open')='open'
+		  AND (issue_kg - returned_kg - COALESCE(completed_kg,0)) <= 0.0005`).Scan(&unconfirmed)
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_process_issue
+		WHERE COALESCE(biz_status,'open')='open'
+		  AND (issue_kg - returned_kg - COALESCE(completed_kg,0)) > 0.0005`).Scan(&occupied)
+	api.OK(c, gin.H{
+		"biz_date":         bizDate,
+		"pending_settle":   pendingSettle,
+		"unconfirmed_done": unconfirmed,
+		"occupied_open":    occupied,
+	})
+	return true
+}
+
+func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
+	body := bindBody(c)
+	bizDate := strings.TrimSpace(strOrDef(body["biz_date"], time.Now().Format("2006-01-02")))
+	batchNo := fmt.Sprintf("DS%s-%d", strings.ReplaceAll(bizDate, "-", ""), time.Now().Unix()%1e6)
+	EnsurePayWorkerDailyRate(s.DB)
+	rows, err := s.DB.Query(`SELECT i.id, i.board_id, COALESCE(i.board_code,''), COALESCE(i.trace_code,''),
+		i.process_id, COALESCE(i.step_id,0), i.worker_id,
+		(i.issue_kg - i.returned_kg - COALESCE(i.wage_settled_kg,0)) AS rem
+		FROM pd_process_issue i
+		INNER JOIN hr_employee e ON e.id=i.worker_id
+		LEFT JOIN pay_worker_profile pw ON pw.employee_id=e.id
+		INNER JOIN pd_process p ON p.id=i.process_id
+		WHERE COALESCE(i.worker_id,0)>0
+		  AND COALESCE(i.biz_status,'open')='work_done'
+		  AND (i.issue_kg - i.returned_kg - COALESCE(i.completed_kg,0)) <= 0.0005
+		  AND (i.issue_kg - i.returned_kg - COALESCE(i.wage_settled_kg,0)) > 0
+		  AND (COALESCE(NULLIF(p.pay_mode,''),'') IN ('weight','piece') OR (COALESCE(NULLIF(p.pay_mode,''),'')='' AND COALESCE(p.is_piecework,0)=1))
+		  AND (
+			COALESCE(e.emp_type,'')='piece'
+			OR (
+				COALESCE(e.emp_type,'')='temp'
+				AND COALESCE(NULLIF(pw.pay_type,''),'piece') IN ('piece','mixed')
+			)
+		  )
+		  AND `+pieceworkDaySettleDateSQL+`
+		ORDER BY i.worker_id, i.process_id, i.id`, bizDate, bizDate)
 	if err != nil {
 		api.FailJSON(c, "DB_ERROR:"+err.Error())
 		return true
@@ -459,7 +518,7 @@ func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
 		s.appendStationFlowLog(stationFlowEvent{
 			EventType: "day_settle", BizDate: bizDate, BoardID: r.boardID, BoardCode: r.boardCode, TraceCode: r.trace,
 			ProcessID: r.processID, StepID: r.stepID, WorkerID: r.workerID, ActorUserID: actor,
-			Kg: r.rem, PayMode: s.processPayMode(r.processID), EmpType: "piece",
+			Kg: r.rem, PayMode: s.processPayMode(r.processID), EmpType: s.workerEmpType(r.workerID),
 			Rate: rate, Amount: amt, RefType: "pd_piecework_summary", RefID: summaryID,
 			Payload: gin.H{"batch_no": batchNo, "issue_id": r.id, "biz_date": bizDate},
 		})

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { crmApi } from '@erp/shared'
+import { crmApi, useAuthStore } from '@erp/shared'
 import { CustomerSelect, UserSelect, ProductSelect } from '../../components/select'
 import TableOrCards from '../../components/mobile/TableOrCards.vue'
 import type { MobileCardColumn } from '../../components/mobile/MobileDataCards.vue'
 import { PageShell, FilterBar, ListPageLayout } from '../../components/layout'
 import CustomerView from './CustomerView.vue'
+import CustomerDetailDrawer from './components/CustomerDetailDrawer.vue'
 
 type Row = Record<string, unknown>
 
@@ -70,11 +71,16 @@ const reminderCols: MobileCardColumn[] = [
 ]
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const drawerOpen = ref(false)
+const drawerId = ref<number | null>(null)
+const oppStageFilter = ref('')
+const seaCustomers = ref<Row[]>([])
 
 const MODULE_MAP: Record<string, string> = {
-  CRM客户管理: 'customers',
-  商机管理: 'opportunities',
   客户档案: 'profile',
+  商机管理: 'opportunities',
   客户跟进: 'follow-ups',
   资源分配: 'assigns',
   保护机制: 'protect',
@@ -87,7 +93,7 @@ const MODULE_MAP: Record<string, string> = {
 }
 
 const TITLE_MAP: Record<string, string> = {
-  customers: 'CRM客户管理',
+  customers: '客户档案',
   opportunities: '商机管理',
   profile: '客户档案',
   'follow-ups': '客户跟进',
@@ -106,7 +112,7 @@ const active = computed(() => {
   return section || 'customers'
 })
 
-const title = computed(() => TITLE_MAP[active.value] || MODULE_MAP[active.value] || '客户管理')
+const title = computed(() => TITLE_MAP[active.value] || MODULE_MAP[active.value] || '客户档案')
 
 const loading = ref(false)
 const customers = ref<Row[]>([])
@@ -182,11 +188,15 @@ async function refresh() {
   try {
     let res
     switch (active.value) {
-      case 'opportunities':
-        res = await crmApi.opportunities()
+      case 'opportunities': {
+        const q = new URLSearchParams()
+        q.set('page_size', '200')
+        if (oppStageFilter.value) q.set('stage', oppStageFilter.value)
+        res = await crmApi.opportunities(q.toString())
         break
+      }
       case 'follow-ups':
-        res = await crmApi.followUps()
+        res = await crmApi.followUps('page_size=200')
         break
       case 'assigns':
         res = await crmApi.leadAssigns()
@@ -194,9 +204,12 @@ async function refresh() {
       case 'protect':
         res = await crmApi.protectRules()
         break
-      case 'releases':
+      case 'releases': {
         res = await crmApi.releases()
+        const sea = await crmApi.customers('is_public_sea=1&tradable_only=0&page_size=100')
+        seaCustomers.value = ((sea.data as { list?: Row[] })?.list) || []
         break
+      }
       case 'inquiries':
         res = await crmApi.inquiries()
         break
@@ -204,7 +217,7 @@ async function refresh() {
         res = await crmApi.imports()
         break
       case 'reminders':
-        res = await crmApi.taskReminders()
+        res = await crmApi.taskReminders('page_size=200')
         break
       default:
         list.value = []
@@ -245,6 +258,43 @@ async function convertOppConfirm() {
   const order = (res.data as Row)?.order as Row | undefined
   ElMessage.success(`已转化订单 ${order?.doc_no || ''}`)
   convertDlg.value = false
+  await refresh()
+  void router.push('/sales/hub/orders')
+}
+
+function openCustomer(id: number) {
+  if (!id) return
+  drawerId.value = id
+  drawerOpen.value = true
+}
+
+async function openReminderTarget(row: Row) {
+  const refType = String(row.ref_type || '')
+  const refId = Number(row.ref_id || 0)
+  if (refType === 'customer' && refId > 0) {
+    openCustomer(refId)
+    return
+  }
+  if (refType === 'follow_up' && refId > 0) {
+    const fu = await crmApi.getFollowUp(refId)
+    const cid = Number((fu.data as Row)?.customer_id || 0)
+    if (cid > 0) openCustomer(cid)
+    return
+  }
+  ElMessage.info('该提醒未关联客户')
+}
+
+async function claimSea(row: Row) {
+  if (!auth.user?.id) await auth.fetchMe()
+  const uid = Number(auth.user?.id || 0)
+  if (!uid) return ElMessage.warning('未识别当前用户')
+  const res = await crmApi.assignLead({
+    customer_id: Number(row.id),
+    to_user_id: uid,
+    remark: '公海领取',
+  })
+  if (res.code !== 1) return ElMessage.error(res.msg)
+  ElMessage.success('已领取')
   await refresh()
 }
 
@@ -361,7 +411,7 @@ onMounted(async () => {
     <div v-else class="page" v-loading="loading">
     <PageShell
       :title="title"
-      hint="客户主档 → 跟进/商机 → 分配保护公海 → 询价转销售订单。与销售 Hub 共用客户主数据。"
+      hint="客户档案 → 跟进/商机 → 分配保护公海 → 商机转销售订单。"
     />
 
     <!-- 商机 -->
@@ -374,15 +424,26 @@ onMounted(async () => {
               <el-form-item label="标题"><el-input v-model="oppForm.title" placeholder="年供/询价意向" style="width:160px" /></el-form-item>
               <el-form-item label="阶段">
                 <el-select v-model="oppForm.stage" style="width:110px">
-                  <el-option label="线索" value="lead" />
-                  <el-option label="意向" value="interest" />
-                  <el-option label="谈判" value="negotiation" />
-                  <el-option label="成交" value="won" />
-                  <el-option label="丢单" value="lost" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="金额"><el-input-number v-model="oppForm.amount" :min="0" :step="1000" /></el-form-item>
-              <el-form-item label="预计成交"><el-date-picker v-model="oppForm.expected_date" type="date" value-format="YYYY-MM-DD" style="width:140px" /></el-form-item>
+                <el-option label="线索" value="lead" />
+                <el-option label="意向" value="interest" />
+                <el-option label="报价" value="proposal" />
+                <el-option label="谈判" value="negotiation" />
+                <el-option label="成交" value="won" />
+                <el-option label="丢单" value="lost" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="金额"><el-input-number v-model="oppForm.amount" :min="0" :step="1000" /></el-form-item>
+            <el-form-item label="预计成交"><el-date-picker v-model="oppForm.expected_date" type="date" value-format="YYYY-MM-DD" style="width:140px" /></el-form-item>
+            <el-form-item label="筛选阶段">
+              <el-select v-model="oppStageFilter" clearable placeholder="全部阶段" style="width:120px" @change="refresh">
+                <el-option label="线索" value="lead" />
+                <el-option label="意向" value="interest" />
+                <el-option label="报价" value="proposal" />
+                <el-option label="谈判" value="negotiation" />
+                <el-option label="成交" value="won" />
+                <el-option label="丢单" value="lost" />
+              </el-select>
+            </el-form-item>
             </el-form>
             <template #actions>
               <el-button @click="refresh">刷新</el-button>
@@ -393,7 +454,11 @@ onMounted(async () => {
         <TableOrCards :data="list" :loading="loading" :columns="oppCols">
           <el-table :data="list" size="small">
             <el-table-column prop="id" label="ID" width="70" />
-            <el-table-column prop="customer_name" label="客户" width="140" />
+            <el-table-column label="客户" width="140">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openCustomer(Number(row.customer_id))">{{ row.customer_name }}</el-button>
+              </template>
+            </el-table-column>
             <el-table-column prop="title" label="标题" min-width="160" />
             <el-table-column prop="stage" label="阶段" width="100" />
             <el-table-column prop="amount" label="金额" width="100" />
@@ -437,7 +502,11 @@ onMounted(async () => {
         </template>
         <TableOrCards :data="list" :loading="loading" :columns="followCols">
           <el-table :data="list" size="small">
-            <el-table-column prop="customer_name" label="客户" width="140" />
+            <el-table-column label="客户" width="140">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openCustomer(Number(row.customer_id))">{{ row.customer_name }}</el-button>
+              </template>
+            </el-table-column>
             <el-table-column prop="follow_type" label="方式" width="80" />
             <el-table-column prop="follow_at" label="时间" width="160" />
             <el-table-column prop="content" label="内容" min-width="200" />
@@ -520,6 +589,18 @@ onMounted(async () => {
             </template>
           </FilterBar>
         </template>
+        <div class="hint">公海客户可直接领取到自己名下。</div>
+        <el-table :data="seaCustomers" size="small" border class="mb" empty-text="公海暂无客户">
+          <el-table-column prop="code" label="编码" width="120" />
+          <el-table-column prop="name" label="客户" min-width="140" />
+          <el-table-column prop="mobile" label="手机" width="120" />
+          <el-table-column label="操作" width="160">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openCustomer(Number(row.id))">详情</el-button>
+              <el-button link type="success" @click="claimSea(row)">领取</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
         <TableOrCards :data="list" :loading="loading" :columns="releaseCols">
           <el-table :data="list" size="small">
             <el-table-column prop="customer_name" label="客户" width="160" />
@@ -607,15 +688,17 @@ onMounted(async () => {
             <el-table-column prop="remind_at" label="提醒时间" width="160" />
             <el-table-column prop="content" label="内容" min-width="200" />
             <el-table-column prop="user_id" label="用户" width="80" />
-            <el-table-column prop="ref_id" label="关联ID" width="90" />
+            <el-table-column prop="ref_type" label="关联" width="90" />
             <el-table-column prop="status" label="状态" width="90" />
-            <el-table-column label="操作" width="100" fixed="right">
+            <el-table-column label="操作" width="160" fixed="right">
               <template #default="{ row }">
+                <el-button link type="primary" @click="openReminderTarget(row)">打开客户</el-button>
                 <el-button v-if="row.status === 'pending'" link type="primary" @click="doneReminder(Number(row.id))">完成</el-button>
               </template>
             </el-table-column>
           </el-table>
           <template #actions="{ row }">
+            <el-button link type="primary" @click="openReminderTarget(row)">打开客户</el-button>
             <el-button v-if="row.status === 'pending'" link type="primary" @click="doneReminder(Number(row.id))">完成</el-button>
           </template>
         </TableOrCards>
@@ -641,6 +724,7 @@ onMounted(async () => {
       </template>
     </el-dialog>
     </div>
+    <CustomerDetailDrawer v-model="drawerOpen" :customer-id="drawerId" @saved="refresh" />
   </div>
 </template>
 

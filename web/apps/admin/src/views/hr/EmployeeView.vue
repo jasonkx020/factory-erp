@@ -5,6 +5,7 @@ import {
   DEFAULT_EMP_TYPE,
   EMP_STATUS_OPTIONS,
   EMP_TYPE_OPTIONS,
+  TEMP_PAY_TYPE_OPTIONS,
   empStatusLabel,
   empTypeLabel,
   hrApi,
@@ -81,6 +82,8 @@ const form = reactive({
   status: 'active',
   bank_account: '',
   tax_no: '',
+  pay_type: 'piece',
+  daily_rate: 0,
 })
 const showOrgAdvanced = ref(false)
 
@@ -317,6 +320,8 @@ async function openEdit(row: Row) {
     status: data.status || 'active',
     bank_account: data.bank_account || '',
     tax_no: data.tax_no || '',
+    pay_type: data.pay_type || 'piece',
+    daily_rate: Number(data.daily_rate) || 0,
   })
   editingUserId.value = Number(data.user_id) || 0
   extraRoleIds.value = []
@@ -423,6 +428,8 @@ async function save() {
     org_id: form.org_id,
     bank_account: form.bank_account.trim(),
     tax_no: form.tax_no.trim(),
+    pay_type: form.emp_type === 'temp' ? form.pay_type : undefined,
+    daily_rate: form.emp_type === 'temp' ? Number(form.daily_rate) || 0 : undefined,
   }
   const res = await hrApi.updateEmployee(editingId.value, body)
   if (res.code !== 1) return ElMessage.error(errLabel[res.msg] || res.msg || '保存失败')
@@ -599,7 +606,7 @@ onMounted(load)
       <div>
         <h2 class="title">员工档案</h2>
         <p class="desc">
-          新人用「新建员工」填写完整入职信息（建档+入职日+角色），保存草稿后确认入职即可开户。用工类型决定权限与计件；工种备注选填。本页亦可查改档案、工牌与补开户。
+          新人用「新建员工」填写完整入职信息（建档+入职日+角色），保存草稿后确认入职即可开户。用工类型决定权限与计薪；临时工可计件或按天。工种备注选填。本页亦可查改档案、工牌与补开户。
         </p>
       </div>
       <div class="head-meta">
@@ -789,7 +796,13 @@ onMounted(load)
         </el-form-item>
         <el-form-item label="用工类型">
           <EnumSelect v-model="form.emp_type" :options="EMP_TYPE_OPTIONS" :clearable="false" style="width:100%" />
-          <p class="form-tip-inline">影响默认角色与计件口径；日常主字段。</p>
+          <p class="form-tip-inline">影响默认角色。临时工可计件或按天。</p>
+        </el-form-item>
+        <el-form-item v-if="form.emp_type === 'temp'" label="计薪方式">
+          <EnumSelect v-model="form.pay_type" :options="TEMP_PAY_TYPE_OPTIONS" :clearable="false" style="width:100%" />
+        </el-form-item>
+        <el-form-item v-if="form.emp_type === 'temp' && form.pay_type === 'daily'" label="日工资">
+          <el-input-number v-model="form.daily_rate" :min="0" :step="10" :precision="2" controls-position="right" style="width:100%" />
         </el-form-item>
         <el-form-item label="所属部门">
           <el-select

@@ -492,21 +492,28 @@ func (s *Services) loadOnboardDetail(id int64) gin.H {
 func (s *Services) loadEmployeeMap(id int64) gin.H {
 	var no, name, typ, status, job, mobile, badge, idCard, bank, tax string
 	var org, dept, team, uid int64
+	var payType string
+	var dailyRate float64
+	EnsurePayWorkerDailyRate(s.DB)
 	err := s.DB.QueryRow(`SELECT e.emp_no, e.name, COALESCE(e.org_id,0), COALESCE(e.dept_id,0), COALESCE(e.team_id,0),
 		COALESCE(e.job_title,''), COALESCE(e.emp_type,''), COALESCE(e.mobile,''), COALESCE(e.badge_code,''), COALESCE(e.id_card_no,''),
 		COALESCE(e.status,''), COALESCE(e.user_id,0),
-		COALESCE(p.bank_account,''), COALESCE(p.tax_no,'')
+		COALESCE(p.bank_account,''), COALESCE(p.tax_no,''), COALESCE(p.pay_type,''), COALESCE(p.daily_rate,0)
 		FROM hr_employee e
 		LEFT JOIN pay_worker_profile p ON p.employee_id=e.id
 		WHERE e.id=?`, id).
-		Scan(&no, &name, &org, &dept, &team, &job, &typ, &mobile, &badge, &idCard, &status, &uid, &bank, &tax)
+		Scan(&no, &name, &org, &dept, &team, &job, &typ, &mobile, &badge, &idCard, &status, &uid, &bank, &tax, &payType, &dailyRate)
 	if err != nil {
 		return gin.H{"id": id}
+	}
+	if payType == "" {
+		payType = payTypeFromEmpType(typ)
 	}
 	return gin.H{
 		"id": id, "emp_no": no, "name": name, "org_id": org, "dept_id": dept, "team_id": team,
 		"job_title": job, "emp_type": typ, "mobile": mobile, "badge_code": badge, "id_card_no": idCard, "status": status,
 		"user_id": uid, "has_account": uid > 0, "bank_account": bank, "tax_no": tax,
+		"pay_type": payType, "daily_rate": dailyRate,
 	}
 }
 

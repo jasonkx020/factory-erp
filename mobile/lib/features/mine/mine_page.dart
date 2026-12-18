@@ -149,15 +149,27 @@ class _MinePageState extends State<MinePage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    '已日结 ¥${(_dailyWage?['total_amount'] as num?)?.toDouble() ?? 0}',
-                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '产量 ${_dailyWage?['total_output_weight'] ?? _dailyWage?['total_qty'] ?? 0} kg',
-                    style: theme.textTheme.bodyMedium?.copyWith(color: Colors.black87),
-                  ),
+                  if ((_dailyWage?['pay_type'] ?? '') == 'daily') ...[
+                    Text(
+                      '今日日工资 ¥${((_dailyWage?['daily_wage_today'] as num?)?.toDouble() ?? 0).toStringAsFixed(2)}',
+                      style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '日工资 ¥${((_dailyWage?['daily_rate'] as num?)?.toDouble() ?? 0).toStringAsFixed(2)} · 本月出勤 ${(_dailyWage?['attend_days_month'] as num?)?.toString() ?? '0'} 天 · 本月 ¥${((_dailyWage?['daily_wage_month'] as num?)?.toDouble() ?? 0).toStringAsFixed(2)}',
+                      style: theme.textTheme.bodyMedium?.copyWith(color: Colors.black87),
+                    ),
+                  ] else ...[
+                    Text(
+                      '已日结 ¥${(_dailyWage?['total_amount'] as num?)?.toDouble() ?? 0}',
+                      style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '产量 ${_dailyWage?['total_output_weight'] ?? _dailyWage?['total_qty'] ?? 0} kg',
+                      style: theme.textTheme.bodyMedium?.copyWith(color: Colors.black87),
+                    ),
+                  ],
                   Builder(builder: (context) {
                     final pendingKg = (_dailyWage?['pending_locked_kg'] as num?)?.toDouble() ?? 0;
                     final pendingAmt = (_dailyWage?['pending_locked_amount'] as num?)?.toDouble() ?? 0;

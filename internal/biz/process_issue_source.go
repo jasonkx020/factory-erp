@@ -66,8 +66,8 @@ func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 		api.FailJSON(c, "ROLE_FORBIDDEN")
 		return true
 	}
-	if !s.workerShiftAuthorized(workerID, processID) {
-		api.FailJSON(c, "SHIFT_NOT_AUTHORIZED")
+	if reason := s.workerShiftGate(workerID, processID); reason != "" {
+		api.FailJSON(c, reason)
 		return true
 	}
 
@@ -89,6 +89,10 @@ func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 			api.FailJSON(c, fail)
 			return true
 		}
+		if fail = s.assertIssueInputProduct(trace, processID, stepID, 0); fail != "" {
+			api.FailJSON(c, fail)
+			return true
+		}
 		photo := strings.TrimSpace(strOrDef(body["photo_url"], strOr(body["image_url"])))
 		out, fail = s.createWarehouseIssuePending(trace, workerID, processID, stepID, kg, opEmpID, photo)
 		if fail != "" {
@@ -106,6 +110,10 @@ func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 			return true
 		}
 		if fail = s.assertPriorRoutingStepsDone(trace, processID); fail != "" && fail != "ROUTING_REQUIRED" {
+			api.FailJSON(c, fail)
+			return true
+		}
+		if fail = s.assertIssueInputProduct(trace, processID, stepID, 0); fail != "" {
 			api.FailJSON(c, fail)
 			return true
 		}
@@ -162,6 +170,7 @@ func (s *Services) handleBoardIssueHTTP(c *gin.Context) bool {
 		Payload: gin.H{"source": source, "is_proxy": opEmpID != workerID},
 		After:   out,
 	})
+	s.attachStation(out, trace, processID, stepID)
 	api.OK(c, out)
 	return true
 }
@@ -254,8 +263,8 @@ func takeTraceIssuableTx(s *Services, tx *sql.Tx, trace string, processID int64,
 		return "DB_ERROR:" + err.Error()
 	}
 	type boardRow struct {
-		id      int64
-		w, bal  float64
+		id     int64
+		w, bal float64
 	}
 	boards := []boardRow{}
 	for rows.Next() {
@@ -327,7 +336,7 @@ func (s *Services) takeBoardProcessKgTx(tx *sql.Tx, issueID, boardID int64, take
 		Qty:            take,
 		Direction:      "out",
 		BatchNo:        trace,
-		BoardCodeID:      boardID,
+		BoardCodeID:    boardID,
 		Remark:         "board process take",
 	})
 	if err != nil {
@@ -495,7 +504,7 @@ func (s *Services) writeProcessIssueStockOut(board *boardState, kg float64, issu
 		Qty:            kg,
 		Direction:      "out",
 		BatchNo:        trace,
-		BoardCodeID:      board.ID,
+		BoardCodeID:    board.ID,
 		Remark:         fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", board.Code, trace, issueID),
 	})
 	return err
@@ -634,7 +643,7 @@ func (s *Services) completeWarehousePendingIssue(pendingID int64, board *boardSt
 		Qty:            kg,
 		Direction:      "out",
 		BatchNo:        b.Trace,
-		BoardCodeID:      b.ID,
+		BoardCodeID:    b.ID,
 		Remark:         fmt.Sprintf("process_issue_out board=%s trace=%s issue=%d", b.Code, b.Trace, pendingID),
 	}); err != nil {
 		return "DB_ERROR:" + err.Error(), nil

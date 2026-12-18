@@ -105,10 +105,14 @@ func New(cfgPath string) (*App, error) {
 
 	if role != "mes" {
 		biz.EnsureDomainPermissions(db.SQL)
+		biz.EnsurePayWorkerDailyRate(db.SQL)
+		biz.EnsureShiftPlanSchema(db.SQL)
 		biz.EnsureDemoRoleUsers(db.SQL)
+		biz.EnsureRoutingStepStationColumns(db.SQL)
 		if cfg.Seed.DemoEnabled() {
 			biz.EnsureCleanDevWageRates(db.SQL)
 			biz.EnsureDemoData(db.SQL)
+			biz.EnsureSeedFlowGraphs(db.SQL)
 		}
 		biz.EnsureFounderSuperuser(db.SQL)
 		saas.AttachDemoOwner(db.SQL)

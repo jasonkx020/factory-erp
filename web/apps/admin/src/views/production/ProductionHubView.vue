@@ -24,7 +24,7 @@ import MiscSection from './sections/MiscSection.vue'
 
 const route = useRoute()
 
-const active = computed(() => String(route.params.section || 'tasks'))
+const active = computed(() => String(route.params.section || 'processes'))
 const title = computed(() => PRODUCTION_TITLE_MAP[active.value] || '生产管理')
 const useCustomHead = computed(() => CUSTOM_HEAD_SECTIONS.has(active.value))
 const embedRoutings = computed(() => active.value === 'routings')

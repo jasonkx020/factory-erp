@@ -17,7 +17,11 @@ func ensureDemoTimelineData(db *sql.DB) {
 	var ver string
 	_ = db.QueryRow(`SELECT value FROM schema_meta WHERE key='demo_timeline_version'`).Scan(&ver)
 	if ver == demoTimelineVersion {
-		return
+		var boards int
+		_ = db.QueryRow(`SELECT COUNT(1) FROM inv_board_code WHERE code LIKE 'BX-TR-DEMO-%' AND COALESCE(is_deleted,0)=0`).Scan(&boards)
+		if boards > 0 {
+			return
+		}
 	}
 	clearDemoTimeline(db)
 	seedDemoTimeline(db)

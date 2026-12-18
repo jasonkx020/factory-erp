@@ -148,7 +148,7 @@ func clearDemoShowcase(db *sql.DB) {
 		`DELETE FROM sys_batch_price_job WHERE doc_no LIKE 'DEMO-%'`,
 		`DELETE FROM sys_batch_payroll_job WHERE doc_no LIKE 'DEMO-%'`,
 		`DELETE FROM crm_customer WHERE code LIKE 'CU-DEMO-%'`,
-		`DELETE FROM inv_board_code WHERE code LIKE 'BX-%-DEMO' OR code LIKE 'BX-%DEMO%'`,
+		`DELETE FROM inv_board_code WHERE (code LIKE 'BX-%-DEMO' OR code LIKE 'BX-%DEMO%') AND code NOT LIKE 'BX-TR-DEMO-%'`,
 		`DELETE FROM prd_product WHERE code IN ('FG-CHIPS','PK-BAG')`,
 		`DELETE FROM sys_logistics_track WHERE track_no IN ('SF1234567890','YD99887766')`,
 		`DELETE FROM rpt_report_snapshot WHERE report_code IN ('daily','enterprise_overview') AND payload_json LIKE '%demo%'`,

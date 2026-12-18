@@ -5,7 +5,7 @@ import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
 import { ElMessage } from 'element-plus'
-import { productionApi, inventoryApi, productApi } from '@erp/shared'
+import { productionApi, inventoryApi, productApi, usePermStore } from '@erp/shared'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
@@ -19,12 +19,28 @@ const props = withDefaults(
 
 type Row = Record<string, unknown>
 
+const perm = usePermStore()
 const graphs = ref<Row[]>([])
 const currentId = ref<number | null>(null)
+const canEditProduction = computed(() => perm.hasDomainModulePerm('生产管理', '工艺流程', '编辑') || perm.hasDomainModulePerm('生产管理', '工艺流程'))
+const canEditPurchase = computed(() => perm.hasDomainModulePerm('采购管理', '过磅流程编排', '编辑') || perm.hasDomainModulePerm('采购管理', '过磅流程编排'))
+
+function defaultKind(): string {
+  if (props.kindFilter === 'purchase' || (!canEditProduction.value && canEditPurchase.value)) return 'purchase_gate'
+  return 'production'
+}
+
+function defaultListFilter(): string {
+  if (props.kindFilter === 'purchase') return 'purchase'
+  if (props.kindFilter === 'production') return 'production'
+  return ''
+}
+
+const listKindFilter = ref(defaultListFilter())
 const meta = ref({
   code: '',
   name: '',
-  kind: 'production' as string,
+  kind: defaultKind(),
   status: 'draft',
   routing_id: 0,
   product_id: 0,
@@ -61,13 +77,39 @@ const actionOptions = [
   { value: 'pay', label: '付款' },
 ]
 
-const filteredKinds = computed(() => {
-  if (!props.kindFilter) return kindOptions
-  if (props.kindFilter === 'purchase') {
-    return kindOptions.filter((k) => k.value.startsWith('purchase'))
-  }
-  return kindOptions.filter((k) => k.value === props.kindFilter || k.value.startsWith(props.kindFilter))
+const allowedKinds = computed(() => {
+  return kindOptions.filter((k) => {
+    if (k.value === 'production') return canEditProduction.value
+    return canEditPurchase.value
+  })
 })
+
+const filteredKinds = computed(() => allowedKinds.value.length ? allowedKinds.value : kindOptions)
+
+const listFilterOptions = computed(() => {
+  const opts = [{ value: '', label: '全部' }]
+  if (canEditProduction.value) opts.push({ value: 'production', label: '生产工艺' })
+  if (canEditPurchase.value) {
+    opts.push({ value: 'purchase', label: '过磅' })
+    opts.push({ value: 'purchase_gate', label: '过磅入厂' })
+    opts.push({ value: 'purchase_stockin', label: '过磅入库' })
+  }
+  return opts
+})
+
+function kindLabel(kind: unknown) {
+  const hit = kindOptions.find((k) => k.value === String(kind || ''))
+  return hit ? hit.label : String(kind || '')
+}
+
+function nodeKindMismatch(kind: string) {
+  return nodes.value.some((n) => {
+    const t = semanticType(n)
+    if (kind === 'production') return t === 'role_task'
+    if (kind.startsWith('purchase')) return t === 'process_step'
+    return false
+  })
+}
 
 function onConnectHandler(params: Connection) {
   if (!params.source || !params.target) return
@@ -106,27 +148,22 @@ function onConnectHandler(params: Connection) {
 async function loadLists() {
   loading.value = true
   try {
-    const q = props.kindFilter === 'purchase'
-      ? ''
-      : props.kindFilter
-        ? `kind=${encodeURIComponent(props.kindFilter)}`
-        : ''
+    const q = [`page_num=1`, `page_size=200`]
+    if (listKindFilter.value) q.push(`kind=${encodeURIComponent(listKindFilter.value)}`)
     const [g, p, w, prod] = await Promise.all([
-      productionApi.listFlowGraphs(q || undefined),
-      productionApi.processes(),
-      inventoryApi.warehouses(),
-      productApi.list(),
+      productionApi.listFlowGraphs(q.join('&')),
+      productionApi.processes().catch(() => ({ code: 0, data: { list: [] } })),
+      inventoryApi.warehouses().catch(() => ({ code: 0, data: { list: [] } })),
+      productApi.list().catch(() => ({ code: 0, data: { list: [] } })),
     ])
-    let list = ((g.data as { list?: Row[] })?.list) || []
-    if (props.kindFilter === 'purchase') {
-      list = list.filter((x) => String(x.kind || '').startsWith('purchase'))
-    }
-    graphs.value = list
+    graphs.value = ((g.data as { list?: Row[] })?.list) || []
     processes.value = ((p.data as { list?: Row[] })?.list) || []
     warehouses.value = ((w.data as { list?: Row[] })?.list) || []
     products.value = ((prod.data as { list?: Row[] })?.list) || []
     if (graphs.value.length && !currentId.value) {
       await openGraph(Number(graphs.value[0].id))
+    } else if (!graphs.value.length && !currentId.value && !meta.value.code) {
+      meta.value.kind = defaultKind()
     }
   } finally {
     loading.value = false
@@ -146,7 +183,17 @@ function parseGraph(raw: unknown): { nodes: Node[]; edges: Edge[] } {
   }
   const ns = (obj.nodes || []).map((n) => {
     const sem = String(n.type && n.type !== 'default' ? n.type : (n.data as Row)?._nodeType || 'process_step')
-    const data = { ...(n.data as object), _nodeType: sem, label: String((n.data as Row)?.label || sem) } as Row
+    const fallbackLabel = sem === 'start' ? '开始' : sem === 'end' ? '结束' : sem
+    const data = { ...(n.data as object), _nodeType: sem, label: String((n.data as Row)?.label || fallbackLabel) } as Row
+    if (sem === 'process_step') {
+      if (data.allow_return === undefined) data.allow_return = true
+      if (data.allow_scrap === undefined) data.allow_scrap = true
+      if (!data.default_exit) data.default_exit = data.auto_stock_in ? 'warehouse' : 'next'
+      if (!data.output_product_id && data.input_product_id) data.output_product_id = data.input_product_id
+      if (!Number(data.input_product_id || 0)) data.input_product_id = undefined
+      if (!Number(data.output_product_id || 0)) data.output_product_id = undefined
+      if (!Number(data.aux_product_id || 0)) data.aux_product_id = undefined
+    }
     return {
       id: n.id,
       type: 'default' as const,
@@ -269,6 +316,28 @@ function onKeyDelete(ev: KeyboardEvent) {
   }
 }
 
+function stationSkuChange(data: Row | null | undefined): boolean {
+  const inn = Number(data?.input_product_id || 0)
+  const out = Number(data?.output_product_id || 0)
+  return inn > 0 && out > 0 && inn !== out
+}
+
+function onStationProductChange() {
+  if (!selected.value) return
+  const data = selected.value.data as Row
+  data.sku_change = stationSkuChange(data)
+  syncSelectedData()
+}
+
+function onDefaultExitChange() {
+  if (!selected.value) return
+  const data = selected.value.data as Row
+  if (String(data.default_exit || '') === 'warehouse') {
+    data.auto_stock_in = true
+  }
+  syncSelectedData()
+}
+
 function syncSelectedData() {
   if (!selected.value) return
   const i = nodes.value.findIndex((n) => n.id === selected.value!.id)
@@ -285,7 +354,24 @@ function addNode(type: string) {
   const id = `${type}_${Date.now()}`
   const data: Row =
     type === 'process_step'
-      ? { label: '工序', process_id: Number(processes.value[0]?.id || 0), auto_next: true, is_piecework: false, is_inbound_checkpoint: false, checkpoint_bind_warehouse: false }
+      ? {
+          label: '工序',
+          process_id: Number(processes.value[0]?.id || 0),
+          auto_next: true,
+          is_piecework: false,
+          is_inbound_checkpoint: false,
+          checkpoint_bind_warehouse: false,
+          is_qc_required: false,
+          allow_return: true,
+          allow_scrap: true,
+          default_exit: 'next',
+          tool_names: '',
+          input_product_id: Number(meta.value.product_id || 0),
+          output_product_id: Number(meta.value.product_id || 0),
+          aux_product_id: undefined,
+          byproduct_type: '',
+          sku_change: false,
+        }
       : type === 'role_task'
         ? { label: '岗位任务', role_code: 'qc', action: 'qc_deduct' }
         : type === 'gateway_xor'
@@ -364,8 +450,20 @@ function buildGraphJSON() {
   return { nodes: outNodes, edges: outEdges, meta: { product_id: meta.value.product_id || 0 } }
 }
 
+function onKindChange(next: string) {
+  if (nodeKindMismatch(next)) {
+    ElMessage.warning(next === 'production' ? '当前图含岗位节点，请先新建或删除后再改为生产工艺' : '当前图含工序节点，请先新建或删除后再改为过磅流程')
+    return
+  }
+  meta.value.kind = next
+  selected.value = null
+}
+
 async function save(publish = false) {
   if (!meta.value.code || !meta.value.name) return ElMessage.warning('请填写编码与名称')
+  if (nodeKindMismatch(meta.value.kind)) {
+    return ElMessage.warning(meta.value.kind === 'production' ? '生产工艺图只能包含工序节点' : '过磅流程图只能包含岗位节点')
+  }
   saving.value = true
   try {
     const body: Record<string, unknown> = {
@@ -385,7 +483,11 @@ async function save(publish = false) {
       res = await productionApi.createFlowGraph(body)
     }
     if (res.code !== 1) return ElMessage.error(res.msg)
-    ElMessage.success(publish ? '已发布并编译工艺步骤' : '已保存（草稿不编译过站步骤）')
+    if (publish) {
+      ElMessage.success(meta.value.kind === 'production' ? '已发布并编译工艺步骤' : '已发布并启用该岗序')
+    } else {
+      ElMessage.success(meta.value.kind === 'production' ? '已保存（草稿不编译过站步骤）' : '已保存（草稿不影响现场岗序）')
+    }
     const id = Number((res.data as Row)?.id || currentId.value)
     await loadLists()
     if (id) await openGraph(id)
@@ -395,7 +497,13 @@ async function save(publish = false) {
 }
 
 async function createNew() {
-  const kind = filteredKinds.value[0]?.value || 'production'
+  const kind = listKindFilter.value === 'purchase_stockin'
+    ? 'purchase_stockin'
+    : listKindFilter.value === 'production'
+      ? 'production'
+      : listKindFilter.value.startsWith('purchase')
+        ? 'purchase_gate'
+        : defaultKind()
   currentId.value = null
   meta.value = {
     code: `FLOW_${Date.now().toString().slice(-6)}`,
@@ -403,6 +511,7 @@ async function createNew() {
     kind,
     status: 'draft',
     routing_id: 0,
+    product_id: 0,
     version_no: 'V1',
   }
   nodes.value = [
@@ -432,11 +541,20 @@ watch(
   () => props.kindFilter,
   () => {
     currentId.value = null
+    listKindFilter.value = defaultListFilter()
+    meta.value.kind = defaultKind()
     loadLists()
   },
 )
 
+watch(listKindFilter, () => {
+  currentId.value = null
+  loadLists()
+})
+
 onMounted(() => {
+  meta.value.kind = defaultKind()
+  listKindFilter.value = defaultListFilter()
   loadLists()
   window.addEventListener('keydown', onKeyDelete)
 })
@@ -447,7 +565,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <DesktopOnlyGate message="工艺流程图编辑需在桌面浏览器操作。">
+  <DesktopOnlyGate message="流程图编辑需在桌面浏览器操作。">
   <div class="flow-editor" v-loading="loading">
     <aside class="left">
       <div class="toolbar">
@@ -455,11 +573,12 @@ onBeforeUnmount(() => {
         <el-button size="small" :loading="saving" @click="save(false)">保存</el-button>
         <el-button type="success" size="small" :loading="saving" @click="save(true)">发布</el-button>
       </div>
+      <p class="ph publish-hint">{{ meta.kind === 'production' ? '发布后编译为过站步骤。' : '发布后启用该过磅岗序。' }}</p>
       <el-form label-position="top" size="small" class="meta">
         <el-form-item label="编码"><el-input v-model="meta.code" /></el-form-item>
         <el-form-item label="名称"><el-input v-model="meta.name" /></el-form-item>
         <el-form-item label="类型">
-          <el-select v-model="meta.kind" style="width:100%">
+          <el-select :model-value="meta.kind" style="width:100%" @change="onKindChange">
             <el-option v-for="k in filteredKinds" :key="k.value" :label="k.label" :value="k.value" />
           </el-select>
         </el-form-item>
@@ -483,6 +602,34 @@ onBeforeUnmount(() => {
           <el-input :model-value="String(meta.routing_id)" disabled />
         </el-form-item>
       </el-form>
+      <div class="palette">
+        <div class="ph">节点库（点击添加）</div>
+        <el-button size="small" @click="addNode('start')">开始</el-button>
+        <el-button size="small" @click="addNode('end')">结束</el-button>
+        <el-button v-if="meta.kind === 'production'" size="small" @click="addNode('process_step')">工序</el-button>
+        <el-button v-if="meta.kind.startsWith('purchase')" size="small" @click="addNode('role_task')">岗位</el-button>
+        <el-button size="small" @click="addNode('gateway_xor')" title="多分支汇合/分叉，自动走标为「默认」的那条边">网关</el-button>
+      </div>
+      <el-form label-position="top" size="small" class="list-filter">
+        <el-form-item label="筛选类型">
+          <el-select v-model="listKindFilter" style="width:100%">
+            <el-option v-for="k in listFilterOptions" :key="k.value || 'all'" :label="k.label" :value="k.value" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <el-table
+        :data="graphs"
+        size="small"
+        highlight-current-row
+        height="220"
+        @current-change="(r: Row | null) => r && openGraph(Number(r.id))"
+      >
+        <el-table-column prop="name" label="流程" />
+        <el-table-column label="类型" width="88">
+          <template #default="{ row }">{{ kindLabel(row.kind) }}</template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="70" />
+      </el-table>
       <div v-if="meta.kind === 'production'" class="compiled-steps">
         <h4>已编译步骤（发布后生效）</h4>
         <p v-if="!compiledSteps.length" class="muted">尚未编译或仍为草稿。点「发布」后同步到过站。</p>
@@ -499,26 +646,13 @@ onBeforeUnmount(() => {
           <el-table-column label="绑仓" width="50">
             <template #default="{ row }">{{ row.checkpoint_bind_warehouse ? '是' : '' }}</template>
           </el-table-column>
+          <el-table-column label="投入" min-width="80">
+            <template #default="{ row }">{{ row.input_product_name || '' }}</template>
+          </el-table-column>
+          <el-table-column label="产出" min-width="80">
+            <template #default="{ row }">{{ row.output_product_name || '' }}</template>
+          </el-table-column>
         </el-table>
-      </div>
-      <el-table
-        :data="graphs"
-        size="small"
-        highlight-current-row
-        height="280"
-        @current-change="(r: Row | null) => r && openGraph(Number(r.id))"
-      >
-        <el-table-column prop="name" label="流程" />
-        <el-table-column prop="kind" label="类型" width="100" />
-        <el-table-column prop="status" label="状态" width="70" />
-      </el-table>
-      <div class="palette">
-        <div class="ph">节点库（点击添加）</div>
-        <el-button size="small" @click="addNode('start')">开始</el-button>
-        <el-button size="small" @click="addNode('end')">结束</el-button>
-        <el-button v-if="meta.kind === 'production'" size="small" @click="addNode('process_step')">工序</el-button>
-        <el-button v-if="meta.kind.startsWith('purchase')" size="small" @click="addNode('role_task')">岗位</el-button>
-        <el-button size="small" @click="addNode('gateway_xor')" title="多分支汇合/分叉，自动走标为「默认」的那条边">网关</el-button>
       </div>
       <p class="ph tip">提示：点击连线后可删除；Delete 键删除选中项；删线后可重新拖拽连线。</p>
     </aside>
@@ -573,6 +707,39 @@ onBeforeUnmount(() => {
                 <el-option v-for="p in processes" :key="String(p.id)" :label="String(p.name)" :value="Number(p.id)" />
               </el-select>
             </el-form-item>
+            <p class="ph">工位定义</p>
+            <el-form-item label="本步工具">
+              <el-input v-model="(selected.data as Row).tool_names" placeholder="如：去皮刀、台秤" @change="syncSelectedData" />
+            </el-form-item>
+            <el-form-item label="主投入物料">
+              <el-select v-model="(selected.data as Row).input_product_id" clearable filterable style="width:100%" @change="onStationProductChange">
+                <el-option v-for="p in products" :key="'in'+String(p.id)" :label="String(p.name || p.code || p.id)" :value="Number(p.id)" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="辅料">
+              <el-select v-model="(selected.data as Row).aux_product_id" clearable filterable style="width:100%" @change="syncSelectedData">
+                <el-option v-for="p in products" :key="'aux'+String(p.id)" :label="String(p.name || p.code || p.id)" :value="Number(p.id)" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="主产出物料">
+              <el-select v-model="(selected.data as Row).output_product_id" clearable filterable style="width:100%" @change="onStationProductChange">
+                <el-option v-for="p in products" :key="'out'+String(p.id)" :label="String(p.name || p.code || p.id)" :value="Number(p.id)" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="副产物/废料类型">
+              <el-input v-model="(selected.data as Row).byproduct_type" placeholder="如：peel_scrap" @change="syncSelectedData" />
+            </el-form-item>
+            <p v-if="stationSkuChange(selected.data as Row)" class="hint">换料：主产出与主投入不同，入仓时改板码物料。</p>
+            <p class="ph">本步完成后</p>
+            <el-form-item label="默认去向">
+              <el-select v-model="(selected.data as Row).default_exit" style="width:100%" @change="onDefaultExitChange">
+                <el-option label="下道" value="next" />
+                <el-option label="指定仓库" value="warehouse" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="必检"><el-switch v-model="(selected.data as Row).is_qc_required" @change="syncSelectedData" /></el-form-item>
+            <el-form-item label="允许退库"><el-switch v-model="(selected.data as Row).allow_return" @change="syncSelectedData" /></el-form-item>
+            <el-form-item label="允许报废"><el-switch v-model="(selected.data as Row).allow_scrap" @change="syncSelectedData" /></el-form-item>
             <el-form-item label="计件"><el-switch v-model="(selected.data as Row).is_piecework" @change="syncSelectedData" /></el-form-item>
             <el-form-item label="卡点"><el-switch v-model="(selected.data as Row).is_inbound_checkpoint" @change="syncSelectedData" /></el-form-item>
             <el-form-item label="卡点绑仓(先入后出)">
@@ -618,7 +785,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .flow-editor {
   display: grid;
-  grid-template-columns: 260px 1fr 260px;
+  grid-template-columns: 260px 1fr 320px;
   gap: 12px;
   min-height: 640px;
   height: calc(100vh - 160px);
@@ -638,7 +805,9 @@ onBeforeUnmount(() => {
 }
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .meta { margin-bottom: 8px; }
-.palette { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.palette { margin: 4px 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.list-filter { margin-bottom: 4px; }
+.publish-hint { margin: 0 0 8px; }
 .ph { width: 100%; font-size: 12px; color: #64748b; margin-bottom: 4px; }
 .tip { margin-top: 8px; line-height: 1.4; }
 .hint { color: #64748b; font-size: 13px; line-height: 1.5; }

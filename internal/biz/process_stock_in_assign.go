@@ -197,17 +197,30 @@ func (s *Services) stockInTraceProcessKg(board *boardState, toWorkerID int64, kg
 	if wh <= 0 {
 		wh = 1
 	}
+	st := s.stationForTraceProcess(trace, fromProcess, b.StepID)
+	if st.WarehouseID > 0 {
+		wh = st.WarehouseID
+	}
+	stockPID := b.ProductID
+	if st.skuChanged() {
+		stockPID = st.OutputProductID
+	} else if st.OutputProductID > 0 {
+		stockPID = st.OutputProductID
+	}
 	newCode, newID, serr := s.stockInNewBoardFrom(&boardState{
-		ID: b.ID, Code: b.Code, Trace: trace, ProductID: b.ProductID, WarehouseID: wh,
+		ID: b.ID, Code: b.Code, Trace: trace, ProductID: stockPID, WarehouseID: wh,
 		ProcessID: fromProcess, StepID: b.StepID, TaskID: b.TaskID, WoID: b.WoID,
 	}, wh, fromProcess, b.StepID, kg)
 	if serr != nil {
 		return nil, "STOCK_IN_FAILED:" + serr.Error()
 	}
+	s.applySkuChangeAfterStockIn(trace, fromProcess, st.StepID, newID)
 	out := gin.H{
 		"action": "stock_in", "board_id": b.ID, "board_code": b.Code, "trace_code": trace,
 		"from_process_id": fromProcess, "kg": kg, "move_id": moveID,
 		"new_board_code": newCode, "new_box_code": newCode, "new_board_id": newID,
+		"product_id": stockPID, "warehouse_id": wh,
 	}
+	s.attachStation(out, trace, fromProcess, st.StepID)
 	return out, ""
 }

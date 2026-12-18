@@ -99,7 +99,6 @@ const menus = computed(() => {
 
 const domainIcons: Record<string, string> = {
   销售管理: '🛒',
-  客户管理: '👥',
   采购管理: '📦',
   生产管理: '🏭',
   库存管理: '📒',

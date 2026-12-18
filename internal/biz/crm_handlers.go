@@ -798,6 +798,22 @@ func (s *Services) handleCRMFollowUps(c *gin.Context, method, action string) boo
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
+		if next := strOr(body["next_remind_at"]); next != "" {
+			fu := s.loadFollowUp(id)
+			uid := asInt64Or0(fu["user_id"])
+			if uid <= 0 {
+				uid = claimsUserID(c)
+			}
+			var pending int
+			_ = s.DB.QueryRow(`SELECT COUNT(1) FROM crm_task_reminder WHERE ref_type='follow_up' AND ref_id=? AND status='pending'`, id).Scan(&pending)
+			if pending == 0 {
+				_, _ = s.DB.Exec(`INSERT INTO crm_task_reminder(user_id, ref_type, ref_id, remind_at, content, status)
+					VALUES(?,?,?,?,?,?)`, uid, "follow_up", id, next, strOrDef(fu["content"], "跟进提醒"), "pending")
+			} else {
+				_, _ = s.DB.Exec(`UPDATE crm_task_reminder SET remind_at=?, content=? WHERE ref_type='follow_up' AND ref_id=? AND status='pending'`,
+					next, strOrDef(fu["content"], "跟进提醒"), id)
+			}
+		}
 		api.OK(c, s.loadFollowUp(id))
 		return true
 	}

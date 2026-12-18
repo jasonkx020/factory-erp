@@ -9,7 +9,8 @@ export const PRODUCTION_TITLE_MAP: Record<string, string> = {
   flex: '灵活派发工单',
   reports: '工序流水',
   'process-reports': '工序流水',
-  piecework: '计件工资',
+  piecework: '产量日结',
+  issues: '领料台账',
   'piece-issue': '计件领料表',
   boms: '自动BOM',
   mrp: 'MRP物料分析',
@@ -39,6 +40,7 @@ export const SHOP_FLOOR_SECTIONS = new Set([
   'reports',
   'process-reports',
   'piecework',
+  'issues',
   'workbench',
   'process-wip',
   'trace-production',
@@ -68,6 +70,10 @@ export const CUSTOM_HEAD_SECTIONS = new Set([
   'workbench',
   'process-wip',
   'trace-production',
+  'reports',
+  'process-reports',
+  'piecework',
+  'issues',
 ])
 
 export const DEFAULT_HUB_HINT =

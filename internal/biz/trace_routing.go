@@ -40,7 +40,7 @@ func (s *Services) resolveTraceRoutingSteps(trace string) (productID, routingID 
 	}
 	_, pname, _ := s.productMeta(productID)
 	productName = pname
-	routingID = s.resolveRoutingID(0, productID)
+	routingID = s.resolveTraceRoutingID(trace, productID)
 	if routingID <= 0 {
 		return productID, 0, productName, nil
 	}
@@ -160,6 +160,7 @@ func (s *Services) buildTraceRoutingTimeline(trace string, wipMap map[int64]*tra
 			"process_name": rs.ProcessName, "step_name": rs.StepName, "step_code": rs.StepCode,
 			"step_status": status,
 		}
+		s.attachStation(item, trace, rs.ProcessID, rs.StepID)
 		if wip := wipMap[rs.ProcessID]; wip != nil {
 			item["available_kg"] = wip.AvailableKg
 			item["occupied_kg"] = wip.OccupiedKg

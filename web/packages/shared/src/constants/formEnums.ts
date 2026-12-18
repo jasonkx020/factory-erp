@@ -43,7 +43,7 @@ export const PROCESS_TYPE_OPTIONS: FormOption[] = [
   { value: 'other', label: '其他' },
 ]
 
-/** 工序产量计费：仅 weight|piece 且工人为计件工时才预计算/日结金额 */
+/** 工序产量计费：weight|piece 且工人为计件工或计件临时工时才预计算/日结金额 */
 export const PROCESS_PAY_MODE_OPTIONS: FormOption[] = [
   { value: 'none', label: '不计费' },
   { value: 'weight', label: '按重量' },
@@ -59,6 +59,7 @@ export function formOptionLabel(options: FormOption[], value: unknown, fallback 
 }
 
 export const STATION_FLOW_EVENT_OPTIONS: FormOption[] = [
+  { value: 'trace_start', label: '进入生产' },
   { value: 'issue', label: '领取' },
   { value: 'return_apply', label: '退库申请' },
   { value: 'return_approve', label: '退库同意' },
@@ -122,9 +123,16 @@ export function empStatusLabel(value: unknown): string {
 /** 工人薪资档案计薪方式 */
 export const PAY_TYPE_OPTIONS: FormOption[] = [
   { value: 'piece', label: '计件' },
+  { value: 'daily', label: '按天' },
   { value: 'fixed', label: '固定月薪' },
   { value: 'mixed', label: '混合' },
   { value: 'commission', label: '提成' },
+]
+
+/** 临时工入职可选计薪：计件或按天 */
+export const TEMP_PAY_TYPE_OPTIONS: FormOption[] = [
+  { value: 'piece', label: '计件' },
+  { value: 'daily', label: '按天' },
 ]
 
 export function payTypeLabel(value: unknown): string {

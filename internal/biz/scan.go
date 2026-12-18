@@ -132,8 +132,8 @@ func (s *Services) handleScan(c *gin.Context, resolveOnly bool) bool {
 	if woID > 0 {
 		_ = s.DB.QueryRow(`SELECT id FROM pd_dispatch WHERE work_order_id=? AND status IN ('dispatched','received','open') ORDER BY id DESC LIMIT 1`, woID).Scan(&dispatchID)
 	}
-	if !s.workerShiftAuthorized(workerID, processID) {
-		api.FailJSON(c, "SHIFT_NOT_AUTHORIZED")
+	if reason := s.workerShiftGate(workerID, processID); reason != "" {
+		api.FailJSON(c, reason)
 		return true
 	}
 

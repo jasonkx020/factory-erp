@@ -172,6 +172,10 @@ export const productionApi = {
     api.get(`/production/piecework-summaries/mine${params ? `?${params}` : ''}`),
   pieceworkSummaries: (params?: string) =>
     api.get(`/production/piecework-summaries${params ? `?${params}` : ''}`),
+  pieceworkDayPreview: (params?: string) =>
+    api.get(`/production/piecework-summaries/day-preview${params ? `?${params}` : ''}`),
+  processIssues: (params?: string) =>
+    api.get(params ? `/production/process-issues?${params}` : '/production/process-issues'),
   payPiecework: (id: number, body: Record<string, unknown>) =>
     api.post(`/production/piecework-summaries/${id}/pay`, body),
   recalcPiecework: (body?: Record<string, unknown>) =>
@@ -221,14 +225,26 @@ export const productionApi = {
   boardMove: (body: Record<string, unknown>) => api.post('/production/board-moves', body),
   boardClosePreview: (body: Record<string, unknown>) => api.post('/production/board-close/preview', body),
   boardClose: (body: Record<string, unknown>) => api.post('/production/board-close', body),
-  shifts: () => api.get<PageData>('/production/shifts'),
+  shifts: (params?: string) =>
+    api.get<PageData>(params ? `/production/shifts?${params}` : '/production/shifts?page_size=200'),
   getShift: (id: number) => api.get(`/production/shifts/${id}`),
   createShift: (body: Record<string, unknown>) => api.post('/production/shifts', body),
+  reuseShiftPreview: (workshopDeptId: number) =>
+    api.get(`/production/shifts/reuse-preview?workshop_dept_id=${workshopDeptId}`),
+  getShiftAutoPlan: (workshopDeptId: number) =>
+    api.get(`/production/shifts/auto-plan?workshop_dept_id=${workshopDeptId}`),
+  saveShiftAutoPlan: (body: Record<string, unknown>) => api.put('/production/shifts/auto-plan', body),
   closeShift: (id: number) => api.post(`/production/shifts/${id}/close`, {}),
   addShiftMember: (id: number, body: Record<string, unknown>) =>
     api.post(`/production/shifts/${id}/members`, body),
-  removeShiftMember: (shiftId: number, memberId: number) =>
-    api.del(`/production/shifts/${shiftId}/members/${memberId}`),
+  batchAddShiftMembers: (id: number, body: Record<string, unknown>) =>
+    api.post(`/production/shifts/${id}/members/batch`, body),
+  copyPrevShiftMembers: (id: number, body?: Record<string, unknown>) =>
+    api.post(`/production/shifts/${id}/members/copy-prev`, body || {}),
+  setShiftMemberProcesses: (id: number, body: Record<string, unknown>) =>
+    api.post(`/production/shifts/${id}/members/set`, body),
+  removeShiftMember: (shiftId: number, memberId: number, syncFuture = true) =>
+    api.del(`/production/shifts/${shiftId}/members/${memberId}?sync_future=${syncFuture ? '1' : '0'}`),
   progress: () => api.get<PageData>('/production/progress'),
   taskMerges: () => api.get<PageData>('/production/task-merges'),
   createTaskMerge: (body: Record<string, unknown>) => api.post('/production/task-merges', body),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { DEFAULT_EMP_TYPE, EMP_TYPE_OPTIONS, hrApi, iamApi } from '@erp/shared'
+import { DEFAULT_EMP_TYPE, EMP_TYPE_OPTIONS, TEMP_PAY_TYPE_OPTIONS, hrApi, iamApi } from '@erp/shared'
 import { TeamSelect } from '../../components/select'
 
 type Row = Record<string, unknown>
@@ -53,6 +53,8 @@ const form = reactive({
   role_ids: [] as number[],
   bank_account: '',
   tax_no: '',
+  pay_type: 'piece',
+  daily_rate: 0,
 })
 
 const isEdit = computed(() => props.onboardId != null && props.onboardId > 0)
@@ -102,6 +104,8 @@ function resetForm() {
     role_ids: [] as number[],
     bank_account: '',
     tax_no: '',
+    pay_type: 'piece',
+    daily_rate: 0,
   })
 }
 
@@ -152,6 +156,8 @@ async function loadDraft(id: number) {
     role_ids: ((d.role_ids as number[]) || []).map(Number),
     bank_account: String(emp.bank_account || d.bank_account || ''),
     tax_no: String(emp.tax_no || d.tax_no || ''),
+    pay_type: String(emp.pay_type || d.pay_type || 'piece'),
+    daily_rate: Number(emp.daily_rate || d.daily_rate || 0),
   })
 }
 
@@ -255,7 +261,19 @@ async function save() {
             <el-select v-model="form.emp_type" style="width:100%">
               <el-option v-for="t in EMP_TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value" />
             </el-select>
-            <p class="hint">决定默认角色与是否计件；日常只需选这一项。</p>
+            <p class="hint">决定默认角色。临时工可计件或按天；计件工按产量，固定工/内勤按月薪。</p>
+          </el-form-item>
+        </el-col>
+        <el-col v-if="form.emp_type === 'temp'" :span="12" :xs="24">
+          <el-form-item label="计薪方式" required>
+            <el-select v-model="form.pay_type" style="width:100%">
+              <el-option v-for="t in TEMP_PAY_TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col v-if="form.emp_type === 'temp' && form.pay_type === 'daily'" :span="12" :xs="24">
+          <el-form-item label="日工资" required>
+            <el-input-number v-model="form.daily_rate" :min="0" :step="10" :precision="2" controls-position="right" style="width:100%" />
           </el-form-item>
         </el-col>
         <el-col :span="12" :xs="24">

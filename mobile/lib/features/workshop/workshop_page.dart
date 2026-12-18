@@ -10,6 +10,7 @@ import '../../widgets/form_row.dart';
 import '../../widgets/hub_entry_tile.dart';
 import '../../core/notify_service.dart';
 import 'process_return_page.dart';
+import '../station/process_issue_history_page.dart';
 
 /// 班组子页分区（hub 首页用 push 打开对应页，返回即销毁）。
 enum WorkshopHubSection { home, overview, tasks, dispatch, flex, qcScrap, process, stock, processReturn }
@@ -128,6 +129,15 @@ class _WorkshopPageState extends State<WorkshopPage> {
         _processId = (_processes.first as Map)['id'] is num ? ((_processes.first as Map)['id'] as num).toInt() : null;
       }
     });
+  }
+
+  Future<void> _openIssueHistory({String bizStatus = ''}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProcessIssueHistoryPage(scope: 'all', bizStatus: bizStatus),
+      ),
+    );
+    if (mounted) await _refresh();
   }
 
   Future<void> _pushSection(WorkshopHubSection section) async {
@@ -266,6 +276,12 @@ class _WorkshopPageState extends State<WorkshopPage> {
     );
   }
 
+  int _ov(String key) {
+    final v = _overview?[key];
+    if (v is num) return v.toInt();
+    return int.tryParse('$v') ?? 0;
+  }
+
   Widget _homeBody() {
     final mqtt = context.watch<NotifyService>().mqttStatus;
     return ListView(
@@ -286,7 +302,10 @@ class _WorkshopPageState extends State<WorkshopPage> {
                   const Text('今日概览', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 8),
                   Text(
-                    '任务 ${_overview!['open_tasks'] ?? 0} · 派工 ${_overview!['open_dispatches'] ?? 0} · 报工 ${_overview!['today_reports'] ?? 0}',
+                    '待确认结束 ${_ov('pending_confirm_done') > 0 ? _ov('pending_confirm_done') : _ov('pending_confirm')}'
+                    ' · 工人占用 ${_ov('occupied_issues')}'
+                    ' · 待审 ${_ov('issue_pending_warehouse') + _ov('return_pending') + _ov('stock_in_pending')}'
+                    ' · 开工班次 ${_ov('open_shift_members')} 人',
                     style: const TextStyle(fontSize: 14),
                   ),
                 ],
@@ -298,32 +317,50 @@ class _WorkshopPageState extends State<WorkshopPage> {
         const Text('常用', style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         HubEntryTile(
+          icon: Icons.task_alt_outlined,
+          title: '待确认结束',
+          subtitle: '占用已清、待主任确认的领料单',
+          onTap: () => _openIssueHistory(bizStatus: 'pending_confirm'),
+        ),
+        HubEntryTile(
+          icon: Icons.inventory_outlined,
+          title: '工人占用单',
+          subtitle: '尚未退净或转下道的领料占用',
+          onTap: () => _openIssueHistory(bizStatus: 'occupied'),
+        ),
+        HubEntryTile(
+          icon: Icons.undo_outlined,
+          title: '退库待办',
+          subtitle: '领料单上的退库待审',
+          onTap: () => _openIssueHistory(bizStatus: 'return_pending'),
+        ),
+        HubEntryTile(
           icon: Icons.fact_check_outlined,
           title: '质检废料',
           subtitle: '质检 / 废料 / 返修',
           onTap: () => _pushSection(WorkshopHubSection.qcScrap),
         ),
-        HubEntryTile(
-          icon: Icons.undo_outlined,
-          title: '剩余料退库',
-          subtitle: '提前下班退未用完料（不回冲计件）',
-          onTap: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ProcessReturnPage()),
-            );
-            if (mounted) await _refresh();
-          },
-        ),
         const SizedBox(height: 8),
         ExpansionTile(
-          title: const Text('更多（派工 / 任务）'),
-          subtitle: const Text('小厂默认隐藏，需要时展开'),
+          title: const Text('更多（例外）'),
+          subtitle: const Text('任务 / 派工 / 旧板码退库，非日常入口'),
           childrenPadding: const EdgeInsets.only(bottom: 8),
           children: [
             HubEntryTile(
+              icon: Icons.undo_outlined,
+              title: '剩余料退库（旧板码）',
+              subtitle: '例外：旧 pd_process_return 通道',
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ProcessReturnPage()),
+                );
+                if (mounted) await _refresh();
+              },
+            ),
+            HubEntryTile(
               icon: Icons.dashboard_outlined,
               title: '概览',
-              subtitle: '任务/派工/图纸/流转',
+              subtitle: '任务/派工/图纸/流转（例外）',
               onTap: () => _pushSection(WorkshopHubSection.overview),
             ),
             HubEntryTile(
@@ -368,9 +405,12 @@ class _WorkshopPageState extends State<WorkshopPage> {
       children: [
         if (_overview == null) const Text('加载中…'),
         if (_overview != null) ...[
-          ListTile(title: const Text('进行中任务'), trailing: Text('${_overview!['open_tasks'] ?? 0}')),
-          ListTile(title: const Text('未完派工'), trailing: Text('${_overview!['open_dispatches'] ?? 0}')),
-          ListTile(title: const Text('今日报工'), trailing: Text('${_overview!['today_reports'] ?? 0}')),
+          ListTile(title: const Text('待确认结束'), trailing: Text('${_overview!['pending_confirm_done'] ?? _overview!['pending_confirm'] ?? 0}')),
+          ListTile(title: const Text('工人占用单'), trailing: Text('${_overview!['occupied_issues'] ?? 0}')),
+          ListTile(title: const Text('领料待审'), trailing: Text('${_overview!['issue_pending_warehouse'] ?? 0}')),
+          ListTile(title: const Text('退库待审'), trailing: Text('${_overview!['return_pending'] ?? 0}')),
+          ListTile(title: const Text('入库待审'), trailing: Text('${_overview!['stock_in_pending'] ?? 0}')),
+          ListTile(title: const Text('今日开工班次人数'), trailing: Text('${_overview!['open_shift_members'] ?? 0}')),
           ListTile(title: const Text('流转失败'), trailing: Text('${_overview!['failed_flow_events'] ?? 0}')),
           Text('${_overview!['hint'] ?? ''}', style: const TextStyle(color: Colors.black54, fontSize: 12)),
         ],

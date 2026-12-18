@@ -72,6 +72,11 @@ func (s *Services) listProcessIssues(c *gin.Context) bool {
 			api.FailJSON(c, "ROLE_FORBIDDEN")
 			return true
 		}
+	case "all", "workshop":
+		if !s.claimsHasAnyRole(c, "warehouse", "foreman", "admin", "sys_admin", "planner") {
+			api.FailJSON(c, "ROLE_FORBIDDEN")
+			return true
+		}
 	case "mine", "for_me":
 		where += ` AND i.worker_id=?`
 		args = append(args, empID)
@@ -83,8 +88,23 @@ func (s *Services) listProcessIssues(c *gin.Context) bool {
 		args = append(args, empID, empID)
 	}
 	if st := strings.TrimSpace(c.Query("biz_status")); st != "" {
-		where += ` AND i.biz_status=?`
-		args = append(args, st)
+		switch st {
+		case "pending_confirm":
+			where += ` AND COALESCE(i.biz_status,'open')='open' AND (i.issue_kg - i.returned_kg - COALESCE(i.completed_kg,0)) <= 0.0005`
+		case "occupied":
+			where += ` AND COALESCE(i.biz_status,'open')='open' AND (i.issue_kg - i.returned_kg - COALESCE(i.completed_kg,0)) > 0.0005`
+		default:
+			where += ` AND i.biz_status=?`
+			args = append(args, st)
+		}
+	}
+	if trace := strings.TrimSpace(c.Query("trace_code")); trace != "" {
+		where += ` AND lower(COALESCE(i.trace_code,'')) LIKE lower(?)`
+		args = append(args, "%"+trace+"%")
+	}
+	if wid := strings.TrimSpace(c.Query("worker_id")); wid != "" {
+		where += ` AND i.worker_id=?`
+		args = append(args, wid)
 	}
 	// 工牌号：匹配领料人（工人）工牌；大小写不敏感，支持模糊
 	if badge := strings.TrimSpace(c.Query("badge_code")); badge != "" {
@@ -147,12 +167,13 @@ func (s *Services) listProcessIssues(c *gin.Context) bool {
 			"is_proxy": proxy, "issue_kg": issueKg, "returned_kg": retKg, "completed_kg": doneKg,
 			"pending_return_kg": pendKg, "pending_reweigh_kg": pendReweigh, "pending_photo_url": pendPhoto,
 			"returnable_kg": s.issueReturnableKg(issueKg, retKg, doneKg, pendKg),
-			"status": status, "biz_status": bizStatus, "source": source, "ended": bizStatus == "work_done",
+			"status":        status, "biz_status": bizStatus, "source": source, "ended": bizStatus == "work_done",
 			"work_done_by": doneBy, "work_done_at": doneAt, "created_at": created,
 		}
 		if farmerName != "" {
 			item["farmer_name"] = farmerName
 		}
+		s.attachStation(item, trace, processID, 0)
 		list = append(list, item)
 	}
 	api.PageOK(c, list, total, pageNum, pageSize)
@@ -191,7 +212,7 @@ func (s *Services) loadProcessIssueRow(id int64) gin.H {
 	if err != nil {
 		return nil
 	}
-	return gin.H{
+	row := gin.H{
 		"id": id, "board_id": boardID, "board_code": boardCode, "trace_code": trace,
 		"process_id": processID, "process_name": processName,
 		"worker_id": workerID, "worker_name": workerName, "badge_code": badgeCode,
@@ -201,9 +222,11 @@ func (s *Services) loadProcessIssueRow(id int64) gin.H {
 		"pending_return_kg": pendKg, "pending_reweigh_kg": pendReweigh,
 		"pending_photo_url": pendPhoto, "pending_return_by": pendBy, "pending_remark": pendRemark,
 		"returnable_kg": s.issueReturnableKg(issueKg, retKg, doneKg, pendKg),
-		"status": status, "biz_status": bizStatus, "ended": bizStatus == "work_done",
+		"status":        status, "biz_status": bizStatus, "ended": bizStatus == "work_done",
 		"work_done_by": doneBy, "work_done_at": doneAt, "created_at": created,
 	}
+	s.attachStation(row, trace, processID, 0)
+	return row
 }
 
 func (s *Services) canApplyIssueReturn(c *gin.Context, workerID, issuerID int64) bool {
@@ -248,6 +271,11 @@ func (s *Services) handleIssueReturnApply(c *gin.Context) bool {
 	}
 	if fail := s.requireReweighFields(body); fail != "" {
 		api.FailJSON(c, fail)
+		return true
+	}
+	st := s.stationForTraceProcess(strOr(row["trace_code"]), asInt64Or0(row["process_id"]), 0)
+	if !st.AllowReturn {
+		api.FailJSON(c, "RETURN_NOT_ALLOWED")
 		return true
 	}
 	retKg, _ := asFloat(body["return_kg"])
@@ -392,6 +420,15 @@ func (s *Services) handleIssueConfirmDone(c *gin.Context) bool {
 		// 中途离岗：未退净/未转下道的料禁止结束 → 无法按全额耍赖计件
 		api.FailJSON(c, fail)
 		return true
+	}
+	st := s.stationForTraceProcess(strOr(row["trace_code"]), asInt64Or0(row["process_id"]), 0)
+	if st.QCRequired {
+		body := bindBody(c)
+		qc := strings.ToLower(strings.TrimSpace(strOrDef(body["qc_result"], strOr(body["process_qc_result"]))))
+		if qc != "pass" && qc != "合格" {
+			api.FailJSON(c, "PROCESS_QC_REQUIRED")
+			return true
+		}
 	}
 	empID, _, _, _ := s.currentEmployeeInfo(c)
 	_, err := s.DB.Exec(`UPDATE pd_process_issue SET biz_status='work_done', work_done_by=?, work_done_at=NOW(), updated_at=NOW() WHERE id=?`,

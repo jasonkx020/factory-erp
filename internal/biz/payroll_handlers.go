@@ -125,6 +125,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 // handlePayroll is the payroll domain dispatcher (real tables).
 func (s *Services) handlePayroll(c *gin.Context, method, action, path string) bool {
 	EnsurePayrollSchema(s.DB)
+	EnsurePayWorkerDailyRate(s.DB)
 	switch {
 	case strings.Contains(path, "work-records"):
 		return s.handlePayrollWorkRecords(c)
@@ -158,7 +159,7 @@ func (s *Services) handleWageRates(c *gin.Context, action string) bool {
 			COALESCE(r.rate_unit,'kg'), r.effective_from, COALESCE(r.effective_to,''), r.status
 			FROM pay_process_wage_rate r
 			LEFT JOIN pd_process p ON p.id=r.process_id
-			`+where+`
+			` + where + `
 			ORDER BY r.process_id, r.id DESC`)
 		if err != nil {
 			// fallback without rate_unit / join
@@ -278,24 +279,48 @@ func payTypeFromEmpType(empType string) string {
 	}
 }
 
-// syncEmployeePayProfile 将人事侧银行卡/税号写入 pay_worker_profile，与财务「工人信息管理」同源。
+func payTypeFromBody(body map[string]interface{}, empType, fallback string) string {
+	if body != nil {
+		if t := normalizePayType(strOr(body["pay_type"])); t != "" {
+			return t
+		}
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return payTypeFromEmpType(empType)
+}
+
+// syncEmployeePayProfile 将人事侧银行卡/税号/计薪写入 pay_worker_profile，与财务「工人信息管理」同源。
 func (s *Services) syncEmployeePayProfile(empID int64, body map[string]interface{}, empType string) {
 	if empID <= 0 {
 		return
 	}
-	payType := payTypeFromEmpType(empType)
+	EnsurePayWorkerDailyRate(s.DB)
 	bank := strings.TrimSpace(strOr(body["bank_account"]))
 	tax := strings.TrimSpace(strOr(body["tax_no"]))
+	dailyRate, hasDaily := asFloat(body["daily_rate"])
 	var exist int64
-	_ = s.DB.QueryRow(`SELECT id FROM pay_worker_profile WHERE employee_id=?`, empID).Scan(&exist)
+	var curPay string
+	_ = s.DB.QueryRow(`SELECT id, COALESCE(pay_type,'') FROM pay_worker_profile WHERE employee_id=?`, empID).Scan(&exist, &curPay)
+	payType := payTypeFromBody(body, empType, "")
+	if payType == "" {
+		if exist > 0 && strings.EqualFold(strings.TrimSpace(empType), "temp") && normalizePayType(curPay) != "" {
+			payType = normalizePayType(curPay)
+		} else {
+			payType = payTypeFromEmpType(empType)
+		}
+	}
 	if exist == 0 {
-		_, _ = s.DB.Exec(`INSERT INTO pay_worker_profile(employee_id, pay_type, monthly_base, bank_account, tax_no, status)
-			VALUES(?,?,0,?,?,'active')`, empID, payType, bank, tax)
+		_, _ = s.DB.Exec(`INSERT INTO pay_worker_profile(employee_id, pay_type, monthly_base, daily_rate, bank_account, tax_no, status)
+			VALUES(?,?,0,?,?,?,'active')`, empID, payType, dailyRate, bank, tax)
 		return
 	}
-	// 有传字段则覆盖（允许清空）；未传则只同步 pay_type
 	_, hasBank := body["bank_account"]
 	_, hasTax := body["tax_no"]
+	if hasDaily {
+		_, _ = s.DB.Exec(`UPDATE pay_worker_profile SET daily_rate=? WHERE employee_id=?`, dailyRate, empID)
+	}
 	if hasBank || hasTax {
 		if hasBank && hasTax {
 			_, _ = s.DB.Exec(`UPDATE pay_worker_profile SET pay_type=?, bank_account=?, tax_no=? WHERE employee_id=?`,
@@ -313,9 +338,10 @@ func (s *Services) syncEmployeePayProfile(empID int64, body map[string]interface
 func (s *Services) handleWorkerProfiles(c *gin.Context, action string) bool {
 	switch action {
 	case "list":
+		EnsurePayWorkerDailyRate(s.DB)
 		rows, err := s.DB.Query(`SELECT COALESCE(p.id,0), e.id, e.emp_no, e.name, e.emp_type, e.status,
 			COALESCE(p.pay_type, CASE WHEN e.emp_type IN ('fixed','office') THEN 'fixed' ELSE 'piece' END),
-			COALESCE(p.monthly_base,0), COALESCE(p.bank_account,''), COALESCE(p.tax_no,''), COALESCE(p.status,'active')
+			COALESCE(p.monthly_base,0), COALESCE(p.daily_rate,0), COALESCE(p.bank_account,''), COALESCE(p.tax_no,''), COALESCE(p.status,'active')
 			FROM hr_employee e
 			LEFT JOIN pay_worker_profile p ON p.employee_id=e.id
 			WHERE COALESCE(e.is_deleted,0)=0
@@ -329,11 +355,11 @@ func (s *Services) handleWorkerProfiles(c *gin.Context, action string) bool {
 		for rows.Next() {
 			var pid, eid int64
 			var empNo, name, empType, empStatus, payType, bank, tax, pstatus string
-			var base float64
-			_ = rows.Scan(&pid, &eid, &empNo, &name, &empType, &empStatus, &payType, &base, &bank, &tax, &pstatus)
+			var base, dailyRate float64
+			_ = rows.Scan(&pid, &eid, &empNo, &name, &empType, &empStatus, &payType, &base, &dailyRate, &bank, &tax, &pstatus)
 			list = append(list, gin.H{
 				"id": pid, "employee_id": eid, "emp_no": empNo, "name": name, "emp_type": empType, "emp_status": empStatus,
-				"pay_type": payType, "monthly_base": base, "bank_account": bank, "tax_no": tax, "status": pstatus,
+				"pay_type": payType, "monthly_base": base, "daily_rate": dailyRate, "bank_account": bank, "tax_no": tax, "status": pstatus,
 			})
 		}
 		api.OK(c, gin.H{"list": list, "total": len(list)})
@@ -350,47 +376,55 @@ func (s *Services) handleWorkerProfiles(c *gin.Context, action string) bool {
 			api.FailJSON(c, "EMPLOYEE_REQUIRED")
 			return true
 		}
+		EnsurePayWorkerDailyRate(s.DB)
 		payType := strOrDef(body["pay_type"], "piece")
+		if t := normalizePayType(payType); t != "" {
+			payType = t
+		} else {
+			payType = "piece"
+		}
 		base, _ := asFloat(body["monthly_base"])
+		dailyRate, _ := asFloat(body["daily_rate"])
 		bank, tax := strOr(body["bank_account"]), strOr(body["tax_no"])
 		status := strOrDef(body["status"], "active")
 		var exist int
 		_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pay_worker_profile WHERE employee_id=?`, eid).Scan(&exist)
 		if exist == 0 {
-			res, err := s.DB.Exec(`INSERT INTO pay_worker_profile(employee_id, pay_type, monthly_base, bank_account, tax_no, status) VALUES(?,?,?,?,?,?)`,
-				eid, payType, base, bank, tax, status)
+			res, err := s.DB.Exec(`INSERT INTO pay_worker_profile(employee_id, pay_type, monthly_base, daily_rate, bank_account, tax_no, status) VALUES(?,?,?,?,?,?,?)`,
+				eid, payType, base, dailyRate, bank, tax, status)
 			if err != nil {
 				api.FailJSON(c, "DB_ERROR:"+err.Error())
 				return true
 			}
 			id, _ := res.LastInsertId()
-			api.OK(c, gin.H{"id": id, "employee_id": eid, "pay_type": payType, "monthly_base": base})
+			api.OK(c, gin.H{"id": id, "employee_id": eid, "pay_type": payType, "monthly_base": base, "daily_rate": dailyRate})
 			return true
 		}
-		_, err := s.DB.Exec(`UPDATE pay_worker_profile SET pay_type=?, monthly_base=?, bank_account=?, tax_no=?, status=? WHERE employee_id=?`,
-			payType, base, bank, tax, status, eid)
+		_, err := s.DB.Exec(`UPDATE pay_worker_profile SET pay_type=?, monthly_base=?, daily_rate=?, bank_account=?, tax_no=?, status=? WHERE employee_id=?`,
+			payType, base, dailyRate, bank, tax, status, eid)
 		if err != nil {
 			api.FailJSON(c, "DB_ERROR:"+err.Error())
 			return true
 		}
-		api.OK(c, gin.H{"employee_id": eid, "pay_type": payType, "monthly_base": base})
+		api.OK(c, gin.H{"employee_id": eid, "pay_type": payType, "monthly_base": base, "daily_rate": dailyRate})
 		return true
 	case "get":
 		id := paramID(c)
 		var eid, pid int64
 		var payType, bank, tax, status string
-		var base float64
-		err := s.DB.QueryRow(`SELECT id, employee_id, pay_type, COALESCE(monthly_base,0), COALESCE(bank_account,''), COALESCE(tax_no,''), status FROM pay_worker_profile WHERE id=?`, id).
-			Scan(&pid, &eid, &payType, &base, &bank, &tax, &status)
+		var base, dailyRate float64
+		EnsurePayWorkerDailyRate(s.DB)
+		err := s.DB.QueryRow(`SELECT id, employee_id, pay_type, COALESCE(monthly_base,0), COALESCE(daily_rate,0), COALESCE(bank_account,''), COALESCE(tax_no,''), status FROM pay_worker_profile WHERE id=?`, id).
+			Scan(&pid, &eid, &payType, &base, &dailyRate, &bank, &tax, &status)
 		if err != nil {
-			err = s.DB.QueryRow(`SELECT id, employee_id, pay_type, COALESCE(monthly_base,0), COALESCE(bank_account,''), COALESCE(tax_no,''), status FROM pay_worker_profile WHERE employee_id=?`, id).
-				Scan(&pid, &eid, &payType, &base, &bank, &tax, &status)
+			err = s.DB.QueryRow(`SELECT id, employee_id, pay_type, COALESCE(monthly_base,0), COALESCE(daily_rate,0), COALESCE(bank_account,''), COALESCE(tax_no,''), status FROM pay_worker_profile WHERE employee_id=?`, id).
+				Scan(&pid, &eid, &payType, &base, &dailyRate, &bank, &tax, &status)
 			if err != nil {
 				api.FailJSON(c, "NOT_FOUND")
 				return true
 			}
 		}
-		api.OK(c, gin.H{"id": pid, "employee_id": eid, "pay_type": payType, "monthly_base": base, "bank_account": bank, "tax_no": tax, "status": status})
+		api.OK(c, gin.H{"id": pid, "employee_id": eid, "pay_type": payType, "monthly_base": base, "daily_rate": dailyRate, "bank_account": bank, "tax_no": tax, "status": status})
 		return true
 	}
 	return true
@@ -560,10 +594,11 @@ func (s *Services) batchGeneratePayrollSheet(c *gin.Context) bool {
 }
 
 // generatePayrollSheet builds a draft sheet.
-// day=0: monthly (piece from int_piecework_entry + fixed + commission);
-// day>0: daily piece-only pay from int_piecework_entry for that date.
+// day=0: monthly (piece from int_piecework_entry + fixed + daily wage + commission);
+// day>0: daily piece pay and daily-rate attendance for that date.
 func (s *Services) generatePayrollSheet(year, month, day int, workshopID, createdBy int64, force bool) (sheetID int64, docNo string, lineCount int, errMsg string) {
 	EnsurePayrollSchema(s.DB)
+	EnsurePayWorkerDailyRate(s.DB)
 	ensurePayrollPeriodDay(s.DB)
 	if day < 0 || day > 31 {
 		return 0, "", 0, "INVALID_PERIOD_DAY"
@@ -612,7 +647,7 @@ func (s *Services) generatePayrollSheet(year, month, day int, workshopID, create
 	dayExact := payrollPeriodLabel(year, month, day)
 	daily := day > 0
 
-	q := `SELECT e.id, e.emp_type, COALESCE(p.pay_type,''), COALESCE(p.monthly_base,0)
+	q := `SELECT e.id, e.emp_type, COALESCE(p.pay_type,''), COALESCE(p.monthly_base,0), COALESCE(p.daily_rate,0)
 		FROM hr_employee e
 		LEFT JOIN pay_worker_profile p ON p.employee_id=e.id
 		WHERE COALESCE(e.is_deleted,0)=0 AND e.status='active'`
@@ -627,17 +662,18 @@ func (s *Services) generatePayrollSheet(year, month, day int, workshopID, create
 	}
 	defer rows.Close()
 	type empPay struct {
-		eid     int64
-		empType string
-		payType string
-		monthly float64
+		eid       int64
+		empType   string
+		payType   string
+		monthly   float64
+		dailyRate float64
 	}
 	emps := []empPay{}
 	for rows.Next() {
 		var eid int64
 		var empType, payType string
-		var monthly float64
-		_ = rows.Scan(&eid, &empType, &payType, &monthly)
+		var monthly, dailyRate float64
+		_ = rows.Scan(&eid, &empType, &payType, &monthly, &dailyRate)
 		if payType == "" {
 			if empType == "fixed" || empType == "office" {
 				payType = "fixed"
@@ -645,12 +681,12 @@ func (s *Services) generatePayrollSheet(year, month, day int, workshopID, create
 				payType = "piece"
 			}
 		}
-		emps = append(emps, empPay{eid: eid, empType: empType, payType: payType, monthly: monthly})
+		emps = append(emps, empPay{eid: eid, empType: empType, payType: payType, monthly: monthly, dailyRate: dailyRate})
 	}
 
 	for _, e := range emps {
 		var piece, att, comm float64
-		wantPiece := e.payType == "piece" || e.payType == "mixed" || e.empType == "piece" || e.empType == "temp"
+		wantPiece := e.payType == "piece" || e.payType == "mixed" || ((e.empType == "piece" || e.empType == "temp") && e.payType != "daily" && e.payType != "fixed" && e.payType != "commission")
 		if wantPiece {
 			if daily {
 				_ = s.DB.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM int_piecework_entry
@@ -660,7 +696,15 @@ func (s *Services) generatePayrollSheet(year, month, day int, workshopID, create
 					WHERE worker_id=? AND biz_date LIKE ?`, e.eid, monthPrefix+"%").Scan(&piece)
 			}
 		}
-		if !daily && (e.payType == "fixed" || e.payType == "mixed" || e.empType == "fixed" || e.empType == "office") {
+		if e.payType == "daily" {
+			if daily {
+				if s.workerAttendedOn(e.eid, dayExact) {
+					att = e.dailyRate
+				}
+			} else {
+				att = roundMoney(s.workerAttendDaysInMonth(e.eid, year, month) * e.dailyRate)
+			}
+		} else if !daily && (e.payType == "fixed" || e.payType == "mixed" || e.empType == "fixed" || e.empType == "office") {
 			att = e.monthly
 			var workDays, late float64
 			_ = s.DB.QueryRow(`SELECT COALESCE(work_days,0), COALESCE(late_times,0) FROM hr_attendance_month_stat WHERE employee_id=? AND year=? AND month=?`,
@@ -679,11 +723,11 @@ func (s *Services) generatePayrollSheet(year, month, day int, workshopID, create
 		}
 		total := piece + att + comm
 		if daily {
-			if piece == 0 {
+			if piece == 0 && att == 0 {
 				continue
 			}
 		} else if total == 0 && piece == 0 && att == 0 && comm == 0 {
-			if e.monthly == 0 {
+			if e.monthly == 0 && e.dailyRate == 0 {
 				continue
 			}
 		}
@@ -1134,7 +1178,7 @@ func (s *Services) handlePayrollWorkRecords(c *gin.Context) bool {
 				"id": lineID, "sheet_id": sheetID, "doc_no": docNo,
 				"period_year": year, "period_month": month, "period_day": day,
 				"period_ym": payrollPeriodLabel(year, month, day),
-				"status": status, "calc_at": calcAt, "paid_at": paidAt, "emp_type": empType,
+				"status":    status, "calc_at": calcAt, "paid_at": paidAt, "emp_type": empType,
 				"piece_amount": piece, "attendance_amount": att, "commission_amount": comm,
 				"adjust_amount": adj, "total_amount": total,
 			})
@@ -1142,7 +1186,7 @@ func (s *Services) handlePayrollWorkRecords(c *gin.Context) bool {
 	}
 
 	api.OK(c, gin.H{
-		"employee": emp,
+		"employee":  emp,
 		"date_from": from, "date_to": to,
 		"kpi": gin.H{
 			"issue_kg": issueKg, "return_kg": returnKg,

@@ -6,9 +6,9 @@ export type LeanIAGroup = { title: string; domains: string[]; hint: string }
 
 export const LEAN_IA_GROUPS: LeanIAGroup[] = [
   { title: '原料入厂', domains: ['采购管理'], hint: '过磅 · 溯源 · 农户结算' },
-  { title: '生产过站', domains: ['生产管理'], hint: '工艺 · 流水 · 计件' },
+  { title: '生产过站', domains: ['生产管理'], hint: '工艺 · 在制 · 领料 · 日结' },
   { title: '库存成品', domains: ['库存管理', '产品管理'], hint: '板码 · 结存 · 可售' },
-  { title: '销售出货', domains: ['销售管理', '客户管理'], hint: '订单 · 发货 · 出厂结算' },
+  { title: '销售出货', domains: ['销售管理'], hint: '客户 · 跟进商机 · 订单发货' },
   { title: '人财看数', domains: ['工资管理', '财务管理', '人事管理', '统计报表', '系统管理'], hint: '发薪 · 账务 · 驾驶舱' },
 ]
 
@@ -20,7 +20,7 @@ export const LEAN_MENU_GROUPS: Record<string, MenuGroup[]> = {
   ],
   生产管理: [
     { title: '工艺配置', modules: ['工序定义', '工艺流程', '产线班次'] },
-    { title: '计件台账', modules: ['工序流水', '计件工资'] },
+    { title: '现场台账', modules: ['工序在制', '溯源生产', '领料台账', '工序流水', '产量日结'] },
   ],
   库存管理: [
     { title: '现场库存', modules: ['仓管待入库', '板码管理'] },
@@ -30,10 +30,9 @@ export const LEAN_MENU_GROUPS: Record<string, MenuGroup[]> = {
     { title: '产品主数据', modules: ['产品档案', '产品单位管理'] },
   ],
   销售管理: [
+    { title: '客户', modules: ['客户档案', '导入客户', '资源分配', '保护机制', '释放机制', '线索锁定', '线索隐藏'] },
+    { title: '跟进商机', modules: ['客户跟进', '商机管理', '任务提醒'] },
     { title: '订单发货', modules: ['销售订单', '预发货管理', '发货审批', '出厂结算'] },
-  ],
-  客户管理: [
-    { title: '客户档案', modules: ['客户档案'] },
   ],
   工资管理: [
     { title: '工价档案', modules: ['工人信息管理', '工序工资'] },
@@ -57,15 +56,13 @@ export const LEAN_MENU_GROUPS: Record<string, MenuGroup[]> = {
 
 export const ERP_MENU_GROUPS: Record<string, MenuGroup[]> = {
   销售管理: [
+    { title: 'ERP · 客户档案', modules: ['客户档案', '导入客户'] },
+    { title: 'ERP · 跟进商机', modules: ['商机管理', '客户跟进', '任务提醒'] },
+    { title: 'ERP · 线索资源', modules: ['资源分配', '保护机制', '释放机制', '线索锁定', '线索隐藏'] },
     { title: 'ERP · 订单业务', modules: ['销售订单', '自助下单', '修改订单', '订单复购', '我的订单'] },
     { title: 'ERP · 询价报价', modules: ['询价管理', '询价审批', '历史报价查询', '报价计算器', '成本预算'] },
     { title: 'ERP · 发货结算', modules: ['发货审批', '预发货管理', '出厂结算', '单据打印'] },
     { title: 'ERP · 合同与锁价', modules: ['合同管理', '销售锁价', '销售BOM', '数据排行榜'] },
-  ],
-  客户管理: [
-    { title: 'ERP · 客户档案', modules: ['CRM客户管理', '客户档案', '导入客户'] },
-    { title: 'ERP · 跟进商机', modules: ['商机管理', '客户跟进', '任务提醒', '询价管理'] },
-    { title: 'ERP · 线索资源', modules: ['资源分配', '保护机制', '释放机制', '线索锁定', '线索隐藏'] },
   ],
   采购管理: [
     { title: 'MES · 过磅溯源', modules: ['过磅收货', '过磅品种', '过磅流程编排', '溯源码', '原料溯源'] },
@@ -79,7 +76,7 @@ export const ERP_MENU_GROUPS: Record<string, MenuGroup[]> = {
   ],
   生产管理: [
     { title: 'MES · 工艺与班次', modules: ['工序定义', '工艺流程', '产线班次'] },
-    { title: 'MES · 现场执行', modules: ['例外派岗', '灵活派发工单', '车间工作台', '工序在制', '溯源生产', '工序流水', '计件工资', '计件领料表', '退库未用完还仓'] },
+    { title: 'MES · 现场执行', modules: ['例外派岗', '灵活派发工单', '车间工作台', '工序在制', '溯源生产', '领料台账', '工序流水', '产量日结', '计件领料表', '退库未用完还仓'] },
     { title: 'MES · 质量', modules: ['质检管理', '返修单', '废料管理'] },
     { title: 'ERP · 计划与主数据', modules: ['生产任务单', '图纸分发'] },
     { title: 'ERP · 未上线', modules: ['多单整合管理', '联动式领料', '自动BOM', 'MRP物料分析', '委外加工', '受托加工生产流程管控', '成本隐藏', '一单多商品', '进度跟踪'] },

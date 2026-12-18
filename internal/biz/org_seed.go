@@ -150,11 +150,12 @@ func ensureWorkerPayProfile(db *sql.DB, empID int64, payType, bank, tax string, 
 	if payType == "" {
 		payType = "piece"
 	}
+	EnsurePayWorkerDailyRate(db)
 	var n int
 	_ = db.QueryRow(`SELECT COUNT(1) FROM pay_worker_profile WHERE employee_id=?`, empID).Scan(&n)
 	if n == 0 {
-		_, _ = db.Exec(`INSERT INTO pay_worker_profile(employee_id, pay_type, monthly_base, bank_account, tax_no, status)
-			VALUES(?,?,?,?,?,'active')`, empID, payType, monthly, bank, tax)
+		_, _ = db.Exec(`INSERT INTO pay_worker_profile(employee_id, pay_type, monthly_base, daily_rate, bank_account, tax_no, status)
+			VALUES(?,?,?,0,?,?,'active')`, empID, payType, monthly, bank, tax)
 		return
 	}
 	_, _ = db.Exec(`UPDATE pay_worker_profile SET pay_type=?, monthly_base=?, bank_account=?, tax_no=?, status='active' WHERE employee_id=?`,
