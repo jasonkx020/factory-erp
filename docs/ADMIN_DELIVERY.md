@@ -8,12 +8,13 @@
 |------|------|
 | 产线闭环 | **App：过磅 → 溯源进入生产 → 工人领料 → 仓管复磅 → 退库/下道/入库 → 主任确认结束**；Admin：工序在制、溯源生产、领料台账、工序流水、**产量日结**（锁定量并同步 ERP，不发薪）。现场录入仅 App。工艺流程与过磅流程编排共用同一套 Admin 画布 |
 | 数据血缘 | 层层有父单；库存改动走统一过账；确认结束前物料必须退净或转下道；`GET /production/lineage` 上下可查 |
-| 库存口径 | **可用** = on_hand − reservation；**可售**仅成品仓；原料按板领料；WIP 以 `pd_process_issue` 为准；发货 `assertSellableShip` + `PostStockMove`；旧 `AfterReportWork` 旁路不计经营量 |
+| 库存口径 | **可用** = on_hand − reservation；**可售**仅成品仓；原料按板领料；WIP 以 `pd_process_issue` 为准；发货 `assertSellableShip` + `PostStockMove`；旧 `AfterReportWork` 旁路不计经营量。已过账流水作废时另开冲销单并回滚结存。工序利用率以溯源级 `pd_trace_process_yield` 为准，板级出成表停写 |
 | 销售 CRM 与出货 | lean 含客户档案、导入/分配/保护/公海、跟进、商机、任务提醒，以及销售订单、预发货、发货、出厂结算；发货扣库存走 `PostStockMove` |
 | lean IA | 工作台「精简五组」：原料入厂 / 生产过站 / 库存成品 / 销售出货 / 人财看数；老板驾驶舱四指标（入厂/在制/可售/待付）可下钻 |
 | 原料收购 | 同产品能力包：**App「供应商录入」+过磅+入厂**（个人/企业 KYC）；单据挂 `supplier_id`；Admin「供应商录入」查补去重、「农户结算」核价支付。微信扫码自建档为后续可选，本期不做 |
 | 采购任务 | **Admin 下发今日目标**（物料/数量/负责人/截止；可选供应商，填了则过磅直接绑定）；**App 收货·任务** 去过磅/认领/完成。未指定供应商时现场过磅须补填。不自动累计过磅量 |
 | 证件 OCR | 可插拔：`ocr.enabled` + `provider=mock|baidu`；接口 `POST /hr/id-card/ocr`、`/purchase/ocr/id-card`、`/purchase/ocr/business-license`。未配置返回 `OCR_NOT_CONFIGURED`（App 手填）。百度密钥：`ocr.baidu` 或 `ERP_OCR_BAIDU_API_KEY` / `ERP_OCR_BAIDU_SECRET_KEY` |
+| 磅显 OCR | `POST /purchase/ocr/scale` 只写草稿和原图证据；未配置或提供方不支持磅显时返回 `OCR_NOT_CONFIGURED`。人工确认走 `POST /purchase/weigh-tickets/{id}/ocr-confirm`。详情回读 `ocr_draft_json` |
 | 结算发薪 | 农户结算、工序工价、工资批量/薪酬核算、工人档案。临时工可计件日结或按出勤日工资 |
 | 基本账 | 资金账户/流水/核单/科目/凭证/**发票**/月结/报表；业务确认同步写流水+简易凭证 |
 | 税务辅助 | 纳税人档案（小规模/一般）、进销项发票拆税过账、增值税台账/申报工作底稿导出、票账核对（**辅助填报电子税务局，非税局认证开票软件**；不对接税控/数电票 API） |

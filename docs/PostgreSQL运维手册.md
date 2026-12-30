@@ -523,10 +523,9 @@ SELECT pg_size_pretty(pg_database_size('erp_factory'));
 
 | 路径 | 说明 |
 |------|------|
-| `migrations/erp/schema.sql` | 全量基线 |
+| `migrations/erp/schema.sql` | PostgreSQL 全量基线 |
 | `migrations/erp/data-dev.sql` | 仅开发种子 |
 | `migrations/erp/upgrades/README.md` | 增量规范 |
-| `migrations/erp/archive/` | 历史 SQLite/MySQL 脚本（只读） |
 | `configs/erp.dev.yaml` | 开发（可 `init_schema: true`） |
 | `configs/erp.prod.example.yaml` | 生产模板 |
 | `docker-compose.yml` | 本地 Postgres 服务 |

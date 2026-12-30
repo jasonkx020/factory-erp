@@ -93,8 +93,7 @@ func (s *Services) snapshotBiz(bizType string, id int64) gin.H {
 func (s *Services) voidBiz(bizType string, id int64) error {
 	switch bizType {
 	case "weigh_ticket":
-		_, err := s.DB.Exec(`UPDATE pur_weigh_ticket SET status='void', updated_at=NOW() WHERE id=?`, id)
-		return err
+		return s.voidWeighTicketCascade(id)
 	case "inbound_arrival":
 		_, err := s.DB.Exec(`UPDATE pur_inbound_arrival SET status='void', updated_at=NOW() WHERE id=?`, id)
 		return err

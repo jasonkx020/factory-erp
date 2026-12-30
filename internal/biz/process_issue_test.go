@@ -19,6 +19,8 @@ func openIssueDB(t *testing.T) *Services {
 			work_done_at TIMESTAMPTZ, work_done_by BIGINT DEFAULT 0,
 			pending_return_kg DOUBLE PRECISION DEFAULT 0, pending_reweigh_kg DOUBLE PRECISION DEFAULT 0,
 			pending_photo_url TEXT DEFAULT '', pending_return_by BIGINT DEFAULT 0, pending_remark TEXT DEFAULT '',
+			source TEXT DEFAULT '', from_location_type TEXT DEFAULT '', from_process_id BIGINT DEFAULT 0, to_process_id BIGINT DEFAULT 0,
+			warehouse_id BIGINT DEFAULT 0, assigned_board_code TEXT DEFAULT '',
 			created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW())`,
 		`CREATE TEMP TABLE IF NOT EXISTS pd_process_move(
 			id BIGSERIAL PRIMARY KEY, board_id BIGINT, board_code TEXT, trace_code TEXT,
@@ -63,6 +65,9 @@ func openIssueDB(t *testing.T) *Services {
 			t.Fatalf("issue schema: %v\n%s", err, s)
 		}
 	}
+	bumpTempSerials(t, db, "pd_process_issue", "pd_process_move", "pd_process_move_alloc",
+		"pd_board_process_yield", "pd_trace_process_yield", "pd_station_flow_log",
+		"hr_employee", "pay_process_wage_rate", "inv_board_code")
 	return &Services{DB: db}
 }
 
@@ -136,8 +141,9 @@ func TestBoardIssueReturnMovePiecework(t *testing.T) {
 	}
 	board, _ = s.loadBoardByCode("BX-SMOKE")
 	fromWip := roundKg(board.Weight + s.processOpenKg(board.ID, 1) + s.poolOpenKg(board.ID, 1))
-	if fromWip != 70 {
-		t.Fatalf("from wip want 70 got %v (process=%d weight=%v)", fromWip, board.ProcessID, board.Weight)
+	// next 30 转到工序 2，stock_in 再从工序 1 出 30，源工序在制剩 40。
+	if fromWip != 40 {
+		t.Fatalf("from wip want 40 got %v (process=%d weight=%v)", fromWip, board.ProcessID, board.Weight)
 	}
 	child, errMsg := s.loadBoardByCode(newCode)
 	if errMsg != "" || child == nil {
@@ -293,6 +299,7 @@ func TestBoardYieldSnapshotOnceAndNoDoubleCount(t *testing.T) {
 	if _, fail := s.closeBoard(b2, false); fail != "" {
 		t.Fatalf("close board2: %s", fail)
 	}
+	s.snapshotTraceYield("T-ISSUE")
 	var traceIn float64
 	_ = s.DB.QueryRow(`SELECT COUNT(1), COALESCE(SUM(input_kg),0) FROM pd_trace_process_yield WHERE trace_code='T-ISSUE' AND process_id=1`).Scan(&traceN, &traceIn)
 	if traceN != 1 {
@@ -393,6 +400,7 @@ func TestBoardCloseYieldSnapshot(t *testing.T) {
 	if _, fail := s.closeBoard(board, true); fail != "" {
 		t.Fatalf("close confirm_loss: %s", fail)
 	}
+	s.snapshotTraceYield("T-ISSUE")
 	board, _ = s.loadBoardByCode("BX-SMOKE")
 	if board.Status != "finished" {
 		t.Fatalf("confirm_loss must finish board, got %s", board.Status)
@@ -447,6 +455,7 @@ func TestBoardCloseYieldSnapshot(t *testing.T) {
 	if _, fail := s.closeBoard(b2, true); fail != "" {
 		t.Fatalf("close b2: %s", fail)
 	}
+	s.snapshotTraceYield("T-LB")
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pd_board_process_yield WHERE board_id=?`, b2.ID).Scan(&yieldN)
 	if yieldN != 0 {
 		t.Fatalf("b2 must not write board yield, got %d", yieldN)

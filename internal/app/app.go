@@ -107,6 +107,7 @@ func New(cfgPath string) (*App, error) {
 		biz.EnsureDomainPermissions(db.SQL)
 		biz.EnsurePayWorkerDailyRate(db.SQL)
 		biz.EnsureShiftPlanSchema(db.SQL)
+		biz.EnsureWeighConsistencySchema(db.SQL)
 		biz.EnsureDemoRoleUsers(db.SQL)
 		biz.EnsureRoutingStepStationColumns(db.SQL)
 		if cfg.Seed.DemoEnabled() {
@@ -172,6 +173,7 @@ func New(cfgPath string) (*App, error) {
 	apigen.RegisterSalesExtra(v1, h)
 	apigen.RegisterInventoryExtra(v1, h)
 	apigen.RegisterFinanceExtra(v1, h)
+	apigen.RegisterReportExtra(v1, h)
 	apigen.RegisterWorkflowExtra(v1, h)
 	apigen.RegisterPlantingExtra(v1, h)
 	apigen.RegisterIntegration(v1, h)

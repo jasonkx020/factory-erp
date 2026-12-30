@@ -80,14 +80,14 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 		args = append(args, farmerID, farmerID)
 	}
 	if supplierID > 0 {
-		where += ` AND EXISTS (
+		where += ` AND (COALESCE(c.supplier_id,0)=? OR EXISTS (
 			SELECT 1 FROM pur_weigh_ticket w
 			WHERE UPPER(w.batch_no)=UPPER(c.code)
 			  AND LOWER(COALESCE(w.receive_kind,''))='gate'
 			  AND COALESCE(w.is_deleted,0)=0
 			  AND COALESCE(w.supplier_id,0)=?
-		)`
-		args = append(args, supplierID)
+		))`
+		args = append(args, supplierID, supplierID)
 	}
 	// 业务日可选。Admin 传 all_dates=1（或带 keyword/农户筛选）可跨日查看 App 入厂生成的码。
 	allDates := strings.EqualFold(strings.TrimSpace(c.Query("all_dates")), "1") ||
@@ -126,7 +126,7 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 	args = append(args, pageSize, (pageNum-1)*pageSize)
 	rows, err := s.DB.Query(`SELECT c.id, c.code, c.biz_date, c.seq_no, c.lot_no, c.status,
 		COALESCE(c.weigh_ticket_id,0), COALESCE(c.first_weigh_ticket_id,0),
-		COALESCE(c.farmer_id,0), COALESCE(f.name,''), COALESCE(c.product_id,0), COALESCE(p.name,''),
+		COALESCE(c.farmer_id,0), COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), ''), COALESCE(c.product_id,0), COALESCE(p.name,''),
 		COALESCE(c.variety,''), c.created_at, COALESCE(c.used_at,''), COALESCE(c.ended_at,''),
 		COALESCE((
 			SELECT COALESCE(NULLIF(w.party_name,''), NULLIF(s.name,''), '')
@@ -137,7 +137,7 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 			  AND COALESCE(w.is_deleted,0)=0
 			ORDER BY w.id DESC LIMIT 1
 		),''),
-		COALESCE((
+		COALESCE(NULLIF(c.supplier_id,0), (
 			SELECT COALESCE(w.supplier_id,0)
 			FROM pur_weigh_ticket w
 			WHERE UPPER(w.batch_no)=UPPER(c.code)
@@ -147,6 +147,7 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 		),0)
 		FROM pur_trace_batch_code c
 		LEFT JOIN pur_farmer f ON f.id=c.farmer_id
+		LEFT JOIN pur_supplier sup ON sup.id=c.supplier_id
 		LEFT JOIN prd_product p ON p.id=c.product_id
 		`+where+` ORDER BY `+orderBy+` LIMIT ? OFFSET ?`, args...)
 	if err != nil {
@@ -172,7 +173,7 @@ func (s *Services) listTraceBatchCodes(c *gin.Context) bool {
 			"weigh_ticket_id": wtID, "first_weigh_ticket_id": firstID,
 			"farmer_id": fid, "farmer_name": farmerName, "party_name": displayParty,
 			"supplier_id": sid,
-			"product_id": productID, "product_name": productName, "variety": variety,
+			"product_id":  productID, "product_name": productName, "variety": variety,
 			"created_at": created, "used_at": used, "ended_at": ended,
 		})
 	}
@@ -245,15 +246,17 @@ func (s *Services) mergeTraceBindingInto(out gin.H, code string) {
 	bind, errCode := s.resolveGateBindingByBatch(code)
 	if errCode != "" {
 		// pool-level lock as fallback
-		var farmerID, productID int64
+		var farmerID, supplierID, productID int64
 		var variety, farmerName, productName string
-		_ = s.DB.QueryRow(`SELECT COALESCE(c.farmer_id,0), COALESCE(f.name,''), COALESCE(c.product_id,0), COALESCE(p.name,''), COALESCE(c.variety,'')
+		_ = s.DB.QueryRow(`SELECT COALESCE(c.farmer_id,0), COALESCE(c.supplier_id,0), COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), ''), COALESCE(c.product_id,0), COALESCE(p.name,''), COALESCE(c.variety,'')
 			FROM pur_trace_batch_code c
 			LEFT JOIN pur_farmer f ON f.id=c.farmer_id
+			LEFT JOIN pur_supplier sup ON sup.id=c.supplier_id
 			LEFT JOIN prd_product p ON p.id=c.product_id
-			WHERE c.code=?`, code).Scan(&farmerID, &farmerName, &productID, &productName, &variety)
-		if farmerID > 0 {
+			WHERE c.code=?`, code).Scan(&farmerID, &supplierID, &farmerName, &productID, &productName, &variety)
+		if farmerID > 0 || supplierID > 0 {
 			out["farmer_id"] = farmerID
+			out["supplier_id"] = supplierID
 			out["farmer_name"] = farmerName
 			out["party_name"] = farmerName
 			out["product_id"] = productID
@@ -371,7 +374,7 @@ func (s *Services) validateTraceBatchForStockin(code string) (gin.H, string) {
 	}
 	out := gin.H{
 		"code": code, "valid": true, "status": status, "status_label": traceBatchStatusLabel(status),
-		"receive_kind": "stockin",
+		"receive_kind":   "stockin",
 		"gate_ticket_id": bind["gate_ticket_id"], "farmer_id": bind["farmer_id"],
 		"farmer_name": bind["farmer_name"], "party_name": bind["party_name"],
 		"party_mobile": bind["party_mobile"], "origin": bind["origin"],
@@ -390,37 +393,56 @@ func (s *Services) resolveGateBindingByBatch(batchNo string) (gin.H, string) {
 		return nil, "BATCH_NO_REQUIRED"
 	}
 	// Prefer pool-level lock when present
-	var lockFarmer, lockProduct, firstTicket int64
+	var lockFarmer, lockSupplier, lockProduct, firstTicket int64
 	var lockVariety string
-	_ = s.DB.QueryRow(`SELECT COALESCE(farmer_id,0), COALESCE(product_id,0), COALESCE(variety,''), COALESCE(first_weigh_ticket_id,0)
-		FROM pur_trace_batch_code WHERE code=?`, batchNo).Scan(&lockFarmer, &lockProduct, &lockVariety, &firstTicket)
+	_ = s.DB.QueryRow(`SELECT COALESCE(farmer_id,0), COALESCE(supplier_id,0), COALESCE(product_id,0), COALESCE(variety,''), COALESCE(first_weigh_ticket_id,0)
+		FROM pur_trace_batch_code WHERE code=?`, batchNo).Scan(&lockFarmer, &lockSupplier, &lockProduct, &lockVariety, &firstTicket)
 
-	var gateID, farmerID, productID int64
+	var gateID, farmerID, supplierID, productID int64
 	var partyName, partyMobile, origin, channel, farmerName, variety, grade, plate, recvAddr string
 	var unitPrice float64
-	err := s.DB.QueryRow(`SELECT w.id, COALESCE(w.farmer_id,0), COALESCE(w.party_name,''), COALESCE(w.party_mobile,''),
-		COALESCE(w.origin,''), COALESCE(w.channel,''), COALESCE(f.name,''),
+	err := s.DB.QueryRow(`SELECT w.id, COALESCE(w.farmer_id,0), COALESCE(w.supplier_id,0), COALESCE(w.party_name,''), COALESCE(w.party_mobile,''),
+		COALESCE(w.origin,''), COALESCE(w.channel,''), COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), ''),
 		COALESCE(w.product_id,0), COALESCE(w.variety,''), COALESCE(w.grade,''),
 		COALESCE(w.unit_price,0), COALESCE(w.plate_no,''), COALESCE(w.receive_address,'')
 		FROM pur_weigh_ticket w
 		LEFT JOIN pur_farmer f ON f.id=w.farmer_id
+		LEFT JOIN pur_supplier sup ON sup.id=w.supplier_id
 		WHERE UPPER(w.batch_no)=? AND LOWER(COALESCE(w.receive_kind,''))='gate'
 		  AND COALESCE(w.is_deleted,0)=0
 		ORDER BY CASE WHEN LOWER(w.status) IN ('weighed','stocked','gate_accepted') THEN 0 ELSE 1 END, w.id DESC
 		LIMIT 1`, batchNo).
-		Scan(&gateID, &farmerID, &partyName, &partyMobile, &origin, &channel, &farmerName,
+		Scan(&gateID, &farmerID, &supplierID, &partyName, &partyMobile, &origin, &channel, &farmerName,
 			&productID, &variety, &grade, &unitPrice, &plate, &recvAddr)
 	if err != nil || gateID <= 0 {
-		if lockFarmer > 0 {
+		if lockSupplier > 0 || lockFarmer > 0 {
 			var fn string
-			_ = s.DB.QueryRow(`SELECT COALESCE(name,'') FROM pur_farmer WHERE id=?`, lockFarmer).Scan(&fn)
-			farmerID, farmerName, variety, productID = lockFarmer, fn, lockVariety, lockProduct
+			if lockSupplier > 0 {
+				_ = s.DB.QueryRow(`SELECT COALESCE(name,'') FROM pur_supplier WHERE id=?`, lockSupplier).Scan(&fn)
+			}
+			if fn == "" && lockFarmer > 0 {
+				_ = s.DB.QueryRow(`SELECT COALESCE(name,'') FROM pur_farmer WHERE id=?`, lockFarmer).Scan(&fn)
+			}
+			farmerID, supplierID, farmerName, variety, productID = lockFarmer, lockSupplier, fn, lockVariety, lockProduct
 			gateID = firstTicket
 		} else {
 			return nil, "GATE_BINDING_REQUIRED"
 		}
 	}
-	if lockFarmer > 0 {
+	if lockSupplier > 0 {
+		supplierID = lockSupplier
+		if lockVariety != "" {
+			variety = lockVariety
+		}
+		if lockProduct > 0 {
+			productID = lockProduct
+		}
+		var fn string
+		_ = s.DB.QueryRow(`SELECT COALESCE(name,'') FROM pur_supplier WHERE id=?`, lockSupplier).Scan(&fn)
+		if fn != "" {
+			farmerName = fn
+		}
+	} else if lockFarmer > 0 {
 		farmerID = lockFarmer
 		if lockVariety != "" {
 			variety = lockVariety
@@ -457,6 +479,7 @@ func (s *Services) resolveGateBindingByBatch(batchNo string) (gin.H, string) {
 	return gin.H{
 		"gate_ticket_id":  gateID,
 		"farmer_id":       farmerID,
+		"supplier_id":     supplierID,
 		"farmer_name":     farmerName,
 		"party_name":      partyName,
 		"party_mobile":    partyMobile,
@@ -501,14 +524,14 @@ func (s *Services) validateTraceBatchCode(code string, ticketID int64) (bool, st
 	return true, status
 }
 
-func (s *Services) occupyTraceBatchCode(code string, ticketID, userID, farmerID, productID int64, variety string) error {
+func (s *Services) occupyTraceBatchCode(code string, ticketID, userID, supplierID, farmerID, productID int64, variety string) error {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	s.expireStaleTraceBatchReservations()
 	var st string
-	var lockFarmer, lockProduct int64
+	var lockFarmer, lockSupplier, lockProduct int64
 	var lockVariety string
-	err := s.DB.QueryRow(`SELECT status, COALESCE(farmer_id,0), COALESCE(product_id,0), COALESCE(variety,'')
-		FROM pur_trace_batch_code WHERE code=?`, code).Scan(&st, &lockFarmer, &lockProduct, &lockVariety)
+	err := s.DB.QueryRow(`SELECT status, COALESCE(farmer_id,0), COALESCE(supplier_id,0), COALESCE(product_id,0), COALESCE(variety,'')
+		FROM pur_trace_batch_code WHERE code=?`, code).Scan(&st, &lockFarmer, &lockSupplier, &lockProduct, &lockVariety)
 	if err != nil {
 		return fmt.Errorf("BATCH_CODE_NOT_FOUND")
 	}
@@ -519,7 +542,10 @@ func (s *Services) occupyTraceBatchCode(code string, ticketID, userID, farmerID,
 		return fmt.Errorf("BATCH_CODE_VOID")
 	}
 	if isTraceBatchInProgress(st) {
-		if lockFarmer > 0 && farmerID > 0 && farmerID != lockFarmer {
+		if lockSupplier > 0 && supplierID > 0 && supplierID != lockSupplier {
+			return fmt.Errorf("TRACE_SUPPLIER_LOCKED")
+		}
+		if lockSupplier == 0 && lockFarmer > 0 && farmerID > 0 && farmerID != lockFarmer {
 			return fmt.Errorf("TRACE_FARMER_LOCKED")
 		}
 		if lockProduct > 0 && productID > 0 && productID != lockProduct {
@@ -543,11 +569,11 @@ func (s *Services) occupyTraceBatchCode(code string, ticketID, userID, farmerID,
 	// First occupy: available or reserved by current user
 	res, err := s.DB.Exec(`UPDATE pur_trace_batch_code
 		SET status='in_progress', weigh_ticket_id=?, first_weigh_ticket_id=COALESCE(NULLIF(first_weigh_ticket_id,0),?),
-			farmer_id=?, product_id=?, variety=?, used_at=NOW(), reserved_by=NULL, reserved_at=NULL
+			farmer_id=?, supplier_id=?, product_id=?, variety=?, used_at=NOW(), reserved_by=NULL, reserved_at=NULL
 		WHERE code=? AND (
 			status='available'
 			OR (status='reserved' AND (reserved_by=? OR COALESCE(reserved_by,0)=0))
-		)`, ticketID, ticketID, nullIf0(farmerID), nullIf0(productID), variety, code, userID)
+		)`, ticketID, ticketID, nullIf0(farmerID), nullIf0(supplierID), nullIf0(productID), variety, code, userID)
 	if err != nil {
 		return err
 	}
@@ -568,7 +594,7 @@ func (s *Services) releaseTraceBatchCode(ticketID int64) {
 	if err != nil || code == "" {
 		// fallback: match by ticket column only
 		_, _ = s.DB.Exec(`UPDATE pur_trace_batch_code SET status='available', weigh_ticket_id=NULL, used_at=NULL,
-			reserved_by=NULL, reserved_at=NULL, farmer_id=NULL, product_id=NULL, variety=NULL, first_weigh_ticket_id=NULL
+			reserved_by=NULL, reserved_at=NULL, farmer_id=NULL, supplier_id=NULL, product_id=NULL, variety=NULL, first_weigh_ticket_id=NULL
 			WHERE weigh_ticket_id=? AND status IN ('in_progress','used')`, ticketID)
 		return
 	}
@@ -578,7 +604,7 @@ func (s *Services) releaseTraceBatchCode(ticketID int64) {
 	var remain int
 	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM pur_weigh_ticket
 		WHERE UPPER(batch_no)=? AND LOWER(COALESCE(receive_kind,''))='gate'
-		  AND COALESCE(is_deleted,0)=0 AND id<>?`, code, ticketID).Scan(&remain)
+		  AND COALESCE(is_deleted,0)=0 AND COALESCE(status,'')<>'void' AND id<>?`, code, ticketID).Scan(&remain)
 	if remain > 0 {
 		// keep binding; point last ticket to another remaining gate ticket
 		var otherID int64
@@ -591,7 +617,7 @@ func (s *Services) releaseTraceBatchCode(ticketID int64) {
 		return
 	}
 	_, _ = s.DB.Exec(`UPDATE pur_trace_batch_code SET status='available', weigh_ticket_id=NULL, used_at=NULL,
-		reserved_by=NULL, reserved_at=NULL, farmer_id=NULL, product_id=NULL, variety=NULL,
+		reserved_by=NULL, reserved_at=NULL, farmer_id=NULL, supplier_id=NULL, product_id=NULL, variety=NULL,
 		first_weigh_ticket_id=NULL, ended_at=NULL, ended_by=NULL
 		WHERE code=? AND status IN ('in_progress','used')`, code)
 }

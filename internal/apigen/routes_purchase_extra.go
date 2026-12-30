@@ -31,6 +31,8 @@ func RegisterPurchaseExtra(r *gin.RouterGroup, h Handler) {
 
 	r.POST("/biz/uploads", h.Dispatch("POST", "/api/v1/biz/uploads", "/biz/uploads", "biz/uploads", "create"))
 
+	r.POST("/purchase/ocr/scale", h.Dispatch("POST", "/api/v1/purchase/ocr/scale", "/purchase/ocr/scale", "purchase/weigh-tickets", "create"))
+	r.POST("/purchase/weigh-tickets/:id/ocr-confirm", h.Dispatch("POST", "/api/v1/purchase/weigh-tickets/{id}/ocr-confirm", "/purchase/weigh-tickets/:id/ocr-confirm", "purchase/weigh-tickets", "action:ocr-confirm"))
 	r.POST("/purchase/ocr/id-card", h.Dispatch("POST", "/api/v1/purchase/ocr/id-card", "/purchase/ocr/id-card", "purchase/suppliers", "create"))
 	r.POST("/purchase/ocr/business-license", h.Dispatch("POST", "/api/v1/purchase/ocr/business-license", "/purchase/ocr/business-license", "purchase/suppliers", "create"))
 

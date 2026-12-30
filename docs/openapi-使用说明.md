@@ -19,7 +19,7 @@
 | 字段 | snake_case；分页 `page_num` / `page_size` |
 | 权限码 | `核心功能:功能模块:动作` |
 | 分期标注 | `x-erp-phase`：`1` / `2` / `3`；`x-erp-module` 对齐核心功能表模块名 |
-| 数据库 | 开发 SQLite，生产 MySQL（与契约无关） |
+| 数据库 | 仅 PostgreSQL（与契约无关） |
 
 ---
 
@@ -132,7 +132,7 @@ npx @redocly/cli lint docs/openapi3.0-加工厂ERP.yaml
 
 1. 先改本 YAML，再 `go run ./cmd/erp-tools gen-routes`
 2. 再改 `internal/{domain}` handler；未实现接口可返回 `NOT_IMPLEMENTED`
-3. 本地默认 SQLite：`go run ./cmd/erp-api`（端口 **18080**）
+3. 本地启动：`go run ./cmd/erp-api`（端口 **18080**，默认读 `configs/erp.dev.yaml` 的 PostgreSQL）
 4. 演示账号：`admin` / `admin123`（仅开发种子）
 5. 门禁：`go run ./cmd/erp-tools openapi-coverage` 须退出码 0
 

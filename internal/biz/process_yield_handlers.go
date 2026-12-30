@@ -60,6 +60,14 @@ func (s *Services) snapshotTraceYield(trace string) {
 	if trace == "" {
 		return
 	}
+	var unfinished int
+	_ = s.DB.QueryRow(`SELECT COUNT(1) FROM inv_board_code
+		WHERE COALESCE(is_deleted,0)=0 AND UPPER(COALESCE(trace_code,''))=UPPER(?)
+		  AND COALESCE(parent_board_id,0)=0
+		  AND COALESCE(status,'') NOT IN ('finished','destroyed','void')`, trace).Scan(&unfinished)
+	if unfinished > 0 {
+		return
+	}
 
 	inRows, err := s.DB.Query(`SELECT i.process_id, COALESCE(SUM(i.issue_kg - i.returned_kg),0)
 		FROM pd_process_issue i
@@ -136,7 +144,7 @@ func (s *Services) handleProcessYields(c *gin.Context, method, openapiPath, acti
 	if strings.Contains(openapiPath, "/traces") {
 		return s.listTraceProcessYields(c)
 	}
-	// Board-level yield is discontinued; keep route for compat with empty page.
+	// 板级出成已停写，利用率以溯源级 pd_trace_process_yield 为准；本路由仅兼容返回空页。
 	return s.listBoardProcessYields(c)
 }
 

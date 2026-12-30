@@ -128,7 +128,7 @@ func (s *Services) applyReportWorkConfirm(c *gin.Context, id int64, body map[str
 		_, _ = tx.Exec(`INSERT INTO pd_scrap_record(doc_no, process_id, product_id, qty, weight, disposition, status, scrap_type)
 			VALUES(?,?,?,?,?, 'process_loss','recorded',?)`,
 			fmt.Sprintf("SCR-%d-%d", id, time.Now().UnixNano()%1e6), pid, scrapPID, loss, loss, scrapType)
-		box := strOr(m["scan_code"])
+		box := s.resolveProcessLossBox(m)
 		if box != "" {
 			move, ok := s.processLossMove(id, box, loss)
 			if ok {
@@ -223,6 +223,41 @@ func (s *Services) voidReportWorkDraft(c *gin.Context) bool {
 	return true
 }
 
+func (s *Services) resolveProcessLossBox(m gin.H) string {
+	box := strings.TrimSpace(strOr(m["scan_code"]))
+	if box != "" {
+		return box
+	}
+	trace := strings.TrimSpace(strOr(m["trace_code"]))
+	if trace == "" {
+		woID := asInt64Or0(m["work_order_id"])
+		if woID == 0 {
+			did := asInt64Or0(m["dispatch_id"])
+			if did > 0 {
+				_ = s.DB.QueryRow(`SELECT COALESCE(work_order_id,0) FROM pd_dispatch WHERE id=?`, did).Scan(&woID)
+			}
+		}
+		if woID > 0 {
+			_ = s.DB.QueryRow(`SELECT COALESCE(code,''), COALESCE(trace_code,'') FROM inv_board_code WHERE work_order_id=? AND COALESCE(is_deleted,0)=0 ORDER BY id LIMIT 1`, woID).
+				Scan(&box, &trace)
+			if box != "" {
+				return box
+			}
+		}
+		if trace == "" && woID > 0 {
+			_ = s.DB.QueryRow(`SELECT COALESCE(trace_code,'') FROM pd_process_issue WHERE process_id=? AND COALESCE(trace_code,'')<>'' ORDER BY id DESC LIMIT 1`, asInt64Or0(m["process_id"])).Scan(&trace)
+		}
+	}
+	if trace != "" {
+		_ = s.DB.QueryRow(`SELECT code FROM inv_board_code WHERE UPPER(COALESCE(trace_code,''))=? AND COALESCE(is_deleted,0)=0 ORDER BY id LIMIT 1`, strings.ToUpper(trace)).Scan(&box)
+		if box != "" {
+			return box
+		}
+		return trace
+	}
+	return ""
+}
+
 func (s *Services) processLossMove(reportID int64, boxCode string, loss float64) (integration.StockMove, bool) {
 	if loss <= 0 || strings.TrimSpace(boxCode) == "" {
 		return integration.StockMove{}, false
@@ -230,7 +265,14 @@ func (s *Services) processLossMove(reportID int64, boxCode string, loss float64)
 	var productID, wh int64
 	_ = s.DB.QueryRow(`SELECT product_id, COALESCE(warehouse_id,1) FROM inv_board_code WHERE code=?`, boxCode).Scan(&productID, &wh)
 	if productID == 0 {
+		_ = s.DB.QueryRow(`SELECT product_id, COALESCE(warehouse_id,1) FROM inv_board_code WHERE UPPER(COALESCE(trace_code,''))=? AND COALESCE(is_deleted,0)=0 ORDER BY id LIMIT 1`,
+			strings.ToUpper(boxCode)).Scan(&productID, &wh)
+	}
+	if productID == 0 {
 		productID = 1
+	}
+	if wh == 0 {
+		wh = 1
 	}
 	return integration.StockMove{
 		IdempotencyKey: fmt.Sprintf("process-loss:%d", reportID),

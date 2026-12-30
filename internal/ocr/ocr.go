@@ -1,6 +1,7 @@
-// Package ocr provides pluggable ID-card / business-license recognition.
+// Package ocr provides pluggable ID-card / business-license / scale-display recognition.
 // When disabled or misconfigured, callers should return OCR_NOT_CONFIGURED
 // so clients can fall back to manual entry.
+// Scale OCR must not invent weights: unrecognized images return an empty draft.
 package ocr
 
 import (
@@ -12,6 +13,7 @@ import (
 const (
 	KindIDCard          = "id-card"
 	KindBusinessLicense = "business-license"
+	KindScale           = "scale"
 
 	SideFront = "front"
 	SideBack  = "back"
@@ -38,11 +40,26 @@ type BusinessLicenseResult struct {
 	RawHint     string `json:"message,omitempty"`
 }
 
+// ScaleResult is a draft reading of a weighbridge display. Weight stays 0 until a provider actually reads it.
+type ScaleResult struct {
+	Weight     float64 `json:"weight"`
+	Unit       string  `json:"unit,omitempty"`
+	RawText    string  `json:"raw_text,omitempty"`
+	Recognized bool    `json:"recognized"`
+	Provider   string  `json:"provider,omitempty"`
+	RawHint    string  `json:"message,omitempty"`
+}
+
 // Provider recognizes document images.
 type Provider interface {
 	Name() string
 	RecognizeIDCard(ctx context.Context, image []byte, side string) (*IDCardResult, error)
 	RecognizeBusinessLicense(ctx context.Context, image []byte) (*BusinessLicenseResult, error)
+}
+
+// ScaleProvider is optional. Providers without a real scale reader must not invent numbers.
+type ScaleProvider interface {
+	RecognizeScale(ctx context.Context, image []byte) (*ScaleResult, error)
 }
 
 // ErrNotConfigured means OCR is off or credentials missing — client should hand-fill.
@@ -53,8 +70,8 @@ var ErrInvalidImage = fmt.Errorf("INVALID_IMAGE")
 
 // Config mirrors config.OCRConfig fields needed by providers.
 type Config struct {
-	Enabled    bool
-	Provider   string
+	Enabled        bool
+	Provider       string
 	BaiduAPIKey    string
 	BaiduSecretKey string
 }
@@ -128,6 +145,28 @@ func (s *Service) RecognizeIDCard(ctx context.Context, image []byte, side string
 		if res.Provider == "" {
 			res.Provider = s.p.Name()
 		}
+	}
+	return res, nil
+}
+
+// RecognizeScale runs weighbridge display OCR. Missing scale support returns ErrNotConfigured.
+func (s *Service) RecognizeScale(ctx context.Context, image []byte) (*ScaleResult, error) {
+	if s == nil || s.p == nil {
+		return nil, ErrNotConfigured
+	}
+	sp, ok := s.p.(ScaleProvider)
+	if !ok {
+		return nil, ErrNotConfigured
+	}
+	if len(image) == 0 {
+		return nil, ErrInvalidImage
+	}
+	res, err := sp.RecognizeScale(ctx, image)
+	if err != nil {
+		return nil, err
+	}
+	if res != nil && res.Provider == "" {
+		res.Provider = s.p.Name()
 	}
 	return res, nil
 }

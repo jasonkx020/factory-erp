@@ -15,6 +15,10 @@ import (
 func (s *Services) handlePurchase(c *gin.Context, method, openapiPath, resourceKey, action string) bool {
 	s.ensureSupplierKYCColumns()
 	switch {
+	case strings.HasPrefix(openapiPath, "/api/v1/purchase/ocr/scale"):
+		return s.respondScaleOCR(c)
+	case strings.Contains(openapiPath, "/ocr-confirm"):
+		return s.confirmScaleOCRDraft(c)
 	case strings.HasPrefix(openapiPath, "/api/v1/purchase/ocr/id-card"):
 		return s.handlePurchaseOCR(c, "id-card")
 	case strings.HasPrefix(openapiPath, "/api/v1/purchase/ocr/business-license"):

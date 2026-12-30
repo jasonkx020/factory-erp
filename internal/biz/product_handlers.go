@@ -11,11 +11,11 @@ import (
 	"erp/internal/api"
 )
 
-// EnsureProductExtSchema creates factory-delivery product satellite tables (SQLite).
+// EnsureProductExtSchema creates factory-delivery product satellite tables.
 func EnsureProductExtSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS prd_product_spec (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   product_id INTEGER NOT NULL,
   spec_code TEXT NOT NULL,
   routing_id INTEGER,
@@ -28,7 +28,7 @@ func EnsureProductExtSchema(db *sql.DB) {
   UNIQUE(product_id, spec_code)
 )`,
 		`CREATE TABLE IF NOT EXISTS prd_product_app_sort (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   product_id INTEGER NOT NULL,
   channel TEXT NOT NULL DEFAULT 'app',
   sort_no INTEGER NOT NULL DEFAULT 0,

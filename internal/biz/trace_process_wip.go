@@ -43,32 +43,46 @@ func (s *Services) computeTraceProcessWip(trace string) map[int64]*traceProcessW
 	if s.splitLedger() {
 		balExpr = `0`
 	}
+	type boardWipScan struct {
+		bid, pid int64
+		w, bal   float64
+	}
+	var boards []boardWipScan
 	brows, err := s.DB.Query(`SELECT b.id, COALESCE(b.current_process_id,0), COALESCE(b.weight, b.qty, 0), `+balExpr+`
 		FROM inv_board_code b
 		WHERE COALESCE(b.is_deleted,0)=0 AND UPPER(COALESCE(b.trace_code,''))=UPPER(?)
 		  AND COALESCE(b.status,'') NOT IN ('destroyed','void')`, trace)
 	if err == nil {
 		for brows.Next() {
-			var bid, pid int64
-			var w, bal float64
-			if brows.Scan(&bid, &pid, &w, &bal) != nil || pid <= 0 {
+			var row boardWipScan
+			if brows.Scan(&row.bid, &row.pid, &row.w, &row.bal) != nil || row.pid <= 0 {
 				continue
 			}
-			if s.splitLedger() {
-				bal = s.boxBalanceKg(bid)
-			}
-			at := w
-			if bal > at {
-				at = bal
-			}
-			if at <= kgEps {
-				continue
-			}
-			r := ensure(pid)
-			r.AvailableKg = roundKg(r.AvailableKg + at)
+			boards = append(boards, row)
 		}
 		brows.Close()
 	}
+	for _, row := range boards {
+		bal := row.bal
+		if s.splitLedger() {
+			bal = s.boxBalanceKg(row.bid)
+		}
+		at := row.w
+		if bal > at {
+			at = bal
+		}
+		if at <= kgEps {
+			continue
+		}
+		r := ensure(row.pid)
+		r.AvailableKg = roundKg(r.AvailableKg + at)
+	}
+	type issueWipScan struct {
+		pid, wid int64
+		biz      string
+		rem      float64
+	}
+	var issues []issueWipScan
 	irows, _ := s.DB.Query(`SELECT process_id, COALESCE(worker_id,0), COALESCE(biz_status,''),
 		COALESCE(SUM(issue_kg - returned_kg - completed_kg),0)
 		FROM pd_process_issue
@@ -77,18 +91,19 @@ func (s *Services) computeTraceProcessWip(trace string) map[int64]*traceProcessW
 		GROUP BY process_id, COALESCE(worker_id,0), COALESCE(biz_status,'')`, trace)
 	if irows != nil {
 		for irows.Next() {
-			var pid, wid int64
-			var biz string
-			var rem float64
-			if irows.Scan(&pid, &wid, &biz, &rem) != nil || pid <= 0 || rem <= kgEps {
+			var row issueWipScan
+			if irows.Scan(&row.pid, &row.wid, &row.biz, &row.rem) != nil || row.pid <= 0 || row.rem <= kgEps {
 				continue
 			}
-			r := ensure(pid)
-			occ, pool := splitTraceIssueRemain(wid, biz, rem)
-			r.OccupiedKg = roundKg(r.OccupiedKg + occ)
-			r.PoolKg = roundKg(r.PoolKg + pool)
+			issues = append(issues, row)
 		}
 		irows.Close()
+	}
+	for _, row := range issues {
+		r := ensure(row.pid)
+		occ, pool := splitTraceIssueRemain(row.wid, row.biz, row.rem)
+		r.OccupiedKg = roundKg(r.OccupiedKg + occ)
+		r.PoolKg = roundKg(r.PoolKg + pool)
 	}
 	for _, r := range out {
 		r.WipKg = roundKg(r.AvailableKg + r.PoolKg + r.OccupiedKg)

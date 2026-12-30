@@ -543,46 +543,7 @@ func (s *Services) handlePieceworkDaySettle(c *gin.Context) bool {
 	return true
 }
 
-func (s *Services) batchImportEmployees(c *gin.Context) bool {
-	body := bindBody(c)
-	raw, _ := body["rows"].([]interface{})
-	if len(raw) == 0 {
-		api.FailJSON(c, "ROWS_REQUIRED")
-		return true
-	}
-	autoOpen := boolOr(body["auto_open_account"], false)
-	created, skipped := 0, 0
-	errors := []gin.H{}
-	ids := []int64{}
-	for i, item := range raw {
-		m, _ := item.(map[string]interface{})
-		if m == nil {
-			skipped++
-			errors = append(errors, gin.H{"index": i, "error": "INVALID_ROW"})
-			continue
-		}
-		if _, ok := m["emp_type"]; !ok {
-			m["emp_type"] = "piece"
-		}
-		if _, ok := m["status"]; !ok {
-			m["status"] = "active"
-		}
-		// 批量走 createEmployeeFromBody，不开户；需要时由 auto_open_account 再开
-		id, errMsg := s.createEmployeeFromBody(m, strOrDef(m["status"], "active"))
-		if errMsg != "" {
-			skipped++
-			errors = append(errors, gin.H{"index": i, "emp_no": strOr(m["emp_no"]), "error": errMsg})
-			continue
-		}
-		created++
-		ids = append(ids, id)
-		if autoOpen {
-			_, _, _ = s.openAccountForEmployeeEx(id, "[]", strOr(m["login_name"]), strOr(m["password"]))
-		}
-	}
-	api.OK(c, gin.H{"created": created, "skipped": skipped, "errors": errors, "ids": ids, "total": len(raw)})
-	return true
-}
+// batchImportEmployees 实现已迁到 employee_import.go，支持 CSV 与错误行回执。
 
 func (s *Services) openEmployeeAccountByID(empID int64, body map[string]interface{}) (int64, string) {
 	// lightweight: reuse open path if available via internal call pattern

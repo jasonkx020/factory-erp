@@ -51,9 +51,9 @@ type OAuthConfig struct {
 
 // OCRConfig 证件 OCR（默认关闭）。provider: mock | baidu
 type OCRConfig struct {
-	Enabled  bool            `yaml:"enabled"`
-	Provider string          `yaml:"provider"` // mock（联调演示）| baidu（云识别）
-	Baidu    OCRBaiduConfig  `yaml:"baidu"`
+	Enabled  bool           `yaml:"enabled"`
+	Provider string         `yaml:"provider"` // mock（联调演示）| baidu（云识别）
+	Baidu    OCRBaiduConfig `yaml:"baidu"`
 }
 
 // OCRBaiduConfig 百度 AI 文字识别（身份证 / 营业执照）。
@@ -63,7 +63,7 @@ type OCRBaiduConfig struct {
 }
 
 type SeedConfig struct {
-	// Demo controls showcase fake data for all menus. nil = auto (on for sqlite).
+	// Demo controls showcase fake data for all menus. nil = auto (on).
 	Demo *bool `yaml:"demo"`
 }
 
@@ -107,9 +107,9 @@ type DatabaseConfig struct {
 }
 
 type JWTConfig struct {
-	Secret         string `yaml:"secret"`
-	AccessTTLMin   int    `yaml:"access_ttl_min"`
-	RefreshTTLMin  int    `yaml:"refresh_ttl_min"`
+	Secret        string `yaml:"secret"`
+	AccessTTLMin  int    `yaml:"access_ttl_min"`
+	RefreshTTLMin int    `yaml:"refresh_ttl_min"`
 }
 
 type CORSConfig struct {

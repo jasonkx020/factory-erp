@@ -89,6 +89,18 @@ func TestIssueTraceProcessKgFromOccupied(t *testing.T) {
 	const trace = "T-ISSUE-OCC"
 	const fromPID int64 = 1
 	const toPID int64 = 2
+	if _, err := s.DB.Exec(`CREATE TEMP TABLE IF NOT EXISTS pd_trace_production(
+		id BIGSERIAL PRIMARY KEY, trace_code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'in_progress',
+		started_by BIGINT NOT NULL DEFAULT 0, completed_by BIGINT NOT NULL DEFAULT 0,
+		started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ,
+		remark TEXT NOT NULL DEFAULT '', loss_rate DOUBLE PRECISION NOT NULL DEFAULT 0,
+		input_kg DOUBLE PRECISION NOT NULL DEFAULT 0, output_kg DOUBLE PRECISION NOT NULL DEFAULT 0)`); err != nil {
+		t.Fatalf("trace production schema: %v", err)
+	}
+	if _, err := s.DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_tmp_pd_trace_production_open
+		ON pd_trace_production (trace_code) WHERE status = 'in_progress'`); err != nil {
+		t.Fatalf("trace production index: %v", err)
+	}
 	_, err := s.DB.Exec(`INSERT INTO pd_trace_production(trace_code, status) VALUES(?, 'in_progress')`, trace)
 	if err != nil {
 		t.Fatalf("trace production: %v", err)

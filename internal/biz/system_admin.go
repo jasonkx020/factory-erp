@@ -88,80 +88,80 @@ func EnsureSystemAdminSchema(db *sql.DB) {
 			updated_by INTEGER
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_print_template (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, name TEXT, doc_type TEXT, content TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_formula (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, name TEXT, scope TEXT, expression TEXT, remark TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_carrier (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, name TEXT, contact TEXT, phone TEXT, remark TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_approval_flow (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, name TEXT, doc_type TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_approval_flow_node (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			flow_id INTEGER NOT NULL, seq_no INTEGER DEFAULT 1, node_name TEXT,
 			approver_role TEXT, approver_user_id INTEGER, require_all INTEGER DEFAULT 0
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_personnel_transfer (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			doc_no TEXT, employee_id INTEGER, from_dept_id INTEGER, to_dept_id INTEGER,
 			doc_no TEXT, employee_id INTEGER, from_dept_id INTEGER, to_dept_id INTEGER, reason TEXT,
 			status TEXT DEFAULT 'draft', effective_date TEXT, confirmed_at TEXT, created_by INTEGER,
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_batch_price_job (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			doc_no TEXT, target_type TEXT, adjust_type TEXT, adjust_value REAL,
 			scope_json TEXT, status TEXT DEFAULT 'draft', result_msg TEXT,
 			created_by INTEGER, applied_at TEXT, is_deleted INTEGER DEFAULT 0, created_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_batch_payroll_job (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			doc_no TEXT, period_ym TEXT, workshop_dept_id INTEGER, status TEXT DEFAULT 'draft',
 			result_msg TEXT, created_by INTEGER, applied_at TEXT, is_deleted INTEGER DEFAULT 0, created_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_reminder (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			title TEXT, content TEXT, remind_at TEXT, target_user_id INTEGER, target_role TEXT,
 			status TEXT DEFAULT 'open', is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_announcement (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			title TEXT, content TEXT, status TEXT DEFAULT 'draft', published_at TEXT,
 			created_by INTEGER, is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_memo (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			title TEXT, content TEXT, owner_id INTEGER, status TEXT DEFAULT 'open',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_document (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, title TEXT, category TEXT, content TEXT, file_url TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_drawing (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, title TEXT, product_id INTEGER, version_no TEXT, file_url TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_knowledge (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, title TEXT, category TEXT, content TEXT, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS sys_course (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			code TEXT, title TEXT, category TEXT, content TEXT, duration_min INTEGER, status TEXT DEFAULT 'active',
 			is_deleted INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT
 		)`,

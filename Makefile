@@ -135,6 +135,7 @@ clean: ## 删除 bin 与前端 dist
 	@echo cleaned
 
 reseed-demo: ## 清除 demo_showcase_version，下次启动 API 会重灌展示假数据
-	@echo "Deleting demo_showcase_version from SQLite (if present)..."
-	@sqlite3 data/erp_dev.db "DELETE FROM schema_meta WHERE key='demo_showcase_version';" 2>/dev/null || true
+	@echo "Deleting demo_showcase_version from PostgreSQL..."
+	@DSN="$${ERP_DATABASE_DSN:-postgres://erp:erp@127.0.0.1:5432/erp_factory?sslmode=disable}"; \
+	psql "$$DSN" -c "DELETE FROM schema_meta WHERE key='demo_showcase_version';"
 	@echo "Done. Restart API (make run) to re-apply EnsureDemoData."

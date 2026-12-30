@@ -13,11 +13,11 @@ import (
 	"erp/internal/persistence/sqlutil"
 )
 
-// EnsureProductionExtSchema creates factory-delivery production satellite tables (SQLite).
+// EnsureProductionExtSchema creates factory-delivery production satellite tables.
 func EnsureProductionExtSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS pd_bom (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL,
   product_id INTEGER NOT NULL,
   version_no TEXT NOT NULL DEFAULT 'V1',
@@ -29,7 +29,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   UNIQUE(code, version_no)
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_bom_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   bom_id INTEGER NOT NULL,
   component_product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
@@ -37,7 +37,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   remark TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_task_merge (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   merge_no TEXT NOT NULL UNIQUE,
   title TEXT,
   status TEXT NOT NULL DEFAULT 'draft',
@@ -46,14 +46,14 @@ func EnsureProductionExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_task_merge_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   merge_id INTEGER NOT NULL,
   source_doc_type TEXT NOT NULL DEFAULT 'production_task',
   source_doc_id INTEGER NOT NULL,
   task_id INTEGER
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_qc_order (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   qc_type TEXT NOT NULL DEFAULT 'process',
   source_doc_type TEXT,
@@ -67,7 +67,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_rework_order (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   source_qc_id INTEGER,
   task_id INTEGER,
@@ -78,7 +78,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_drawing_link (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   drawing_code TEXT,
   drawing_name TEXT,
   drawing_id INTEGER,
@@ -90,7 +90,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_cost_hide_policy (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   role_id INTEGER NOT NULL,
   name TEXT,
   field_scope TEXT NOT NULL DEFAULT '[]',
@@ -100,7 +100,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   UNIQUE(role_id)
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_outsource_order (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   supplier_id INTEGER,
   process_id INTEGER,
@@ -112,7 +112,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_consignment_order (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   customer_id INTEGER,
   product_id INTEGER,
@@ -123,7 +123,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_mrp_run (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   run_no TEXT NOT NULL UNIQUE,
   run_at TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'done',
@@ -131,7 +131,7 @@ func EnsureProductionExtSchema(db *sql.DB) {
   remark TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS pd_mrp_result (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   run_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   demand_qty REAL NOT NULL DEFAULT 0,

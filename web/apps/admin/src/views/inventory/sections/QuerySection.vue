@@ -128,7 +128,8 @@ async function postTxn(id: number) {
 async function cancelTxn(id: number) {
   const res = await inventoryApi.cancelTxn(id)
   if (res.code !== 1) return ElMessage.error(res.msg)
-  ElMessage.success('已作废')
+  const st = String((res.data as Row)?.status || '')
+  ElMessage.success(st === 'reversed' ? '已冲销并回滚结存' : '已作废')
   await refresh()
 }
 
@@ -245,7 +246,7 @@ onMounted(async () => {
               <template #default="{ row }">
                 <el-button link @click="openTxn(Number(row.id))">明细</el-button>
                 <el-button v-if="row.status==='draft'" link type="primary" @click="postTxn(Number(row.id))">过账</el-button>
-                <el-button v-if="row.status==='draft'" link type="danger" @click="cancelTxn(Number(row.id))">作废</el-button>
+                <el-button v-if="row.status==='draft' || row.status==='posted'" link type="danger" @click="cancelTxn(Number(row.id))">{{ row.status==='posted' ? '冲销' : '作废' }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -255,7 +256,7 @@ onMounted(async () => {
           <template #actions="{ row }">
             <el-button link @click="openTxn(Number(row.id))">明细</el-button>
             <el-button v-if="row.status==='draft'" link type="primary" @click="postTxn(Number(row.id))">过账</el-button>
-            <el-button v-if="row.status==='draft'" link type="danger" @click="cancelTxn(Number(row.id))">作废</el-button>
+            <el-button v-if="row.status==='draft' || row.status==='posted'" link type="danger" @click="cancelTxn(Number(row.id))">{{ row.status==='posted' ? '冲销' : '作废' }}</el-button>
           </template>
         </TableOrCards>
       </ListPageLayout>

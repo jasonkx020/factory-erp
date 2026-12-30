@@ -135,6 +135,8 @@ const TITLE_MAP: Record<string, string> = {
   'balance-sheet': '资产负债表',
   'cash-flow': '现金流量表',
   'income-statement': '利润表',
+  'farmer-payables': '农户待付',
+  'piecework-day-settle': '计件日结对账',
 }
 
 const KPI_SECTIONS = new Set([
@@ -149,6 +151,8 @@ const KPI_SECTIONS = new Set([
   'balance-sheet',
   'cash-flow',
   'income-statement',
+  'farmer-payables',
+  'piecework-day-settle',
 ])
 
 const active = computed(() => String(route.params.section || 'boss'))
@@ -350,6 +354,32 @@ async function refresh() {
           net: '净现金流',
         })
       }
+    } else if (sec === 'farmer-payables') {
+      res = await reportApi.farmerPayables(bizDate.value ? `biz_date=${encodeURIComponent(bizDate.value)}` : '')
+      if (res.code !== 1) return ElMessage.error(res.msg || '加载失败')
+      const data = (res.data as Row) || {}
+      summary.value = (data.summary as Row) || null
+      list.value = (data.list as Row[]) || []
+      if (summary.value) {
+        kpis.value = toKpisFromSummary(summary.value, {
+          pending_amount: '待付金额',
+          pending_count: '待付笔数',
+          page_amount: '本页金额',
+        })
+      }
+    } else if (sec === 'piecework-day-settle') {
+      res = await reportApi.pieceworkDaySettle(bizDate.value)
+      if (res.code !== 1) return ElMessage.error(res.msg || '加载失败')
+      const data = (res.data as Row) || {}
+      summary.value = (data.summary as Row) || null
+      list.value = (data.list as Row[]) || []
+      if (summary.value) {
+        kpis.value = toKpisFromSummary(summary.value, {
+          qty: '计件量',
+          amount: '计件金额',
+          rows: '汇总行数',
+        })
+      }
     } else if (sec === 'income-statement') {
       res = await reportApi.incomeStatement()
       if (res.code !== 1) return ElMessage.error(res.msg || '加载失败')
@@ -395,7 +425,7 @@ watch(active, refresh)
         <div v-if="asOf" class="sub">数据截止：{{ asOf }}</div>
       </div>
       <div class="actions">
-        <template v-if="active === 'daily'">
+        <template v-if="active === 'daily' || active === 'farmer-payables' || active === 'piecework-day-settle'">
           <el-date-picker v-model="bizDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 150px" />
           <el-button size="small" type="primary" @click="refresh">按日查询</el-button>
         </template>
@@ -629,6 +659,32 @@ watch(active, refresh)
           <el-table-column prop="amount" label="金额" width="160">
             <template #default="{ row }">{{ fmt(row.amount) }}</template>
           </el-table-column>
+        </el-table>
+      </TableOrCards>
+    </template>
+
+    <template v-else-if="active === 'farmer-payables'">
+      <TableOrCards :data="list" :loading="loading" :columns="[{prop:'doc_no',label:'结算单',primary:true},{prop:'party_name',label:'对方'},{prop:'amount',label:'金额'},{prop:'status',label:'状态'}]" empty-text="暂无待付">
+        <el-table :data="list" size="small" empty-text="暂无待付">
+          <el-table-column prop="doc_no" label="结算单" width="150" />
+          <el-table-column prop="weigh_doc_no" label="过磅单" width="150" />
+          <el-table-column prop="party_name" label="对方" min-width="120" />
+          <el-table-column prop="biz_date" label="业务日" width="110" />
+          <el-table-column prop="net_weight" label="净重" width="90" />
+          <el-table-column prop="amount" label="金额" width="110" />
+          <el-table-column prop="status" label="状态" width="100" />
+        </el-table>
+      </TableOrCards>
+    </template>
+
+    <template v-else-if="active === 'piecework-day-settle'">
+      <TableOrCards :data="list" :loading="loading" :columns="[{prop:'worker_name',label:'工人',primary:true},{prop:'process_name',label:'工序'},{prop:'qty',label:'数量'},{prop:'amount',label:'金额'}]" empty-text="当日无计件汇总">
+        <el-table :data="list" size="small" empty-text="当日无计件汇总">
+          <el-table-column prop="worker_name" label="工人" min-width="120" />
+          <el-table-column prop="emp_type" label="用工" width="90" />
+          <el-table-column prop="process_name" label="工序" min-width="120" />
+          <el-table-column prop="qty" label="数量" width="90" />
+          <el-table-column prop="amount" label="金额" width="110" />
         </el-table>
       </TableOrCards>
     </template>

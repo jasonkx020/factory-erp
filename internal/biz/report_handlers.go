@@ -11,11 +11,11 @@ import (
 	"erp/internal/api"
 )
 
-// EnsureReportSchema creates report definition / widget / snapshot tables (SQLite).
+// EnsureReportSchema creates report definition / widget / snapshot tables.
 func EnsureReportSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS rpt_report_definition (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   report_type TEXT,
@@ -23,7 +23,7 @@ func EnsureReportSchema(db *sql.DB) {
   status TEXT NOT NULL DEFAULT 'active'
 )`,
 		`CREATE TABLE IF NOT EXISTS rpt_dashboard_widget (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   dashboard_key TEXT NOT NULL,
   title TEXT NOT NULL,
   metric_key TEXT,
@@ -32,7 +32,7 @@ func EnsureReportSchema(db *sql.DB) {
   status TEXT NOT NULL DEFAULT 'active'
 )`,
 		`CREATE TABLE IF NOT EXISTS rpt_report_snapshot (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   report_code TEXT NOT NULL,
   biz_date TEXT NOT NULL,
   payload_json TEXT NOT NULL,
@@ -40,14 +40,14 @@ func EnsureReportSchema(db *sql.DB) {
   UNIQUE(report_code, biz_date)
 )`,
 		`CREATE TABLE IF NOT EXISTS sys_logistics_carrier (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   contact TEXT,
   status TEXT NOT NULL DEFAULT 'active'
 )`,
 		`CREATE TABLE IF NOT EXISTS sys_logistics_track (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   track_no TEXT NOT NULL,
   carrier_id INTEGER,
   order_id INTEGER,
@@ -143,6 +143,10 @@ func (s *Services) handleReportDomain(c *gin.Context, method, openapiPath, actio
 		return s.reportCashFlow(c)
 	case strings.HasPrefix(openapiPath, "/api/v1/report/income-statement"):
 		return s.reportIncomeStatement(c)
+	case strings.HasPrefix(openapiPath, "/api/v1/report/farmer-payables"):
+		return s.reportFarmerPayables(c)
+	case strings.HasPrefix(openapiPath, "/api/v1/report/piecework-day-settle"):
+		return s.reportPieceworkDaySettle(c)
 	default:
 		return false
 	}

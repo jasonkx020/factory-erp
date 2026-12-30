@@ -29,7 +29,7 @@ type Store struct {
 func (s *Store) Ensure() error {
 	_, err := s.DB.Exec(`
 CREATE TABLE IF NOT EXISTS erp_doc (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   resource_key TEXT NOT NULL,
   doc_no TEXT,
   status TEXT NOT NULL DEFAULT 'draft',

@@ -114,22 +114,15 @@ var tenantizedTables = []string{
 }
 
 func ensureTenantColumns(db *sql.DB, driver string) {
-	isPG := strings.Contains(strings.ToLower(driver), "postgres")
+	_ = driver
 	for _, table := range tenantizedTables {
-		var err error
-		if isPG {
-			_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS tenant_id BIGINT NOT NULL DEFAULT 1`)
-		} else {
-			// SQLite: ignore if exists
-			_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN tenant_id INTEGER NOT NULL DEFAULT 1`)
-		}
+		_, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS tenant_id BIGINT NOT NULL DEFAULT 1`)
 		if err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			// table may not exist yet on slim installs
 			_ = err
 		}
 	}
-	if isPG {
-		_, _ = db.Exec(`
+	_, _ = db.Exec(`
 			DO $$ BEGIN
 				IF EXISTS (
 					SELECT 1 FROM pg_constraint WHERE conname = 'iam_user_login_name_key'
@@ -137,9 +130,8 @@ func ensureTenantColumns(db *sql.DB, driver string) {
 					ALTER TABLE iam_user DROP CONSTRAINT iam_user_login_name_key;
 				END IF;
 			END $$`)
-		_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_iam_user_tenant_login ON iam_user(tenant_id, login_name) WHERE is_deleted = 0`)
-		_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_hr_employee_tenant_empno ON hr_employee(tenant_id, emp_no) WHERE is_deleted = 0`)
-	}
+	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_iam_user_tenant_login ON iam_user(tenant_id, login_name) WHERE is_deleted = 0`)
+	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_hr_employee_tenant_empno ON hr_employee(tenant_id, emp_no) WHERE is_deleted = 0`)
 }
 
 func ensureDemoTenant(db *sql.DB) {

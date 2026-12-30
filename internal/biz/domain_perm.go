@@ -89,7 +89,7 @@ var resourceDomainModule = map[string]domainModule{
 	"finance/fund-transfers": {"财务管理", "资金管理"}, "finance/statements": {"财务管理", "财务报表"},
 	"finance/cost-traces": {"财务管理", "成本明细溯源表"}, "finance/month-closes": {"财务管理", "月度结转"},
 	// hr / payroll
-	"hr/employees": {"人事管理", "员工档案"}, "hr/onboards": {"人事管理", "入职登记"},
+	"hr/employees": {"人事管理", "员工档案"}, "hr/employee-imports": {"人事管理", "员工档案"}, "hr/onboards": {"人事管理", "入职登记"},
 	"hr/departments": {"人事管理", "公司架构"}, "hr/work-teams": {"人事管理", "员工档案"},
 	"hr/tool-issues": {"人事管理", "工具领还"}, "system/personnel-transfers": {"人事管理", "人事调动"},
 	"hr/attendance/geofences":     {"人事管理", "打卡范围"},
@@ -109,7 +109,8 @@ var resourceDomainModule = map[string]domainModule{
 	"crm/inquiries":      {"销售管理", "客户档案"},
 	"product/products":   {"产品管理", "产品档案"},
 	"asset/fixed-assets": {"固定资产管理", "固定资产项目"}, "approval/tasks": {"审批管理", "任务管理"},
-	"report/dashboards": {"统计报表", "老板驾驶舱"},
+	"report/dashboards":      {"统计报表", "老板驾驶舱"},
+	"report/farmer-payables": {"统计报表", "农户待付"}, "report/piecework-day-settle": {"统计报表", "计件日结对账"},
 	// IAM used by 人事管理/角色管理
 	"iam/roles":            {"人事管理", "角色管理"},
 	"iam/admin-groups":     {"人事管理", "角色管理"},
@@ -155,7 +156,7 @@ var allDomainMenus = []struct {
 	{"财务管理", []string{"账目管理", "交易流水账", "收入支出明细", "订单管理", "小程序管理", "凭证管理", "发票管理", "税务申报", "收款核单", "外币结汇", "结汇查询", "分摊撤销", "收款预警", "出纳对账", "预收预付管理", "成本核算", "合同利润", "销售认款", "销售退货退单", "往来调整单", "财务审批", "资金管理", "财务报表", "成本明细溯源表", "月度结转"}},
 	{"工资管理", []string{"工人信息管理", "工资批量管理", "工序工资", "薪酬核算", "员工工作台账", "销售提成"}},
 	{"人事管理", []string{"员工档案", "公司架构", "角色管理", "入职登记", "离职登记", "人事调动", "工具领还", "班次管理", "打卡范围", "绩效管理", "请假管理", "考勤明细", "加班补卡统计", "考勤月度统计", "考勤绩效汇总", "外访明细", "备忘录管理", "员工日志"}},
-	{"统计报表", []string{"企业报表", "老板驾驶舱", "生产看板", "生产实况", "客户询价查询", "CRM统计", "日统计报表", "毛利润统计", "质检报表", "账目统计", "出入库查询", "收发存明细", "跟进记录查询", "销售重量统计", "产品销售查询", "系统物流查询", "成本利润表", "资产负债表", "现金流量表", "利润表"}},
+	{"统计报表", []string{"企业报表", "老板驾驶舱", "生产看板", "生产实况", "客户询价查询", "CRM统计", "日统计报表", "农户待付", "计件日结对账", "毛利润统计", "质检报表", "账目统计", "出入库查询", "收发存明细", "跟进记录查询", "销售重量统计", "产品销售查询", "系统物流查询", "成本利润表", "资产负债表", "现金流量表", "利润表"}},
 	{"审批管理", []string{"任务管理", "单据审核", "费用财务审批", "询价财务审批", "询价明细审批", "采购审批", "采购计划单审批", "事务申请审批", "费用申请", "考勤审批"}},
 	{"种植管理", []string{"木薯种植管理", "地块档案", "种植合同", "田间作业", "采收计划"}},
 }
@@ -472,7 +473,7 @@ ON CONFLICT (code) DO NOTHING`,
 	bindAllPermissionsToSysAdmin(db)
 }
 
-// bindAllPermissionsToSysAdmin 先收集 id 再写入，避免 SQLite 在 Rows 未关闭时嵌套 Exec 失败。
+// bindAllPermissionsToSysAdmin 先收集 id 再写入，避免 Rows 未关闭时嵌套 Exec 失败。
 func bindAllPermissionsToSysAdmin(db *sql.DB) {
 	var roleID int64
 	if err := db.QueryRow(`SELECT id FROM iam_role WHERE code='sys_admin' LIMIT 1`).Scan(&roleID); err != nil || roleID == 0 {

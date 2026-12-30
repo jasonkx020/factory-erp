@@ -93,6 +93,22 @@ func openSmokeDB(t *testing.T) *sql.DB {
 		`CREATE TEMP TABLE IF NOT EXISTS iam_user(id BIGSERIAL PRIMARY KEY, is_deleted INTEGER DEFAULT 0, status TEXT DEFAULT 'active')`,
 		`CREATE TEMP TABLE IF NOT EXISTS iam_user_role(user_id INTEGER, role_id INTEGER)`,
 		`CREATE TEMP TABLE IF NOT EXISTS iam_role(id BIGSERIAL PRIMARY KEY, code TEXT)`,
+		`CREATE TEMP TABLE IF NOT EXISTS int_outbox(
+			id BIGSERIAL PRIMARY KEY, kind TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE,
+			payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+			next_retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_error TEXT NOT NULL DEFAULT '',
+			remote_id BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+		`CREATE TEMP TABLE IF NOT EXISTS int_stock_move(
+			idempotency_key TEXT PRIMARY KEY, txn_id BIGINT NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT NOW(), id BIGSERIAL)`,
+		`CREATE TEMP TABLE IF NOT EXISTS int_piecework_entry(
+			id BIGSERIAL PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, worker_id BIGINT NOT NULL,
+			process_id BIGINT NOT NULL, biz_date TEXT NOT NULL, qty DOUBLE PRECISION NOT NULL DEFAULT 0,
+			amount DOUBLE PRECISION NOT NULL DEFAULT 0, rate DOUBLE PRECISION NOT NULL DEFAULT 0,
+			status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL DEFAULT NOW())`,
+		`CREATE TEMP TABLE IF NOT EXISTS int_farmer_receipt(
+			idempotency_key TEXT PRIMARY KEY, settlement_id BIGINT NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT NOW(), id BIGSERIAL)`,
 		`INSERT INTO inv_board_code(id,code,product_id,warehouse_id,qty,weight,status) VALUES(1,'BX-SMOKE',1,1,100,100,'open')`,
 		`INSERT INTO inv_balance(warehouse_id,location_id,product_id,batch_no,board_code_id,qty) VALUES(1,0,1,'',0,500)`,
 		`INSERT INTO inv_balance(warehouse_id,location_id,product_id,batch_no,board_code_id,qty) VALUES(2,0,1,'',0,0)`,
@@ -116,7 +132,21 @@ func openSmokeDB(t *testing.T) *sql.DB {
 			t.Fatalf("schema: %v\n%s", err, s)
 		}
 	}
+	bumpTempSerials(t, db, "inv_board_code", "inv_stock_txn", "inv_stock_txn_line", "inv_balance",
+		"pd_routing_step", "pd_piecework_summary", "pay_process_wage_rate", "pd_process",
+		"pd_process_return", "pd_process_return_log", "pd_report_work", "hr_employee",
+		"biz_audit_log", "biz_evidence", "iam_user", "iam_role", "int_outbox")
 	return db
+}
+
+func bumpTempSerials(t *testing.T, db *sql.DB, tables ...string) {
+	t.Helper()
+	for _, table := range tables {
+		q := fmt.Sprintf(`SELECT setval(pg_get_serial_sequence('%s','id'), COALESCE((SELECT MAX(id) FROM %s), 1), true)`, table, table)
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("bump serial %s: %v", table, err)
+		}
+	}
 }
 
 func TestAfterReportWorkSideEffectsIsolated(t *testing.T) {

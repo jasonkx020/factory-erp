@@ -374,7 +374,7 @@ CREATE TABLE IF NOT EXISTS pd_shift (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_pd_shift_workshop_date
-  ON pd_shift ((COALESCE(workshop_dept_id,0)), ((biz_date)::date));
+  ON pd_shift ((COALESCE(workshop_dept_id,0)), (left(biz_date, 10)));
 
 CREATE TABLE IF NOT EXISTS pd_shift_member (
   id BIGSERIAL PRIMARY KEY,
@@ -406,6 +406,7 @@ CREATE TABLE IF NOT EXISTS pur_trace_batch_code (
   weigh_ticket_id INTEGER,
   first_weigh_ticket_id INTEGER,
   farmer_id INTEGER,
+  supplier_id BIGINT,
   product_id INTEGER,
   variety TEXT,
   ended_at TEXT,
@@ -437,7 +438,9 @@ CREATE TABLE IF NOT EXISTS pur_trace_lot (
 CREATE TABLE IF NOT EXISTS pur_weigh_ticket (
   id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
-  farmer_id INTEGER NOT NULL,
+  farmer_id INTEGER,
+  supplier_id BIGINT,
+  idempotency_key TEXT,
   channel TEXT NOT NULL DEFAULT 'internal',
   ticket_template TEXT,
   product_id INTEGER NOT NULL DEFAULT 1,
@@ -577,6 +580,7 @@ ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS reserved_at TEXT;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS reserved_by INTEGER;
 
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
+ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
 
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS product_id INTEGER;
 
@@ -633,6 +637,8 @@ ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS unit_price DOUBLE PRECISIO
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weigh_fee DOUBLE PRECISION NOT NULL DEFAULT 0;
 
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weighbridge_id INTEGER;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
 
 -- Columns and indexes added after the base tables.
 
@@ -728,6 +734,7 @@ ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS reserved_at TEXT;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS reserved_by INTEGER;
 
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
+ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
 
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS product_id INTEGER;
 
@@ -784,6 +791,8 @@ ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS unit_price DOUBLE PRECISIO
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weigh_fee DOUBLE PRECISION NOT NULL DEFAULT 0;
 
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weighbridge_id INTEGER;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
 
 ALTER TABLE pd_work_team DROP CONSTRAINT IF EXISTS pd_work_team_workshop_id_fkey;
 

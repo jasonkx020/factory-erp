@@ -11,11 +11,11 @@ import (
 	"erp/internal/api"
 )
 
-// EnsureApprovalSchema creates factory approval tables (SQLite).
+// EnsureApprovalSchema creates factory approval tables.
 func EnsureApprovalSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS appr_task (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   flow_id INTEGER,
   node_id INTEGER,
   doc_type TEXT NOT NULL,
@@ -32,7 +32,7 @@ func EnsureApprovalSchema(db *sql.DB) {
 		`ALTER TABLE appr_task ADD COLUMN IF NOT EXISTS applicant_id BIGINT NOT NULL DEFAULT 0`,
 		`ALTER TABLE appr_task ADD COLUMN IF NOT EXISTS remark TEXT`,
 		`CREATE TABLE IF NOT EXISTS appr_queue (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   category TEXT NOT NULL,
   doc_no TEXT,
   title TEXT NOT NULL,
@@ -51,7 +51,7 @@ func EnsureApprovalSchema(db *sql.DB) {
 )`,
 		`CREATE INDEX IF NOT EXISTS idx_appr_queue_cat ON appr_queue(category, status)`,
 		`CREATE TABLE IF NOT EXISTS appr_expense_request (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   applicant_id INTEGER NOT NULL DEFAULT 1,
   amount REAL NOT NULL DEFAULT 0,
@@ -63,7 +63,7 @@ func EnsureApprovalSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS appr_affair_request (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   applicant_id INTEGER NOT NULL DEFAULT 1,
   title TEXT,

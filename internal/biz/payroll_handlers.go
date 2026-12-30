@@ -30,7 +30,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 	return
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS pay_worker_profile (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			employee_id INTEGER NOT NULL UNIQUE,
 			pay_type TEXT NOT NULL DEFAULT 'piece',
 			monthly_base REAL NOT NULL DEFAULT 0,
@@ -40,7 +40,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 			created_at TEXT NOT NULL DEFAULT (NOW())
 		)`,
 		`CREATE TABLE IF NOT EXISTS pay_payroll_sheet (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			doc_no TEXT NOT NULL UNIQUE,
 			period_year INTEGER NOT NULL,
 			period_month INTEGER NOT NULL,
@@ -54,7 +54,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 			UNIQUE(period_year, period_month)
 		)`,
 		`CREATE TABLE IF NOT EXISTS pay_payroll_sheet_line (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			sheet_id INTEGER NOT NULL,
 			employee_id INTEGER NOT NULL,
 			emp_type TEXT,
@@ -66,7 +66,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 			UNIQUE(sheet_id, employee_id)
 		)`,
 		`CREATE TABLE IF NOT EXISTS pay_payroll_adjust (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			sheet_id INTEGER NOT NULL,
 			employee_id INTEGER NOT NULL,
 			adjust_type TEXT NOT NULL,
@@ -75,7 +75,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 			created_at TEXT NOT NULL DEFAULT (NOW())
 		)`,
 		`CREATE TABLE IF NOT EXISTS pay_sales_commission_rule (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			name TEXT NOT NULL,
 			rule_json TEXT NOT NULL DEFAULT '{}',
 			effective_from TEXT NOT NULL,
@@ -84,7 +84,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 			created_at TEXT NOT NULL DEFAULT (NOW())
 		)`,
 		`CREATE TABLE IF NOT EXISTS pay_commission_calc (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			rule_id INTEGER NOT NULL,
 			employee_id INTEGER NOT NULL,
 			period TEXT NOT NULL,
@@ -94,7 +94,7 @@ func EnsurePayrollSchema(db *sql.DB) {
 			created_at TEXT NOT NULL DEFAULT (NOW())
 		)`,
 		`CREATE TABLE IF NOT EXISTS pay_payroll_calc_log (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id BIGSERIAL PRIMARY KEY,
 			doc_no TEXT,
 			period_ym TEXT,
 			sheet_id INTEGER,

@@ -62,6 +62,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/affairs
+      operationId: extra_post_api_v1_approval_affairs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/approval/affairs/{id}/approve:
     post:
       tags: [审批管理]
@@ -136,6 +158,28 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PageNum"
         - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/attendance
+      operationId: extra_post_api_v1_approval_attendance
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         "200":
           description: OK
@@ -226,6 +270,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/doc-reviews
+      operationId: extra_post_api_v1_approval_doc_reviews
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/approval/doc-reviews/{id}/approve:
     post:
       tags: [审批管理]
@@ -300,6 +366,28 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PageNum"
         - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/expense-finance
+      operationId: extra_post_api_v1_approval_expense_finance
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         "200":
           description: OK
@@ -516,6 +604,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/inquiry-finance
+      operationId: extra_post_api_v1_approval_inquiry_finance
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/approval/inquiry-finance/{id}/approve:
     post:
       tags: [审批管理]
@@ -590,6 +700,28 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PageNum"
         - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/inquiry-lines
+      operationId: extra_post_api_v1_approval_inquiry_lines
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         "200":
           description: OK
@@ -680,6 +812,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/purchase-plans
+      operationId: extra_post_api_v1_approval_purchase_plans
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/approval/purchase-plans/{id}/approve:
     post:
       tags: [审批管理]
@@ -762,6 +916,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/purchases
+      operationId: extra_post_api_v1_approval_purchases
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/approval/purchases/{id}/approve:
     post:
       tags: [审批管理]
@@ -834,6 +1010,28 @@ paths:
           schema:
             type: string
             enum: [pending, approved, rejected]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/approval/tasks
+      operationId: extra_post_api_v1_approval_tasks
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         "200":
           description: OK
@@ -4894,12 +5092,29 @@ paths:
                 $ref: "#/components/schemas/OkEmptyResponse"
 
   /api/v1/hr/employee-imports:
+    get:
+      tags: [人事管理]
+      summary: 员工-导入说明
+      operationId: get_api_v1_hr_employee_imports
+      description: |
+        功能模块：员工；分期：1
+        返回 CSV 模板文本、列名和必填列。
+      x-erp-phase: 1
+      x-erp-module: 员工
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
     post:
       tags: [人事管理]
       summary: 员工-批量导入
       operationId: post_api_v1_hr_employee_imports
       description: |
         功能模块：员工；分期：1
+        可提交 JSON rows，或 csv 文本。校验失败的行写入 errors，含 line 与 error。
       x-erp-phase: 1
       x-erp-module: 员工
       requestBody:
@@ -4909,6 +5124,24 @@ paths:
             schema:
               type: object
               additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/hr/employee-imports/template:
+    get:
+      tags: [人事管理]
+      summary: 员工-CSV导入模板
+      operationId: get_api_v1_hr_employee_imports_template
+      description: |
+        功能模块：员工；分期：1
+        返回 UTF-8 CSV 模板文本，便于管理端下载。
+      x-erp-phase: 1
+      x-erp-module: 员工
       responses:
         "200":
           description: OK
@@ -8121,6 +8354,7 @@ paths:
       operationId: post_api_v1_inventory_stock_txns_id_cancel
       description: |
         功能模块：出入库记录汇总；分期：1
+        草稿作废为 cancelled。已过账单据不作物理删除，另开冲销流水并回滚结存，原单标记 reversed。
       x-erp-phase: 1
       x-erp-module: 出入库记录汇总
       parameters:
@@ -10589,6 +10823,52 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+  /api/v1/production/piecework-summaries/day-preview:
+    get:
+      tags: [生产管理]
+      summary: 计件日结-预览
+      operationId: get_api_v1_production_piecework_summaries_day_preview
+      description: |
+        功能模块：计件工资；分期：1
+      x-erp-phase: 1
+      x-erp-module: 计件工资
+      parameters:
+        - name: biz_date
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/production/piecework-summaries/day-settle:
+    post:
+      tags: [生产管理]
+      summary: 计件日结-确认
+      operationId: post_api_v1_production_piecework_summaries_day_settle
+      description: |
+        功能模块：计件工资；分期：1
+      x-erp-phase: 1
+      x-erp-module: 计件工资
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/production/piecework-summaries/recalc:
     post:
       tags: [生产管理]
@@ -10605,6 +10885,81 @@ paths:
             schema:
               type: object
               additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/production/process-yields:
+    get:
+      tags: [生产管理]
+      summary: 工序出成-板级兼容
+      operationId: get_api_v1_production_process_yields
+      description: |
+        功能模块：工序扣损；分期：1
+        板级出成已停写，本接口返回空页。利用率以溯源级为准。
+      x-erp-phase: 1
+      x-erp-module: 工序扣损
+      parameters:
+        - $ref: "#/components/parameters/PageNum"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/production/process-yields/traces:
+    get:
+      tags: [生产管理]
+      summary: 工序出成-溯源级
+      operationId: get_api_v1_production_process_yields_traces
+      description: |
+        功能模块：工序扣损；分期：1
+      x-erp-phase: 1
+      x-erp-module: 工序扣损
+      parameters:
+        - $ref: "#/components/parameters/PageNum"
+        - $ref: "#/components/parameters/PageSize"
+        - name: trace_code
+          in: query
+          schema:
+            type: string
+        - name: process_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/production/lineage:
+    get:
+      tags: [生产管理]
+      summary: 生产血缘-查询
+      operationId: get_api_v1_production_lineage
+      description: |
+        功能模块：工序流水；分期：1
+      x-erp-phase: 1
+      x-erp-module: 工序流水
+      parameters:
+        - name: trace_code
+          in: query
+          schema:
+            type: string
+        - name: board_code
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: OK
@@ -12046,6 +12401,7 @@ paths:
       operationId: get_api_v1_purchase_farmers_id
       description: |
         功能模块：农户档案；分期：2
+        详情按个人供应商 `pur_supplier.party_kind=person` 读取；兼容旧 `pur_farmer.id`。
       x-erp-phase: 2
       x-erp-module: 农户档案
       parameters:
@@ -13304,6 +13660,139 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkAnyResponse"
 
+  /api/v1/purchase/trace-batch-codes:
+    get:
+      tags: [采购管理]
+      summary: 溯源批号码-列表
+      operationId: get_api_v1_purchase_trace_batch_codes
+      description: |
+        功能模块：溯源码；分期：2
+        过站中锁定按 supplier_id；无供应商时兼容 farmer_id。
+      x-erp-phase: 2
+      x-erp-module: 溯源码
+      parameters:
+        - $ref: "#/components/parameters/PageNum"
+        - $ref: "#/components/parameters/PageSize"
+        - name: supplier_id
+          in: query
+          schema:
+            type: integer
+        - name: farmer_id
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: biz_date
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/purchase/trace-batch-codes/generate:
+    post:
+      tags: [采购管理]
+      summary: 溯源批号码-生成
+      operationId: post_api_v1_purchase_trace_batch_codes_generate
+      description: |
+        功能模块：溯源码；分期：2
+      x-erp-phase: 2
+      x-erp-module: 溯源码
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/purchase/trace-batch-codes/validate:
+    post:
+      tags: [采购管理]
+      summary: 溯源批号码-校验
+      operationId: post_api_v1_purchase_trace_batch_codes_validate
+      description: |
+        功能模块：溯源码；分期：2
+      x-erp-phase: 2
+      x-erp-module: 溯源码
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/purchase/trace-batch-codes/void:
+    post:
+      tags: [采购管理]
+      summary: 溯源批号码-作废
+      operationId: post_api_v1_purchase_trace_batch_codes_void
+      description: |
+        功能模块：溯源码；分期：2
+      x-erp-phase: 2
+      x-erp-module: 溯源码
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/purchase/trace-batch-codes/end:
+    post:
+      tags: [采购管理]
+      summary: 溯源批号码-结束
+      operationId: post_api_v1_purchase_trace_batch_codes_end
+      description: |
+        功能模块：溯源码；分期：2
+      x-erp-phase: 2
+      x-erp-module: 溯源码
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
   /api/v1/purchase/trace-lots/{code}:
     get:
       tags: [采购管理]
@@ -13474,6 +13963,8 @@ paths:
       operationId: post_api_v1_purchase_weigh_tickets
       description: |
         功能模块：过磅收货；分期：2
+        净重默认 `毛重 - 扣损重 - 拒收重`；请求传入 `net_weight>0` 时允许人工覆盖。
+        传入 `idempotency_key` 或同一业务日+供应商+批号+入厂类型且未作废时，重复提交返回已有单据。
       x-erp-phase: 2
       x-erp-module: 过磅收货
       requestBody:
@@ -13858,6 +14349,7 @@ paths:
       operationId: post_api_v1_biz_corrections
       description: |
         功能模块：证据倒查；分期：2
+        作废过磅单时：未付结算单一并作废；已入库则冲销库存；未进入生产的溯源码释放。已支付结算禁止作废过磅单。
       x-erp-phase: 2
       x-erp-module: 证据倒查
       requestBody:
@@ -13953,6 +14445,63 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/purchase/ocr/scale:
+    post:
+      tags: [采购管理]
+      summary: 磅显OCR-草稿
+      operationId: post_api_v1_purchase_ocr_scale
+      description: |
+        功能模块：过磅收货；分期：2
+        可插拔识别磅显。未配置返回 OCR_NOT_CONFIGURED，现场继续手填。识别结果只写入草稿，不直接改正式毛重。
+      x-erp-phase: 2
+      x-erp-module: 过磅收货
+      requestBody:
+        required: false
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/purchase/weigh-tickets/{id}/ocr-confirm:
+    post:
+      tags: [采购管理]
+      summary: 过磅单-确认磅显草稿
+      operationId: post_api_v1_purchase_weigh_tickets_id_ocr_confirm
+      description: |
+        功能模块：过磅收货；分期：2
+        人工确认磅显草稿。正式重量仍以过磅单人工作业为准。
+      x-erp-phase: 2
+      x-erp-module: 过磅收货
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
       requestBody:
         required: false
         content:
@@ -14303,6 +14852,58 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PageNum"
         - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/report/farmer-payables:
+    get:
+      tags: [统计报表]
+      summary: 农户待付对账
+      operationId: get_api_v1_report_farmer_payables
+      description: |
+        功能模块：账目统计；分期：2
+        未付农户/供应商结算清单，可按业务日筛选。
+      x-erp-phase: 2
+      x-erp-module: 账目统计
+      parameters:
+        - $ref: "#/components/parameters/PageNum"
+        - $ref: "#/components/parameters/PageSize"
+        - name: biz_date
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+  /api/v1/report/piecework-day-settle:
+    get:
+      tags: [统计报表]
+      summary: 计件日结对账
+      operationId: get_api_v1_report_piecework_day_settle
+      description: |
+        功能模块：日统计报表；分期：2
+        按业务日汇总计件产量与金额。
+      x-erp-phase: 2
+      x-erp-module: 日统计报表
+      parameters:
+        - name: biz_date
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: OK
@@ -18552,6 +19153,4001 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses: { '200': { description: ok } }
 
+/api/v1/crm/customers/{id}/freeze:
+    post:
+      tags: [系统管理]
+      summary: POST /api/v1/crm/customers/{id}/freeze
+      operationId: extra_post_api_v1_crm_customers_id_freeze
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/unfreeze:
+    post:
+      tags: [系统管理]
+      summary: POST /api/v1/crm/customers/{id}/unfreeze
+      operationId: extra_post_api_v1_crm_customers_id_unfreeze
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/blacklist:
+    post:
+      tags: [系统管理]
+      summary: POST /api/v1/crm/customers/{id}/blacklist
+      operationId: extra_post_api_v1_crm_customers_id_blacklist
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/activate:
+    post:
+      tags: [系统管理]
+      summary: POST /api/v1/crm/customers/{id}/activate
+      operationId: extra_post_api_v1_crm_customers_id_activate
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/ship-addresses:
+    get:
+      tags: [系统管理]
+      summary: GET /api/v1/crm/customers/{id}/ship-addresses
+      operationId: extra_get_api_v1_crm_customers_id_ship_addresses
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [系统管理]
+      summary: POST /api/v1/crm/customers/{id}/ship-addresses
+      operationId: extra_post_api_v1_crm_customers_id_ship_addresses
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/ship-addresses/{addrId}:
+    delete:
+      tags: [系统管理]
+      summary: DELETE /api/v1/crm/customers/{id}/ship-addresses/{addrId}
+      operationId: extra_delete_api_v1_crm_customers_id_ship_addresses_addrId
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: addrId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/change-logs:
+    get:
+      tags: [系统管理]
+      summary: GET /api/v1/crm/customers/{id}/change-logs
+      operationId: extra_get_api_v1_crm_customers_id_change_logs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/crm/customers/{id}/credit:
+    get:
+      tags: [系统管理]
+      summary: GET /api/v1/crm/customers/{id}/credit
+      operationId: extra_get_api_v1_crm_customers_id_credit
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vouchers/{id}/post:
+    post:
+      tags: [财务管理]
+      summary: POST /api/v1/finance/vouchers/{id}/post
+      operationId: extra_post_api_v1_finance_vouchers_id_post
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/tax-profile:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/tax-profile
+      operationId: extra_get_api_v1_finance_tax_profile
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [财务管理]
+      summary: PUT /api/v1/finance/tax-profile
+      operationId: extra_put_api_v1_finance_tax_profile
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [财务管理]
+      summary: POST /api/v1/finance/tax-profile
+      operationId: extra_post_api_v1_finance_tax_profile
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/invoices/{id}/certify:
+    post:
+      tags: [财务管理]
+      summary: POST /api/v1/finance/invoices/{id}/certify
+      operationId: extra_post_api_v1_finance_invoices_id_certify
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/invoices/{id}/post-voucher:
+    post:
+      tags: [财务管理]
+      summary: POST /api/v1/finance/invoices/{id}/post-voucher
+      operationId: extra_post_api_v1_finance_invoices_id_post_voucher
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vat-periods:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/vat-periods
+      operationId: extra_get_api_v1_finance_vat_periods
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vat-periods/generate:
+    post:
+      tags: [财务管理]
+      summary: POST /api/v1/finance/vat-periods/generate
+      operationId: extra_post_api_v1_finance_vat_periods_generate
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vat-periods/export:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/vat-periods/export
+      operationId: extra_get_api_v1_finance_vat_periods_export
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vat-periods/{id}/export:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/vat-periods/{id}/export
+      operationId: extra_get_api_v1_finance_vat_periods_id_export
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vat-periods/{id}:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/vat-periods/{id}
+      operationId: extra_get_api_v1_finance_vat_periods_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/vat-reconcile:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/vat-reconcile
+      operationId: extra_get_api_v1_finance_vat_reconcile
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/trial-balance:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/trial-balance
+      operationId: extra_get_api_v1_finance_trial_balance
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/finance/journal:
+    get:
+      tags: [财务管理]
+      summary: GET /api/v1/finance/journal
+      operationId: extra_get_api_v1_finance_journal
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/leave-requests/{id}/approve:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/leave-requests/{id}/approve
+      operationId: extra_post_api_v1_hr_leave_requests_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/leave-requests/{id}/reject:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/leave-requests/{id}/reject
+      operationId: extra_post_api_v1_hr_leave_requests_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/overtime-patches/{id}/approve:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/overtime-patches/{id}/approve
+      operationId: extra_post_api_v1_hr_overtime_patches_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/overtime-patches/{id}/reject:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/overtime-patches/{id}/reject
+      operationId: extra_post_api_v1_hr_overtime_patches_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/overtime-patches/{id}/cancel:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/overtime-patches/{id}/cancel
+      operationId: extra_post_api_v1_hr_overtime_patches_id_cancel
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/attendance-perf-summaries/recalc:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/attendance-perf-summaries/recalc
+      operationId: extra_post_api_v1_hr_attendance_perf_summaries_recalc
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/id-card/ocr:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/id-card/ocr
+      operationId: extra_post_api_v1_hr_id_card_ocr
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/tool-issues/{id}/approve:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/tool-issues/{id}/approve
+      operationId: extra_post_api_v1_hr_tool_issues_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/tool-issues/{id}/reject:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/tool-issues/{id}/reject
+      operationId: extra_post_api_v1_hr_tool_issues_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/tool-issues/{id}/return-request:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/tool-issues/{id}/return-request
+      operationId: extra_post_api_v1_hr_tool_issues_id_return_request
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/hr/tool-issues/{id}/return-confirm:
+    post:
+      tags: [人事管理]
+      summary: POST /api/v1/hr/tool-issues/{id}/return-confirm
+      operationId: extra_post_api_v1_hr_tool_issues_id_return_confirm
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/material-to-payables/{id}/pay:
+    post:
+      tags: [库存管理]
+      summary: POST /api/v1/inventory/material-to-payables/{id}/pay
+      operationId: extra_post_api_v1_inventory_material_to_payables_id_pay
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/board-codes:
+    get:
+      tags: [库存管理]
+      summary: GET /api/v1/inventory/board-codes
+      operationId: extra_get_api_v1_inventory_board_codes
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [库存管理]
+      summary: POST /api/v1/inventory/board-codes
+      operationId: extra_post_api_v1_inventory_board_codes
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/board-codes/trace/{code}:
+    get:
+      tags: [库存管理]
+      summary: GET /api/v1/inventory/board-codes/trace/{code}
+      operationId: extra_get_api_v1_inventory_board_codes_trace_code
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/board-codes/{id}:
+    get:
+      tags: [库存管理]
+      summary: GET /api/v1/inventory/board-codes/{id}
+      operationId: extra_get_api_v1_inventory_board_codes_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/board-codes/{id}/bind:
+    post:
+      tags: [库存管理]
+      summary: POST /api/v1/inventory/board-codes/{id}/bind
+      operationId: extra_post_api_v1_inventory_board_codes_id_bind
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/board-codes/{id}/destroy:
+    post:
+      tags: [库存管理]
+      summary: POST /api/v1/inventory/board-codes/{id}/destroy
+      operationId: extra_post_api_v1_inventory_board_codes_id_destroy
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/inventory/board-codes/{id}/recycle:
+    post:
+      tags: [库存管理]
+      summary: POST /api/v1/inventory/board-codes/{id}/recycle
+      operationId: extra_post_api_v1_inventory_board_codes_id_recycle
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/payroll/sheets/{id}/confirm:
+    post:
+      tags: [工资管理]
+      summary: POST /api/v1/payroll/sheets/{id}/confirm
+      operationId: extra_post_api_v1_payroll_sheets_id_confirm
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/payroll/sheets/{id}/pay:
+    post:
+      tags: [工资管理]
+      summary: POST /api/v1/payroll/sheets/{id}/pay
+      operationId: extra_post_api_v1_payroll_sheets_id_pay
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/payroll/commission-calcs/run:
+    post:
+      tags: [工资管理]
+      summary: POST /api/v1/payroll/commission-calcs/run
+      operationId: extra_post_api_v1_payroll_commission_calcs_run
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/payroll/work-records:
+    get:
+      tags: [工资管理]
+      summary: GET /api/v1/payroll/work-records
+      operationId: extra_get_api_v1_payroll_work_records
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/dashboard/overview:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/dashboard/overview
+      operationId: extra_get_api_v1_planting_dashboard_overview
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/plots:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/plots
+      operationId: extra_get_api_v1_planting_plots
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [种植管理]
+      summary: POST /api/v1/planting/plots
+      operationId: extra_post_api_v1_planting_plots
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/plots/{id}:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/plots/{id}
+      operationId: extra_get_api_v1_planting_plots_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [种植管理]
+      summary: PUT /api/v1/planting/plots/{id}
+      operationId: extra_put_api_v1_planting_plots_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    delete:
+      tags: [种植管理]
+      summary: DELETE /api/v1/planting/plots/{id}
+      operationId: extra_delete_api_v1_planting_plots_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/contracts:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/contracts
+      operationId: extra_get_api_v1_planting_contracts
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [种植管理]
+      summary: POST /api/v1/planting/contracts
+      operationId: extra_post_api_v1_planting_contracts
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/contracts/{id}:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/contracts/{id}
+      operationId: extra_get_api_v1_planting_contracts_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [种植管理]
+      summary: PUT /api/v1/planting/contracts/{id}
+      operationId: extra_put_api_v1_planting_contracts_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    delete:
+      tags: [种植管理]
+      summary: DELETE /api/v1/planting/contracts/{id}
+      operationId: extra_delete_api_v1_planting_contracts_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/field-logs:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/field-logs
+      operationId: extra_get_api_v1_planting_field_logs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [种植管理]
+      summary: POST /api/v1/planting/field-logs
+      operationId: extra_post_api_v1_planting_field_logs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/field-logs/{id}:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/field-logs/{id}
+      operationId: extra_get_api_v1_planting_field_logs_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    delete:
+      tags: [种植管理]
+      summary: DELETE /api/v1/planting/field-logs/{id}
+      operationId: extra_delete_api_v1_planting_field_logs_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/harvest-plans:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/harvest-plans
+      operationId: extra_get_api_v1_planting_harvest_plans
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [种植管理]
+      summary: POST /api/v1/planting/harvest-plans
+      operationId: extra_post_api_v1_planting_harvest_plans
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/harvest-plans/{id}:
+    get:
+      tags: [种植管理]
+      summary: GET /api/v1/planting/harvest-plans/{id}
+      operationId: extra_get_api_v1_planting_harvest_plans_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [种植管理]
+      summary: PUT /api/v1/planting/harvest-plans/{id}
+      operationId: extra_put_api_v1_planting_harvest_plans_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    delete:
+      tags: [种植管理]
+      summary: DELETE /api/v1/planting/harvest-plans/{id}
+      operationId: extra_delete_api_v1_planting_harvest_plans_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/harvest-plans/{id}/confirm:
+    post:
+      tags: [种植管理]
+      summary: POST /api/v1/planting/harvest-plans/{id}/confirm
+      operationId: extra_post_api_v1_planting_harvest_plans_id_confirm
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/planting/harvest-plans/{id}/to-arrival:
+    post:
+      tags: [种植管理]
+      summary: POST /api/v1/planting/harvest-plans/{id}/to-arrival
+      operationId: extra_post_api_v1_planting_harvest_plans_id_to_arrival
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/consignments/{id}/progress
+      operationId: extra_post_api_v1_production_consignments_id_progress
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/cost-hide-policies
+      operationId: extra_post_api_v1_production_cost_hide_policies
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/drawing-links/{id}
+      operationId: extra_get_api_v1_production_drawing_links_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/shifts
+      operationId: extra_get_api_v1_production_shifts
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/shifts
+      operationId: extra_post_api_v1_production_shifts
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/reuse-preview:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/shifts/reuse-preview
+      operationId: extra_get_api_v1_production_shifts_reuse_preview
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/auto-plan:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/shifts/auto-plan
+      operationId: extra_get_api_v1_production_shifts_auto_plan
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [生产管理]
+      summary: PUT /api/v1/production/shifts/auto-plan
+      operationId: extra_put_api_v1_production_shifts_auto_plan
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/shifts/{id}
+      operationId: extra_get_api_v1_production_shifts_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [生产管理]
+      summary: PUT /api/v1/production/shifts/{id}
+      operationId: extra_put_api_v1_production_shifts_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}/close:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/shifts/{id}/close
+      operationId: extra_post_api_v1_production_shifts_id_close
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}/members/batch:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/shifts/{id}/members/batch
+      operationId: extra_post_api_v1_production_shifts_id_members_batch
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}/members/copy-prev:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/shifts/{id}/members/copy-prev
+      operationId: extra_post_api_v1_production_shifts_id_members_copy_prev
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}/members/set:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/shifts/{id}/members/set
+      operationId: extra_post_api_v1_production_shifts_id_members_set
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}/members:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/shifts/{id}/members
+      operationId: extra_post_api_v1_production_shifts_id_members
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/shifts/{id}/members/{memberId}:
+    delete:
+      tags: [生产管理]
+      summary: DELETE /api/v1/production/shifts/{id}/members/{memberId}
+      operationId: extra_delete_api_v1_production_shifts_id_members_memberId
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [生产管理]
+      summary: PUT /api/v1/production/flow-rules
+      operationId: extra_put_api_v1_production_flow_rules
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-returns
+      operationId: extra_get_api_v1_production_process_returns
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-returns
+      operationId: extra_post_api_v1_production_process_returns
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns/{id}:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-returns/{id}
+      operationId: extra_get_api_v1_production_process_returns_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns/{id}/submit:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-returns/{id}/submit
+      operationId: extra_post_api_v1_production_process_returns_id_submit
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns/{id}/approve:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-returns/{id}/approve
+      operationId: extra_post_api_v1_production_process_returns_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns/{id}/reject:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-returns/{id}/reject
+      operationId: extra_post_api_v1_production_process_returns_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns/{id}/transfer:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-returns/{id}/transfer
+      operationId: extra_post_api_v1_production_process_returns_id_transfer
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-returns/{id}/warehouse-confirm:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-returns/{id}/warehouse-confirm
+      operationId: extra_post_api_v1_production_process_returns_id_warehouse_confirm
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/report-works/{id}/void:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/report-works/{id}/void
+      operationId: extra_post_api_v1_production_report_works_id_void
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/board-issues:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/board-issues
+      operationId: extra_post_api_v1_production_board_issues
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/board-issues/return:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/board-issues/return
+      operationId: extra_post_api_v1_production_board_issues_return
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/board-moves:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/board-moves
+      operationId: extra_post_api_v1_production_board_moves
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/trace-productions
+      operationId: extra_get_api_v1_production_trace_productions
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/logs:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/trace-productions/logs
+      operationId: extra_get_api_v1_production_trace_productions_logs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/{code}/wip:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/trace-productions/{code}/wip
+      operationId: extra_get_api_v1_production_trace_productions_code_wip
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/{code}/report:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/trace-productions/{code}/report
+      operationId: extra_get_api_v1_production_trace_productions_code_report
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/{code}/material-locations:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/trace-productions/{code}/material-locations
+      operationId: extra_get_api_v1_production_trace_productions_code_material_locations
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/start:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/trace-productions/start
+      operationId: extra_post_api_v1_production_trace_productions_start
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/complete:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/trace-productions/complete
+      operationId: extra_post_api_v1_production_trace_productions_complete
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/process-complete:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/trace-productions/process-complete
+      operationId: extra_post_api_v1_production_trace_productions_process_complete
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/process-start:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/trace-productions/process-start
+      operationId: extra_post_api_v1_production_trace_productions_process_start
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/trace-productions/process-stop:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/trace-productions/process-stop
+      operationId: extra_post_api_v1_production_trace_productions_process_stop
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-issues
+      operationId: extra_get_api_v1_production_process_issues
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-issues/{id}
+      operationId: extra_get_api_v1_production_process_issues_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}/return-apply:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-issues/{id}/return-apply
+      operationId: extra_post_api_v1_production_process_issues_id_return_apply
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}/return-approve:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-issues/{id}/return-approve
+      operationId: extra_post_api_v1_production_process_issues_id_return_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}/return-reject:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-issues/{id}/return-reject
+      operationId: extra_post_api_v1_production_process_issues_id_return_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}/issue-approve:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-issues/{id}/issue-approve
+      operationId: extra_post_api_v1_production_process_issues_id_issue_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}/issue-reject:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-issues/{id}/issue-reject
+      operationId: extra_post_api_v1_production_process_issues_id_issue_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-issues/{id}/confirm-done:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-issues/{id}/confirm-done
+      operationId: extra_post_api_v1_production_process_issues_id_confirm_done
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-stock-ins:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-stock-ins
+      operationId: extra_get_api_v1_production_process_stock_ins
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-stock-ins
+      operationId: extra_post_api_v1_production_process_stock_ins
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-stock-ins/{id}:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-stock-ins/{id}
+      operationId: extra_get_api_v1_production_process_stock_ins_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-stock-ins/{id}/approve:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-stock-ins/{id}/approve
+      operationId: extra_post_api_v1_production_process_stock_ins_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-stock-ins/{id}/reject:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/process-stock-ins/{id}/reject
+      operationId: extra_post_api_v1_production_process_stock_ins_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/board-close/preview:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/board-close/preview
+      operationId: extra_post_api_v1_production_board_close_preview
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/board-close:
+    post:
+      tags: [生产管理]
+      summary: POST /api/v1/production/board-close
+      operationId: extra_post_api_v1_production_board_close
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-wip:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-wip
+      operationId: extra_get_api_v1_production_process_wip
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/process-wip/boxes:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/process-wip/boxes
+      operationId: extra_get_api_v1_production_process_wip_boxes
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/production/station-flow-logs:
+    get:
+      tags: [生产管理]
+      summary: GET /api/v1/production/station-flow-logs
+      operationId: extra_get_api_v1_production_station_flow_logs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/tasks/{id}/cancel:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/tasks/{id}/cancel
+      operationId: extra_post_api_v1_purchase_tasks_id_cancel
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/requests/{id}/approve:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/requests/{id}/approve
+      operationId: extra_post_api_v1_purchase_requests_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/requests/{id}/reject:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/requests/{id}/reject
+      operationId: extra_post_api_v1_purchase_requests_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/requests/{id}/to-plan:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/requests/{id}/to-plan
+      operationId: extra_post_api_v1_purchase_requests_id_to_plan
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/plans/{id}/approve:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/plans/{id}/approve
+      operationId: extra_post_api_v1_purchase_plans_id_approve
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/plans/{id}/to-inbound:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/plans/{id}/to-inbound
+      operationId: extra_post_api_v1_purchase_plans_id_to_inbound
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/weigh-flow/next-options:
+    get:
+      tags: [采购管理]
+      summary: GET /api/v1/purchase/weigh-flow/next-options
+      operationId: extra_get_api_v1_purchase_weigh_flow_next_options
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/weigh-tickets/{id}/box-stock-in/complete:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/weigh-tickets/{id}/box-stock-in/complete
+      operationId: extra_post_api_v1_purchase_weigh_tickets_id_box_stock_in_complete
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/biz/uploads:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/biz/uploads
+      operationId: extra_post_api_v1_biz_uploads
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/ocr/id-card:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/ocr/id-card
+      operationId: extra_post_api_v1_purchase_ocr_id_card
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/ocr/business-license:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/ocr/business-license
+      operationId: extra_post_api_v1_purchase_ocr_business_license
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/suppliers/{id}/change-logs:
+    get:
+      tags: [采购管理]
+      summary: GET /api/v1/purchase/suppliers/{id}/change-logs
+      operationId: extra_get_api_v1_purchase_suppliers_id_change_logs
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/suppliers/{id}/origin-addresses:
+    get:
+      tags: [采购管理]
+      summary: GET /api/v1/purchase/suppliers/{id}/origin-addresses
+      operationId: extra_get_api_v1_purchase_suppliers_id_origin_addresses
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/suppliers/{id}/origin-addresses
+      operationId: extra_post_api_v1_purchase_suppliers_id_origin_addresses
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/suppliers/{id}/origin-addresses/{addrId}:
+    delete:
+      tags: [采购管理]
+      summary: DELETE /api/v1/purchase/suppliers/{id}/origin-addresses/{addrId}
+      operationId: extra_delete_api_v1_purchase_suppliers_id_origin_addresses_addrId
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: addrId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/farmer-settlements/{id}:
+    get:
+      tags: [采购管理]
+      summary: GET /api/v1/purchase/farmer-settlements/{id}
+      operationId: extra_get_api_v1_purchase_farmer_settlements_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [采购管理]
+      summary: PUT /api/v1/purchase/farmer-settlements/{id}
+      operationId: extra_put_api_v1_purchase_farmer_settlements_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    patch:
+      tags: [采购管理]
+      summary: PATCH /api/v1/purchase/farmer-settlements/{id}
+      operationId: extra_patch_api_v1_purchase_farmer_settlements_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/purchase/farmer-settlements/{id}/field-pay:
+    post:
+      tags: [采购管理]
+      summary: POST /api/v1/purchase/farmer-settlements/{id}/field-pay
+      operationId: extra_post_api_v1_purchase_farmer_settlements_id_field_pay
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/inquiries/{id}/submit:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/inquiries/{id}/submit
+      operationId: extra_post_api_v1_sales_inquiries_id_submit
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/inquiries/{id}/reject:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/inquiries/{id}/reject
+      operationId: extra_post_api_v1_sales_inquiries_id_reject
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/inquiries/{id}/withdraw:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/inquiries/{id}/withdraw
+      operationId: extra_post_api_v1_sales_inquiries_id_withdraw
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/pre-shipments/{id}/cancel:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/pre-shipments/{id}/cancel
+      operationId: extra_post_api_v1_sales_pre_shipments_id_cancel
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/deliveries/{id}/resubmit:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/deliveries/{id}/resubmit
+      operationId: extra_post_api_v1_sales_deliveries_id_resubmit
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/deliveries/{id}/receive:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/deliveries/{id}/receive
+      operationId: extra_post_api_v1_sales_deliveries_id_receive
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/price-locks/{id}/activate:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/price-locks/{id}/activate
+      operationId: extra_post_api_v1_sales_price_locks_id_activate
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/price-locks/{id}/deactivate:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/price-locks/{id}/deactivate
+      operationId: extra_post_api_v1_sales_price_locks_id_deactivate
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/contracts/{id}/activate:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/contracts/{id}/activate
+      operationId: extra_post_api_v1_sales_contracts_id_activate
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/sales-boms/{id}/deactivate:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/sales-boms/{id}/deactivate
+      operationId: extra_post_api_v1_sales_sales_boms_id_deactivate
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/cost-budgets/{id}/recalc:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/cost-budgets/{id}/recalc
+      operationId: extra_post_api_v1_sales_cost_budgets_id_recalc
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/outbound-settles/{id}/reopen:
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/outbound-settles/{id}/reopen
+      operationId: extra_post_api_v1_sales_outbound_settles_id_reopen
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/self-order-rules:
+    get:
+      tags: [销售管理]
+      summary: GET /api/v1/sales/self-order-rules
+      operationId: extra_get_api_v1_sales_self_order_rules
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [销售管理]
+      summary: POST /api/v1/sales/self-order-rules
+      operationId: extra_post_api_v1_sales_self_order_rules
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/sales/self-order-rules/{id}:
+    put:
+      tags: [销售管理]
+      summary: PUT /api/v1/sales/self-order-rules/{id}
+      operationId: extra_put_api_v1_sales_self_order_rules_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/ticket-categories:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/ticket-categories
+      operationId: extra_get_api_v1_workflow_ticket_categories
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/workflow/ticket-categories
+      operationId: extra_post_api_v1_workflow_ticket_categories
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/ticket-categories/{id}:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/ticket-categories/{id}
+      operationId: extra_get_api_v1_workflow_ticket_categories_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [审批管理]
+      summary: PUT /api/v1/workflow/ticket-categories/{id}
+      operationId: extra_put_api_v1_workflow_ticket_categories_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/ticket-categories/{id}/handlers:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/ticket-categories/{id}/handlers
+      operationId: extra_get_api_v1_workflow_ticket_categories_id_handlers
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    put:
+      tags: [审批管理]
+      summary: PUT /api/v1/workflow/ticket-categories/{id}/handlers
+      operationId: extra_put_api_v1_workflow_ticket_categories_id_handlers
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/ticket-handler-pool:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/ticket-handler-pool
+      operationId: extra_get_api_v1_workflow_ticket_handler_pool
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/tickets:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/tickets
+      operationId: extra_get_api_v1_workflow_tickets
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/workflow/tickets
+      operationId: extra_post_api_v1_workflow_tickets
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/tickets/{id}:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/tickets/{id}
+      operationId: extra_get_api_v1_workflow_tickets_id
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/tickets/{id}/assign:
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/workflow/tickets/{id}/assign
+      operationId: extra_post_api_v1_workflow_tickets_id_assign
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/tickets/{id}/action:
+    post:
+      tags: [审批管理]
+      summary: POST /api/v1/workflow/tickets/{id}/action
+      operationId: extra_post_api_v1_workflow_tickets_id_action
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+  /api/v1/workflow/tickets/{id}/handlers-pool:
+    get:
+      tags: [审批管理]
+      summary: GET /api/v1/workflow/tickets/{id}/handlers-pool
+      operationId: extra_get_api_v1_workflow_tickets_id_handlers_pool
+      description: |
+        已实现扩展路由，与 extra 注册对齐。
+      x-erp-phase: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkAnyResponse"
+
+
 components:
   securitySchemes:
     bearerAuth:
@@ -18617,7 +23213,7 @@ components:
                   example: up
                 driver:
                   type: string
-                  example: sqlite
+                  example: postgres
                 server_time:
                   type: string
     LoginRequest:
@@ -19416,3 +24012,4 @@ components:
         workshop_id:
           type: integer
           format: int64
+

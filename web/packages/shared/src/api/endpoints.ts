@@ -363,6 +363,8 @@ export const hrApi = {
       deptId && deptId > 0 ? `/hr/work-teams?dept_id=${deptId}` : '/hr/work-teams',
     ),
   batchImportEmployees: (body: Record<string, unknown>) => api.post('/hr/employee-imports', body),
+  employeeImportMeta: () => api.get('/hr/employee-imports'),
+  employeeImportTemplate: () => api.get('/hr/employee-imports/template'),
   setBadge: (id: number, badge_code?: string, opts?: { regenerate?: boolean }) =>
     api.put(`/hr/employees/${id}/badge`, {
       badge_code: badge_code || '',
@@ -1066,6 +1068,9 @@ export const reportApi = {
   balanceSheet: () => api.get('/report/balance-sheet'),
   cashFlow: () => api.get('/report/cash-flow'),
   incomeStatement: () => api.get('/report/income-statement'),
+  farmerPayables: (params?: string) => api.get(params ? `/report/farmer-payables?${params}` : '/report/farmer-payables'),
+  pieceworkDaySettle: (bizDate?: string) =>
+    api.get('/report/piecework-day-settle' + (bizDate ? `?biz_date=${encodeURIComponent(bizDate)}` : '')),
 }
 
 /** Generic module CRUD by meta paths */

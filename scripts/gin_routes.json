@@ -1345,6 +1345,14 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/hr/employee-imports"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/employee-imports/template"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/hr/employees"
   },
   {
@@ -1481,6 +1489,22 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/report/follow-ups"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/report/farmer-payables"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/report/product-sales"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/report/piecework-day-settle"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/report/accounts"
   },
   {
@@ -1489,19 +1513,11 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/report/follow-ups"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/report/gross-profit"
   },
   {
     "method": "GET",
     "path": "/api/v1/report/logistics"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/report/product-sales"
   },
   {
     "method": "GET",
@@ -2053,6 +2069,46 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/by-trace"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/box-stock-in"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/box-stock-in/complete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/qc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/stock-in"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/warehouse-confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/:id/ocr-confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-varieties"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/purchase/trace-batch-codes/validate"
   },
   {
@@ -2086,42 +2142,6 @@
   {
     "method": "POST",
     "path": "/api/v1/purchase/tasks/:id/assign"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/by-trace"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/:id/box-stock-in"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/:id/box-stock-in/complete"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/:id/qc"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/:id/stock-in"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/:id/confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-tickets/:id/warehouse-confirm"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/purchase/weigh-varieties"
   },
   {
     "method": "POST",
@@ -2234,6 +2254,10 @@
   {
     "method": "POST",
     "path": "/api/v1/purchase/farmers"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/ocr/scale"
   },
   {
     "method": "POST",

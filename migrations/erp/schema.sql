@@ -1,5 +1,5 @@
 -- factory-erp PostgreSQL baseline v1.0.0
--- Converted from db/sqlite/schema.sql (formal R&D baseline)
+-- 正式研发结构真源，仅 PostgreSQL
 
 CREATE TABLE IF NOT EXISTS erp_schema_migration (
   version     VARCHAR(32) PRIMARY KEY,
@@ -8,8 +8,7 @@ CREATE TABLE IF NOT EXISTS erp_schema_migration (
   checksum    VARCHAR(64) NOT NULL DEFAULT ''
 );
 
--- SQLite 开发库：表名/字段与 MySQL 模型对齐
--- 金额骨架：生产切 MySQL 使用 DECIMAL(18,4)
+-- 金额与重量列当前为 DOUBLE PRECISION；结构变更走 upgrades
 
 
 
@@ -2370,7 +2369,7 @@ CREATE TABLE IF NOT EXISTS pd_shift (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_pd_shift_workshop_date
-  ON pd_shift ((COALESCE(workshop_dept_id,0)), ((biz_date)::date));
+  ON pd_shift ((COALESCE(workshop_dept_id,0)), (left(biz_date, 10)));
 
 CREATE TABLE IF NOT EXISTS pd_shift_member (
   id BIGSERIAL PRIMARY KEY,
@@ -2508,6 +2507,7 @@ CREATE TABLE IF NOT EXISTS pur_trace_batch_code (
   weigh_ticket_id INTEGER,
   first_weigh_ticket_id INTEGER,
   farmer_id INTEGER,
+  supplier_id BIGINT,
   product_id INTEGER,
   variety TEXT,
   ended_at TEXT,
@@ -3170,6 +3170,7 @@ ALTER TABLE pur_inbound_arrival ADD COLUMN IF NOT EXISTS reject_weight DOUBLE PR
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS reserved_at TEXT;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS reserved_by INTEGER;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS farmer_id INTEGER;
+ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS product_id INTEGER;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS variety TEXT;
 ALTER TABLE pur_trace_batch_code ADD COLUMN IF NOT EXISTS first_weigh_ticket_id INTEGER;
@@ -3200,6 +3201,16 @@ ALTER TABLE pur_weigh_ticket ALTER COLUMN farmer_id DROP NOT NULL;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS unit_price DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weigh_fee DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS weighbridge_id INTEGER;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
+ALTER TABLE pur_weigh_ticket ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pur_weigh_ticket_idempotency
+  ON pur_weigh_ticket (idempotency_key)
+  WHERE idempotency_key IS NOT NULL AND idempotency_key <> '';
+ALTER TABLE pur_inbound_arrival ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
+ALTER TABLE pur_inbound_arrival ALTER COLUMN farmer_id DROP NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pur_farmer_settlement_weigh_open
+  ON pur_farmer_settlement (weigh_ticket_id)
+  WHERE weigh_ticket_id IS NOT NULL AND COALESCE(status,'') <> 'void';
 ALTER TABLE wf_ticket_category ADD COLUMN IF NOT EXISTS biz_hint TEXT;
 ALTER TABLE wf_ticket_category ADD COLUMN IF NOT EXISTS form_schema_json TEXT;
 ALTER TABLE pur_farmer_settlement ADD COLUMN IF NOT EXISTS fund_account_id INTEGER;

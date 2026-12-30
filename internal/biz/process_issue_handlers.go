@@ -956,26 +956,7 @@ func (s *Services) moveBoardKg(board *boardState, toWorkerID int64, kg float64, 
 	}
 
 	if kind == "next" {
-		doPiece := fromProcess > 0 && (fromStep == nil || fromStep.IsPiecework)
-		if fromStep == nil && fromProcess > 0 {
-			var pPiece int
-			_ = s.DB.QueryRow(`SELECT COALESCE(is_piecework,0) FROM pd_process WHERE id=?`, fromProcess).Scan(&pPiece)
-			doPiece = pPiece == 1
-		}
-		pieceKg := 0.0
-		settledAmt := 0.0
-		if doPiece {
-			src := fmt.Sprintf("M%d", moveID)
-			rate := s.processWageRate(fromProcess)
-			for _, a := range allocs {
-				if !a.piece || a.workerID <= 0 || a.kg <= kgEps {
-					continue
-				}
-				s.upsertPieceworkSummaryKeyed(a.workerID, fromProcess, src, a.kg, a.kg, a.kg, 0, 1)
-				pieceKg = roundKg(pieceKg + a.kg)
-				settledAmt = roundMoney(settledAmt + a.kg*rate)
-			}
-		}
+		// Wage settles at day-end, not on next-process handoff.
 		board.Weight = b.Weight
 		board.ProcessID = b.ProcessID
 		board.StepID = b.StepID
@@ -983,11 +964,8 @@ func (s *Services) moveBoardKg(board *boardState, toWorkerID int64, kg float64, 
 		out := gin.H{
 			"id": moveID, "action": kind, "kg": kg, "move_kind": kind,
 			"from_process_id": fromProcess, "from_step_id": fromStepID,
-			"settled_kg": pieceKg, "settled_wage_amount": settledAmt,
-		}
-		if doPiece && pieceKg > kgEps {
-			out["piecework"] = true
-			out["piecework_status"] = "settled"
+			"settled_kg": 0.0, "settled_wage_amount": 0.0,
+			"piecework_hint": "过站仅流转；产量工钱请日结入账",
 		}
 		if toProcessID > 0 {
 			out["to_process_id"] = toProcessID

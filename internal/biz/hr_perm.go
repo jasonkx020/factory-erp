@@ -1066,7 +1066,7 @@ func ensureHRPermTables(db *sql.DB) {
 	return
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS hr_onboard (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft',
   remark TEXT,
@@ -1077,7 +1077,7 @@ func ensureHRPermTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_offboard (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft',
   revoke_permission INTEGER NOT NULL DEFAULT 1,
@@ -1085,7 +1085,7 @@ func ensureHRPermTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS iam_onboard_role_template (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   emp_type TEXT NOT NULL,
   role_id INTEGER NOT NULL,
   UNIQUE(emp_type, role_id)

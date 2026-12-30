@@ -33,6 +33,13 @@ const empCols: MobileCardColumn[] = [
   { prop: 'account_label', label: '账号' },
 ]
 
+const importDlg = ref(false)
+const importText = ref('')
+const importBusy = ref(false)
+const importErrors = ref<Row[]>([])
+const importTemplate = `工号,姓名,手机,身份证,用工类型,工种备注,部门编号,银行卡,税号,计薪方式,日工资
+,张三,13800138000,110101199001011234,计件工,去皮,,,,,`
+
 const loading = ref(false)
 const list = ref<Row[]>([])
 const roles = ref<Row[]>([])
@@ -597,6 +604,50 @@ async function downloadSelectedJpgs() {
   }
 }
 
+function openImport() {
+  importDlg.value = true
+  importErrors.value = []
+  if (!importText.value.trim()) importText.value = importTemplate
+}
+
+async function downloadImportTemplate() {
+  const res = await hrApi.employeeImportMeta()
+  const csv = String(((res.data || {}) as Row).template || importTemplate)
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'employee_import_template.csv'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+async function onImportFile(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  importText.value = await file.text()
+  input.value = ''
+}
+
+async function submitImport() {
+  const csv = importText.value.trim()
+  if (!csv) return ElMessage.warning('请粘贴 CSV 或选择文件')
+  importBusy.value = true
+  try {
+    const res = await hrApi.batchImportEmployees({ csv, file_name: 'admin-import.csv' })
+    if (res.code !== 1) return ElMessage.error(res.msg || '导入失败')
+    const data = (res.data || {}) as Row
+    importErrors.value = Array.isArray(data.errors) ? (data.errors as Row[]) : []
+    const created = Number(data.created || 0)
+    const skipped = Number(data.skipped || 0)
+    if (skipped > 0) ElMessage.warning(`成功 ${created} 人，失败 ${skipped} 行`)
+    else ElMessage.success(`已导入 ${created} 人`)
+    await load()
+  } finally {
+    importBusy.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -624,6 +675,7 @@ onMounted(load)
 
     <div class="row">
       <el-button type="primary" @click="openCreate">新建员工</el-button>
+      <el-button @click="openImport">导入 CSV</el-button>
       <el-button type="success" plain :disabled="!filtered.length" @click="exportEmployeesExcel">导出 Excel</el-button>
       <el-button
         type="success"
@@ -880,6 +932,29 @@ onMounted(load)
       <template #footer>
         <el-button @click="dlg = false">取消</el-button>
         <el-button type="primary" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="importDlg" title="导入员工 CSV" width="720px" destroy-on-close>
+      <p class="desc">必填：姓名、手机、身份证。用工类型可填计件工/临时工/固定工/职能。失败行会回执行号和原因，成功行会写入员工档案。</p>
+      <div class="row" style="margin-bottom:8px">
+        <el-button size="small" @click="downloadImportTemplate">下载模板</el-button>
+        <el-button size="small" @click="importText = importTemplate">填入模板</el-button>
+        <label class="el-button el-button--small">
+          选择文件
+          <input type="file" accept=".csv,text/csv" hidden @change="onImportFile" />
+        </label>
+      </div>
+      <el-input v-model="importText" type="textarea" :rows="10" placeholder="粘贴 CSV" />
+      <el-table v-if="importErrors.length" :data="importErrors" size="small" style="margin-top:12px">
+        <el-table-column prop="line" label="行号" width="70" />
+        <el-table-column prop="name" label="姓名" width="100" />
+        <el-table-column prop="emp_no" label="工号" width="100" />
+        <el-table-column prop="error" label="原因" min-width="180" />
+      </el-table>
+      <template #footer>
+        <el-button @click="importDlg = false">关闭</el-button>
+        <el-button type="primary" :loading="importBusy" @click="submitImport">开始导入</el-button>
       </template>
     </el-dialog>
 

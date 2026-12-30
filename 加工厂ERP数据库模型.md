@@ -1,7 +1,7 @@
 # 加工厂 ERP 数据库模型（PostgreSQL）
 
 > 正式研发阶段以 [`migrations/erp/schema.sql`](../migrations/erp/schema.sql) 为唯一结构基线。  
-> 引擎：**PostgreSQL 16+**。历史 SQLite/MySQL 脚本见 `migrations/erp/archive/`（只读）。
+> 引擎：**PostgreSQL 16+**。结构真源为 `migrations/erp/schema.sql` 与 `migrations/erp/upgrades/`。
 
 ## 约定
 

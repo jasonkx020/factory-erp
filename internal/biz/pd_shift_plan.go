@@ -34,15 +34,15 @@ func EnsureShiftPlanSchema(db *sql.DB) {
 	)`)
 	mergeDuplicateShifts(db)
 	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_pd_shift_workshop_date
-		ON pd_shift ((COALESCE(workshop_dept_id,0)), ((biz_date)::date))`)
+		ON pd_shift ((COALESCE(workshop_dept_id,0)), (left(biz_date, 10)))`)
 	RollShiftLifecycle(db)
 }
 
 func mergeDuplicateShifts(db *sql.DB) {
 	rows, err := db.Query(`
-		SELECT COALESCE(workshop_dept_id,0), (biz_date::date)::text, MAX(id), COUNT(1)
+		SELECT COALESCE(workshop_dept_id,0), left(biz_date, 10), MAX(id), COUNT(1)
 		FROM pd_shift
-		GROUP BY COALESCE(workshop_dept_id,0), (biz_date::date)
+		GROUP BY COALESCE(workshop_dept_id,0), left(biz_date, 10)
 		HAVING COUNT(1) > 1`)
 	if err != nil || rows == nil {
 		return
@@ -63,7 +63,7 @@ func mergeDuplicateShifts(db *sql.DB) {
 	_ = rows.Close()
 	for _, d := range dups {
 		mrows, err := db.Query(`SELECT id FROM pd_shift
-			WHERE COALESCE(workshop_dept_id,0)=? AND (biz_date::date)=?::date AND id<>?`, d.ws, d.date, d.keep)
+			WHERE COALESCE(workshop_dept_id,0)=? AND left(biz_date, 10)=? AND id<>?`, d.ws, d.date, d.keep)
 		if err != nil || mrows == nil {
 			continue
 		}

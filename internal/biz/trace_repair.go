@@ -183,17 +183,9 @@ func (s *Services) collectBoxFamily(code string) []string {
 		SELECT ? UNION ALL SELECT b.id FROM inv_board_code b JOIN fam ON b.parent_board_id = fam.id
 	) SELECT code FROM inv_board_code WHERE id IN (SELECT id FROM fam)`, rootID)
 	if err != nil {
-		// sqlite without recursive fallback: just root + direct children
 		_ = s.DB.QueryRow(`SELECT code FROM inv_board_code WHERE id=?`, rootID).Scan(&code)
-		codes = append(codes, code)
-		ch, _ := s.DB.Query(`SELECT code FROM inv_board_code WHERE parent_board_id=?`, rootID)
-		if ch != nil {
-			defer ch.Close()
-			for ch.Next() {
-				var c string
-				_ = ch.Scan(&c)
-				codes = append(codes, c)
-			}
+		if code != "" {
+			codes = append(codes, code)
 		}
 		return codes
 	}

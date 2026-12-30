@@ -11,11 +11,11 @@ import (
 	"erp/internal/api"
 )
 
-// EnsureAssetSchema creates factory-delivery fixed-asset tables (SQLite).
+// EnsureAssetSchema creates factory-delivery fixed-asset tables.
 func EnsureAssetSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS ast_fixed_asset_category (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   parent_id INTEGER,
@@ -23,7 +23,7 @@ func EnsureAssetSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS ast_fixed_asset (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   category_id INTEGER,
@@ -42,7 +42,7 @@ func EnsureAssetSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS ast_asset_transfer (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   asset_id INTEGER NOT NULL,
   from_dept_id INTEGER,
@@ -553,7 +553,7 @@ func (s *Services) handleAssetStats(c *gin.Context) bool {
 		"summary": gin.H{
 			"asset_count": totalCount, "original_value": totalOrig, "net_value": totalNet,
 			"depreciation_value": totalOrig - totalNet,
-			"transfer_draft":    transferDraft, "transfer_confirmed": transferDone,
+			"transfer_draft":     transferDraft, "transfer_confirmed": transferDone,
 		},
 		"by_category": byCat,
 		"by_dept":     byDept,

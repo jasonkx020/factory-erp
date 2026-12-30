@@ -5,6 +5,10 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/approval/affairs"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/affairs/{id}/approve"
   },
   {
@@ -13,6 +17,10 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/approval/attendance"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/attendance"
   },
   {
@@ -29,6 +37,10 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/approval/doc-reviews"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/doc-reviews/{id}/approve"
   },
   {
@@ -37,6 +49,10 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/approval/expense-finance"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/expense-finance"
   },
   {
@@ -73,6 +89,10 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/approval/inquiry-finance"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/inquiry-finance/{id}/approve"
   },
   {
@@ -81,6 +101,10 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/approval/inquiry-lines"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/inquiry-lines"
   },
   {
@@ -97,6 +121,10 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/approval/purchase-plans"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/purchase-plans/{id}/approve"
   },
   {
@@ -109,6 +137,10 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/approval/purchases"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/purchases/{id}/approve"
   },
   {
@@ -117,6 +149,10 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/approval/tasks"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/approval/tasks"
   },
   {
@@ -808,8 +844,16 @@
     "path": "/api/v1/hr/departments/{id}"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/hr/employee-imports"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/hr/employee-imports"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/hr/employee-imports/template"
   },
   {
     "method": "GET",
@@ -1796,8 +1840,28 @@
     "path": "/api/v1/production/piecework-summaries/mine"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/production/piecework-summaries/day-preview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/piecework-summaries/day-settle"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/production/piecework-summaries/recalc"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-yields"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-yields/traces"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/lineage"
   },
   {
     "method": "GET",
@@ -2245,6 +2309,26 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/purchase/trace-batch-codes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/trace-batch-codes/generate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/trace-batch-codes/validate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/trace-batch-codes/void"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/trace-batch-codes/end"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/purchase/trace-lots/{code}"
   },
   {
@@ -2361,6 +2445,14 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/purchase/ocr/scale"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/{id}/ocr-confirm"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/purchase/weigh-tickets/{id}/confirm"
   },
   {
@@ -2414,6 +2506,14 @@
   {
     "method": "GET",
     "path": "/api/v1/report/crm-stats"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/report/farmer-payables"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/report/piecework-day-settle"
   },
   {
     "method": "GET",
@@ -3202,5 +3302,685 @@
   {
     "method": "PUT",
     "path": "/api/v1/inventory/weighbridges/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/weighbridges/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/crm/customers/{id}/unfreeze"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/crm/customers/{id}/blacklist"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/crm/customers/{id}/activate"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/crm/customers/{id}/ship-addresses"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/crm/customers/{id}/ship-addresses"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/crm/customers/{id}/ship-addresses/{addrId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/crm/customers/{id}/change-logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/crm/customers/{id}/credit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/vouchers/{id}/post"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/tax-profile"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/finance/tax-profile"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/tax-profile"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/invoices/{id}/certify"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/invoices/{id}/post-voucher"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/finance/vat-periods/generate"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods/export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods/{id}/export"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-periods/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/vat-reconcile"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/trial-balance"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/finance/journal"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/leave-requests/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/leave-requests/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/overtime-patches/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/overtime-patches/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/overtime-patches/{id}/cancel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/attendance-perf-summaries/recalc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/id-card/ocr"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/tool-issues/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/tool-issues/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/tool-issues/{id}/return-request"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/hr/tool-issues/{id}/return-confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/material-to-payables/{id}/pay"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/inventory/board-codes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/board-codes"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/inventory/board-codes/trace/{code}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/inventory/board-codes/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/board-codes/{id}/bind"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/board-codes/{id}/destroy"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/inventory/board-codes/{id}/recycle"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/payroll/sheets/{id}/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/payroll/sheets/{id}/pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/payroll/commission-calcs/run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/payroll/work-records"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/dashboard/overview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/plots"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/plots"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/plots/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/planting/plots/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/plots/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/contracts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/contracts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/contracts/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/planting/contracts/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/contracts/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/field-logs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/field-logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/field-logs/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/field-logs/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/harvest-plans"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/harvest-plans"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/harvest-plans/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/planting/harvest-plans/{id}"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/planting/harvest-plans/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/harvest-plans/{id}/confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/planting/harvest-plans/{id}/to-arrival"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/planting/harvest-plans/{id}/to-arrival"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts/reuse-preview"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts/auto-plan"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/production/shifts/auto-plan"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/shifts/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/production/shifts/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/{id}/close"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/{id}/members/batch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/{id}/members/copy-prev"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/{id}/members/set"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/shifts/{id}/members"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/production/shifts/{id}/members/{memberId}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/production/shifts/{id}/members/{memberId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-returns"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-returns"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-returns/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-returns/{id}/submit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-returns/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-returns/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-returns/{id}/transfer"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-returns/{id}/warehouse-confirm"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/report-works/{id}/void"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/board-issues"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/board-issues/return"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/board-moves"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/trace-productions"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/trace-productions/logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/trace-productions/{code}/wip"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/trace-productions/{code}/report"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/trace-productions/{code}/material-locations"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/trace-productions/start"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/trace-productions/complete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/trace-productions/process-complete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/trace-productions/process-start"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/trace-productions/process-stop"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-issues"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-issues/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-issues/{id}/return-apply"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-issues/{id}/return-approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-issues/{id}/return-reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-issues/{id}/issue-approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-issues/{id}/issue-reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-issues/{id}/confirm-done"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-stock-ins"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-stock-ins"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-stock-ins/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-stock-ins/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/process-stock-ins/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/board-close/preview"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/production/board-close"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-wip"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/process-wip/boxes"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/production/station-flow-logs"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/tasks/{id}/cancel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/requests/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/requests/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/requests/{id}/to-plan"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/plans/{id}/approve"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/plans/{id}/to-inbound"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/weigh-flow/next-options"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/weigh-tickets/{id}/box-stock-in/complete"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/biz/uploads"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/ocr/id-card"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/ocr/business-license"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/suppliers/{id}/change-logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/suppliers/{id}/origin-addresses"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/suppliers/{id}/origin-addresses"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/purchase/suppliers/{id}/origin-addresses/{addrId}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/purchase/farmer-settlements/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/purchase/farmer-settlements/{id}"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/purchase/farmer-settlements/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/purchase/farmer-settlements/{id}/field-pay"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/inquiries/{id}/submit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/inquiries/{id}/reject"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/inquiries/{id}/withdraw"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/pre-shipments/{id}/cancel"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/deliveries/{id}/resubmit"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/deliveries/{id}/receive"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/price-locks/{id}/activate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/price-locks/{id}/deactivate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/contracts/{id}/activate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/sales-boms/{id}/deactivate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/cost-budgets/{id}/recalc"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/outbound-settles/{id}/reopen"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sales/self-order-rules"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sales/self-order-rules"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sales/self-order-rules/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/ticket-categories"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflow/ticket-categories"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/ticket-categories/{id}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflow/ticket-categories/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/ticket-categories/{id}/handlers"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflow/ticket-categories/{id}/handlers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/ticket-handler-pool"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/tickets"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflow/tickets"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/tickets/{id}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflow/tickets/{id}/assign"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workflow/tickets/{id}/action"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow/tickets/{id}/handlers-pool"
   }
 ]

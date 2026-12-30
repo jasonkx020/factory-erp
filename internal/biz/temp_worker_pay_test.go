@@ -47,6 +47,7 @@ func TestTempPieceDaySettleAndDailyExcluded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed issues: %v", err)
 	}
+	bumpTempSerials(t, s.DB, "pd_process_issue")
 
 	rows, err := s.DB.Query(`SELECT i.worker_id
 		FROM pd_process_issue i
@@ -90,6 +91,7 @@ func TestDailyWagePayrollSheet(t *testing.T) {
 	_, _ = s.DB.Exec(`INSERT INTO hr_attendance_record(employee_id, biz_date, check_in_at) VALUES(22,'2099-01-02','08:00')`)
 	_, _ = s.DB.Exec(`INSERT INTO pd_process_issue(id, board_id, board_code, process_id, worker_id, issue_kg, created_at)
 		VALUES(903,1,'BX-SMOKE',1,22,5,'2099-01-03 09:00:00')`)
+	bumpTempSerials(t, s.DB, "pd_process_issue")
 
 	sheetID, _, n, errMsg := s.generatePayrollSheet(2099, 1, 2, 0, 1, true)
 	if errMsg != "" {
@@ -163,4 +165,7 @@ func setupTempPayTables(t *testing.T, s *Services) {
 			t.Fatalf("temp pay schema: %v\n%s", err, q)
 		}
 	}
+	bumpTempSerials(t, s.DB, "hr_employee", "pay_worker_profile", "hr_attendance_record",
+		"int_piecework_entry", "pay_commission_calc", "pay_payroll_sheet", "pay_payroll_sheet_line",
+		"pay_payroll_adjust", "pay_payroll_calc_log")
 }

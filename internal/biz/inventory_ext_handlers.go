@@ -11,11 +11,11 @@ import (
 	"erp/internal/api"
 )
 
-// EnsureInventoryExtSchema creates factory-delivery inventory satellite tables (SQLite).
+// EnsureInventoryExtSchema creates factory-delivery inventory satellite tables.
 func EnsureInventoryExtSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS inv_in_transit (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   product_id INTEGER NOT NULL,
   warehouse_id INTEGER NOT NULL,
   qty REAL NOT NULL,
@@ -27,7 +27,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_inbound_qc (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   stock_txn_id INTEGER,
   product_id INTEGER NOT NULL,
@@ -44,7 +44,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_stocktake (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   stocktake_type TEXT NOT NULL DEFAULT 'warehouse',
   warehouse_id INTEGER,
@@ -59,7 +59,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   version INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_stocktake_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   stocktake_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   book_qty REAL NOT NULL DEFAULT 0,
@@ -69,7 +69,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   location_id INTEGER
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_transfer (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   from_warehouse_id INTEGER NOT NULL,
   to_warehouse_id INTEGER NOT NULL,
@@ -83,7 +83,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   version INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_transfer_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   transfer_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
@@ -91,7 +91,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   batch_no TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_consume (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   warehouse_id INTEGER NOT NULL,
   biz_date TEXT NOT NULL,
@@ -102,14 +102,14 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_consume_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   consume_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
   batch_no TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_assemble_split (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   biz_type TEXT NOT NULL DEFAULT 'assemble',
   warehouse_id INTEGER NOT NULL,
@@ -118,14 +118,14 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_assemble_split_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   header_id INTEGER NOT NULL,
   role_type TEXT NOT NULL DEFAULT 'child',
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_price_adjust (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   product_id INTEGER NOT NULL,
   old_price REAL NOT NULL DEFAULT 0,
@@ -136,7 +136,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_stock_alert_rule (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   product_id INTEGER,
   warehouse_id INTEGER,
   alert_type TEXT NOT NULL,
@@ -146,7 +146,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_sales_peel_return (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   sales_order_id INTEGER,
   product_id INTEGER NOT NULL,
@@ -158,7 +158,7 @@ func EnsureInventoryExtSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS inv_material_to_payable (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   consume_txn_id INTEGER,
   supplier_id INTEGER,

@@ -11,7 +11,7 @@ func EnsureSalesSchema(db *sql.DB) {
 	return
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS crm_customer (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   short_name TEXT,
@@ -38,7 +38,7 @@ func EnsureSalesSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_opportunity (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER NOT NULL,
   title TEXT,
   stage TEXT NOT NULL DEFAULT 'lead',
@@ -52,7 +52,7 @@ func EnsureSalesSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_follow_up (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER NOT NULL,
   opportunity_id INTEGER,
   user_id INTEGER NOT NULL,
@@ -63,7 +63,7 @@ func EnsureSalesSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_lead_assign (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER NOT NULL,
   from_user_id INTEGER,
   to_user_id INTEGER NOT NULL,
@@ -72,7 +72,7 @@ func EnsureSalesSchema(db *sql.DB) {
   remark TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_lead_protect_rule (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   protect_days INTEGER NOT NULL DEFAULT 30,
   release_rule_json TEXT,
@@ -81,7 +81,7 @@ func EnsureSalesSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_lead_release_log (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER NOT NULL,
   released_at TEXT NOT NULL,
   reason TEXT,
@@ -90,7 +90,7 @@ func EnsureSalesSchema(db *sql.DB) {
   operator_user_id INTEGER
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_task_reminder (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL,
   ref_type TEXT,
   ref_id INTEGER,
@@ -101,7 +101,7 @@ func EnsureSalesSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS crm_customer_import_batch (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   file_name TEXT,
   imported_at TEXT NOT NULL,
   success_count INTEGER NOT NULL DEFAULT 0,
@@ -110,7 +110,7 @@ func EnsureSalesSchema(db *sql.DB) {
   created_by INTEGER
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_contract (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   customer_id INTEGER NOT NULL,
   title TEXT,
@@ -124,7 +124,7 @@ func EnsureSalesSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_price_lock (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   lock_price REAL NOT NULL,
@@ -135,7 +135,7 @@ func EnsureSalesSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_inquiry (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   customer_id INTEGER NOT NULL,
   owner_user_id INTEGER,
@@ -148,7 +148,7 @@ func EnsureSalesSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_inquiry_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   inquiry_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
@@ -158,7 +158,7 @@ func EnsureSalesSchema(db *sql.DB) {
   remark TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_quote_history (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   price REAL NOT NULL,
@@ -167,7 +167,7 @@ func EnsureSalesSchema(db *sql.DB) {
   order_id INTEGER
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_sales_order (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   customer_id INTEGER NOT NULL,
   owner_user_id INTEGER,
@@ -186,7 +186,7 @@ func EnsureSalesSchema(db *sql.DB) {
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_sales_order_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
@@ -196,7 +196,7 @@ func EnsureSalesSchema(db *sql.DB) {
   delivered_qty REAL NOT NULL DEFAULT 0
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_order_change_log (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL,
   change_type TEXT NOT NULL,
   before_json TEXT,
@@ -206,7 +206,7 @@ func EnsureSalesSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_pre_shipment (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   order_id INTEGER NOT NULL,
   plan_ship_date TEXT,
@@ -218,14 +218,14 @@ func EnsureSalesSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_pre_shipment_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   pre_shipment_id INTEGER NOT NULL,
   order_line_id INTEGER,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_delivery_approval (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   order_id INTEGER NOT NULL,
   pre_shipment_id INTEGER,
@@ -238,14 +238,14 @@ func EnsureSalesSchema(db *sql.DB) {
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_delivery_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   delivery_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
   weight REAL
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_sales_bom (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   order_id INTEGER,
   product_id INTEGER NOT NULL,
@@ -254,7 +254,7 @@ func EnsureSalesSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_sales_bom_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   bom_id INTEGER NOT NULL,
   material_product_id INTEGER NOT NULL,
   qty REAL NOT NULL,
@@ -262,7 +262,7 @@ func EnsureSalesSchema(db *sql.DB) {
   remark TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_cost_budget (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL,
   material_cost REAL NOT NULL DEFAULT 0,
   labor_cost REAL NOT NULL DEFAULT 0,
@@ -274,7 +274,7 @@ func EnsureSalesSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_quote_calculator_result (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   customer_id INTEGER,
   product_id INTEGER NOT NULL,
   qty REAL NOT NULL DEFAULT 1,
@@ -285,14 +285,14 @@ func EnsureSalesSchema(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_sales_rank_config (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   metric TEXT NOT NULL,
   period TEXT NOT NULL DEFAULT 'month',
   top_n INTEGER NOT NULL DEFAULT 10,
   updated_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_print_log (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_type TEXT NOT NULL,
   doc_id INTEGER NOT NULL,
   doc_no TEXT,
@@ -302,7 +302,7 @@ func EnsureSalesSchema(db *sql.DB) {
   payload_json TEXT
 )`,
 		`CREATE TABLE IF NOT EXISTS sl_self_order_rule (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
   min_qty REAL NOT NULL DEFAULT 0,

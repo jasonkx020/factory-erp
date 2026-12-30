@@ -101,6 +101,8 @@ export const ADMIN_SPECIAL_MODULE_PATHS: Record<string, string> = {
   '统计报表/资产负债表': '/report/hub/balance-sheet',
   '统计报表/现金流量表': '/report/hub/cash-flow',
   '统计报表/利润表': '/report/hub/income-statement',
+  '统计报表/农户待付': '/report/hub/farmer-payables',
+  '统计报表/计件日结对账': '/report/hub/piecework-day-settle',
   '审批管理/任务管理': '/approval/hub/tasks',
   '审批管理/单据审核': '/approval/hub/doc-reviews',
   '审批管理/费用财务审批': '/approval/hub/expense-finance',

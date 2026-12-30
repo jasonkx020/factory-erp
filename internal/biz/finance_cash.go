@@ -370,8 +370,8 @@ func (s *Services) postFarmerSettlementCash(id, fundAccountID int64, transferNo 
 	var status string
 	var amt float64
 	var farmerName string
-	err := s.DB.QueryRow(`SELECT s.status, s.amount, COALESCE(f.name,'')
-		FROM pur_farmer_settlement s LEFT JOIN pur_farmer f ON f.id=s.farmer_id WHERE s.id=?`, id).
+	err := s.DB.QueryRow(`SELECT s.status, s.amount, `+settlementPartyNameExpr()+`
+		`+settlementPartyJoinSQL()+` WHERE s.id=?`, id).
 		Scan(&status, &amt, &farmerName)
 	if err == sql.ErrNoRows {
 		return api.Fail("NOT_FOUND")

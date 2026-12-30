@@ -172,6 +172,36 @@ func (s *Services) getFarmer(c *gin.Context) bool {
 func (s *Services) updateFarmer(c *gin.Context) bool {
 	id := paramID(c)
 	body := bindBody(c)
+	supplierID := s.resolveFarmerSupplierID(id)
+	if supplierID > 0 {
+		st := strOr(body["status"])
+		if st == "active" {
+			st = "qualified"
+		}
+		_, err := s.DB.Exec(`UPDATE pur_supplier SET name=COALESCE(NULLIF(?,''),name), mobile=COALESCE(NULLIF(?,''),mobile),
+			origin=COALESCE(NULLIF(?,''),origin), status=COALESCE(NULLIF(?,''),status),
+			remark=COALESCE(NULLIF(?,''),remark), updated_at=NOW() WHERE id=? AND COALESCE(is_deleted,0)=0`,
+			strOr(body["name"]), strOr(body["mobile"]), strOr(body["origin"]), st, strOr(body["remark"]), supplierID)
+		if err != nil {
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
+		}
+		if price, ok := asFloat(body["default_unit_price"]); ok && price > 0 {
+			_, _ = s.DB.Exec(`UPDATE pur_supplier SET default_unit_price=? WHERE id=?`, price, supplierID)
+		}
+		var srcFarmer int64
+		_ = s.DB.QueryRow(`SELECT COALESCE(source_farmer_id,0) FROM pur_supplier WHERE id=?`, supplierID).Scan(&srcFarmer)
+		if srcFarmer > 0 {
+			_, _ = s.DB.Exec(`UPDATE pur_farmer SET name=COALESCE(NULLIF(?,''),name), mobile=COALESCE(NULLIF(?,''),mobile),
+				origin=COALESCE(NULLIF(?,''),origin), trace_code=COALESCE(NULLIF(?,''),trace_code),
+				trace_code_prefix=COALESCE(NULLIF(?,''),trace_code_prefix), status=COALESCE(NULLIF(?,''),status),
+				remark=COALESCE(NULLIF(?,''),remark), updated_at=NOW() WHERE id=? AND COALESCE(is_deleted,0)=0`,
+				strOr(body["name"]), strOr(body["mobile"]), strOr(body["origin"]), strOr(body["trace_code"]),
+				strOr(body["trace_code_prefix"]), strOr(body["status"]), strOr(body["remark"]), srcFarmer)
+		}
+		api.OK(c, s.loadFarmer(supplierID))
+		return true
+	}
 	_, err := s.DB.Exec(`UPDATE pur_farmer SET name=COALESCE(NULLIF(?,''),name), mobile=COALESCE(NULLIF(?,''),mobile),
 		origin=COALESCE(NULLIF(?,''),origin), trace_code=COALESCE(NULLIF(?,''),trace_code),
 		trace_code_prefix=COALESCE(NULLIF(?,''),trace_code_prefix), status=COALESCE(NULLIF(?,''),status),
@@ -186,7 +216,36 @@ func (s *Services) updateFarmer(c *gin.Context) bool {
 	return true
 }
 
+func (s *Services) resolveFarmerSupplierID(id int64) int64 {
+	if id <= 0 {
+		return 0
+	}
+	if s.supplierExists(id) {
+		return id
+	}
+	var sid int64
+	_ = s.DB.QueryRow(`SELECT id FROM pur_supplier WHERE source_farmer_id=? AND COALESCE(is_deleted,0)=0 ORDER BY id LIMIT 1`, id).Scan(&sid)
+	return sid
+}
+
 func (s *Services) loadFarmer(id int64) gin.H {
+	if sid := s.resolveFarmerSupplierID(id); sid > 0 {
+		m := s.loadSupplier(sid)
+		if m != nil {
+			st := strOr(m["status"])
+			if st == "qualified" {
+				st = "active"
+			}
+			return gin.H{
+				"id": sid, "supplier_id": sid, "farmer_id": asInt64Or0(m["source_farmer_id"]),
+				"code": strOr(m["code"]), "name": strOr(m["name"]), "mobile": strOr(m["mobile"]),
+				"origin": strOr(m["origin"]), "trace_code": strOr(m["trace_code"]),
+				"trace_code_prefix": strOr(m["trace_code_prefix"]), "status": st,
+				"remark": strOr(m["remark"]), "created_at": strOr(m["created_at"]),
+				"default_unit_price": asFloatOr0(m["default_unit_price"]), "party_kind": "person",
+			}
+		}
+	}
 	var code, name, mobile, origin, trace, prefix, status, remark, created string
 	var price float64
 	err := s.DB.QueryRow(`SELECT code, name, COALESCE(mobile,''), COALESCE(origin,''), COALESCE(trace_code,''),
@@ -413,7 +472,7 @@ func (s *Services) listWeighTickets(c *gin.Context) bool {
 			"source_type": source, "image_url": image, "board_code": box, "created_at": created,
 			"receive_kind": kind, "batch_no": batch, "unit_price": unitPrice, "settle_amount": settle,
 			"bag_qty": bagQty, "cold_store_type": cold, "party_name": partyName, "party_mobile": partyMobile,
-			"settle_mode": settleMode,
+			"settle_mode":       settleMode,
 			"settlement_status": settleStatus, "settlement_id": settleID, "settlement_doc_no": settleDoc,
 			"process_phase": phase, "current_assignee_name": assigneeName,
 			"date_from": dateFrom, "date_to": dateTo,
@@ -702,11 +761,19 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 	}
 	// 过站中：强制同农户同产品；请求不一致则拒，空则回填首单锁定值
 	if isTraceBatchInProgress(st) {
-		var lockFarmer, lockProduct int64
+		var lockFarmer, lockSupplier, lockProduct int64
 		var lockVariety string
-		_ = s.DB.QueryRow(`SELECT COALESCE(farmer_id,0), COALESCE(product_id,0), COALESCE(variety,'')
-			FROM pur_trace_batch_code WHERE code=?`, batchNo).Scan(&lockFarmer, &lockProduct, &lockVariety)
-		if lockFarmer > 0 {
+		_ = s.DB.QueryRow(`SELECT COALESCE(farmer_id,0), COALESCE(supplier_id,0), COALESCE(product_id,0), COALESCE(variety,'')
+			FROM pur_trace_batch_code WHERE code=?`, batchNo).Scan(&lockFarmer, &lockSupplier, &lockProduct, &lockVariety)
+		if lockSupplier > 0 {
+			if supplierID > 0 && supplierID != lockSupplier {
+				api.FailJSON(c, "TRACE_SUPPLIER_LOCKED")
+				return true
+			}
+			if partyName == "" {
+				_ = s.DB.QueryRow(`SELECT COALESCE(name,'') FROM pur_supplier WHERE id=?`, lockSupplier).Scan(&partyName)
+			}
+		} else if lockFarmer > 0 {
 			if farmerID > 0 && farmerID != lockFarmer {
 				api.FailJSON(c, "TRACE_FARMER_LOCKED")
 				return true
@@ -734,6 +801,16 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 	if bizDate == "" {
 		bizDate = time.Now().Format("2006-01-02")
 	}
+	EnsureWeighConsistencySchema(s.DB)
+	idemKey := strings.TrimSpace(strOr(body["idempotency_key"]))
+	if exist := s.findOpenWeighByIdempotency(idemKey); exist > 0 {
+		api.OK(c, s.loadWeighTicket(exist))
+		return true
+	}
+	if exist := s.findOpenWeighDuplicate(bizDate, supplierID, batchNo, kind); exist > 0 {
+		api.OK(c, s.loadWeighTicket(exist))
+		return true
+	}
 
 	var gross, deductRate, deductWeight, net, unitPrice, settle, bagQty float64
 	var coldStore string
@@ -752,22 +829,8 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 		}
 		deductRate, hasRate := asFloat(body["deduct_rate"])
 		deductWeight, hasDeduct := asFloat(body["deduct_weight"])
-		if hasRate && deductRate > 0 {
-			if deductRate > 1 {
-				deductRate = deductRate / 100
-			}
-			deductWeight = gross * deductRate
-		} else if hasDeduct && deductWeight > 0 && gross > 0 {
-			deductRate = deductWeight / gross
-		}
-		rejectW := reject
-		net = gross - deductWeight - rejectW
-		if n, ok := asFloat(body["net_weight"]); ok && n > 0 {
-			net = n
-		}
-		if net < 0 {
-			net = 0
-		}
+		overrideNet, hasOverride := asFloat(body["net_weight"])
+		deductRate, deductWeight, net = calcGateNetWeight(gross, deductRate, deductWeight, reject, overrideNet, hasRate && deductRate > 0, hasDeduct && deductWeight > 0, hasOverride && overrideNet > 0)
 		unitPrice, _ = asFloat(body["unit_price"])
 		_, settle = settleAmount(net, unitPrice, freight, loading, weighFee)
 		if sa, ok := asFloat(body["settle_amount"]); ok && sa > 0 {
@@ -867,14 +930,17 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 		}
 	}
 	id, _ := res.LastInsertId()
+	if id > 0 && idemKey != "" {
+		_, _ = s.DB.Exec(`UPDATE pur_weigh_ticket SET idempotency_key=? WHERE id=?`, idemKey, id)
+	}
 	// Gate occupies batch pool; stockin reuses the gate-bound code (no second occupy).
 	if kind == "gate" {
 		var occupyUID int64
 		if cl := middleware.Claims(c); cl != nil {
 			occupyUID = cl.UserID
 		}
-		if err := s.occupyTraceBatchCode(batchNo, id, occupyUID, farmerID, productID, variety); err != nil {
-			_, _ = s.DB.Exec(`DELETE FROM pur_weigh_ticket WHERE id=?`, id)
+		if err := s.occupyTraceBatchCode(batchNo, id, occupyUID, supplierID, farmerID, productID, variety); err != nil {
+			s.abortWeighCreate(id)
 			api.FailJSON(c, err.Error())
 			return true
 		}
@@ -917,15 +983,13 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 	nextAssignee, _ := asInt64(body["next_assignee_user_id"])
 	cl := middleware.Claims(c)
 	if cl != nil && nextAssignee > 0 && nextAssignee == cl.UserID {
-		s.releaseTraceBatchCode(id)
-		_, _ = s.DB.Exec(`DELETE FROM pur_weigh_ticket WHERE id=?`, id)
+		s.abortWeighCreate(id)
 		api.FailJSON(c, "SELF_ASSIGN_FORBIDDEN")
 		return true
 	}
 	ticketID := s.spawnWeighCollabTicketWithRole(c, kind, id, docNo, ticketPayload, nextRole, nextAssignee)
 	if ticketID <= 0 {
-		s.releaseTraceBatchCode(id)
-		_, _ = s.DB.Exec(`DELETE FROM pur_weigh_ticket WHERE id=?`, id)
+		s.abortWeighCreate(id)
 		// spawn 失败多数是无可用下一处理人（含仅剩自己）
 		api.FailJSON(c, "NO_ASSIGNEE_AVAILABLE")
 		return true
@@ -942,11 +1006,10 @@ func (s *Services) createWeighTicket(c *gin.Context) bool {
 	}
 	if activate {
 		if code := s.ensureWeighIssued(c, id, body); code != "" {
-			s.releaseTraceBatchCode(id)
 			if ticketID > 0 {
 				_, _ = s.DB.Exec(`UPDATE wf_ticket SET status='cancelled', updated_at=NOW() WHERE id=?`, ticketID)
 			}
-			_, _ = s.DB.Exec(`DELETE FROM pur_weigh_ticket WHERE id=?`, id)
+			s.abortWeighCreate(id)
 			api.FailJSON(c, code)
 			return true
 		}
@@ -1260,19 +1323,19 @@ func (s *Services) applyVerifiedWeighStockIn(c *gin.Context, id int64, body map[
 		}
 		if _, err = tx.Exec(`UPDATE pur_weigh_ticket SET status='gate_accepted', purchase_completed_at=NOW(), updated_at=NOW() WHERE id=?`, id); err != nil {
 			_ = tx.Rollback()
-			return nil, "DB_ERROR:"+err.Error(), false
+			return nil, "DB_ERROR:" + err.Error(), false
 		}
 		_, _ = tx.Exec(`UPDATE pur_inbound_arrival SET status='gate_accepted', updated_at=NOW() WHERE id=(SELECT arrival_id FROM pur_weigh_ticket WHERE id=?)`, id)
 		if s.farmerSettlePoint() == "gate" {
 			if rec, ok := s.farmerReceiptFrom(id, m, nil); ok {
 				if err = s.enqueueIntegration(tx, "farmer_receipt", rec.IdempotencyKey, rec); err != nil {
 					_ = tx.Rollback()
-					return nil, "SETTLEMENT_ERROR:"+err.Error(), false
+					return nil, "SETTLEMENT_ERROR:" + err.Error(), false
 				}
 			}
 		}
 		if err = tx.Commit(); err != nil {
-			return nil, "DB_ERROR:"+err.Error(), false
+			return nil, "DB_ERROR:" + err.Error(), false
 		}
 	} else {
 		ok, msg, loss := s.doWeighStockIn(id, body)
@@ -2208,10 +2271,10 @@ func (s *Services) doWeighStockInBatch(c *gin.Context, id int64, body map[string
 	defer func() { _ = tx.Rollback() }()
 
 	type createdBox struct {
-		id    int64
-		code  string
+		id     int64
+		code   string
 		weight float64
-		imgs  []string
+		imgs   []string
 	}
 	created := make([]createdBox, 0, len(lines))
 	boxCodes = make([]string, 0, len(lines))
@@ -2365,13 +2428,15 @@ func (s *Services) finalizeWeighBoxStockIn(id int64) (inboundLoss float64, errCo
 }
 
 func (s *Services) loadWeighTicket(id int64) gin.H {
-	var farmerID, productID, warehouseID, arrivalID int64
+	var farmerID, supplierID, productID, warehouseID, arrivalID int64
 	var docNo, channel, template, variety, qc, status, trace, origin, bizDate, source, image, box, remark, created, grade, batch string
 	var plate, recvAddr, kind, cold, partyName, partyMobile, productName string
 	var gross, deductRate, deductWeight, net, passRate, reject, freight, loading, weighFee, unitPrice, settle, bagQty float64
 	var farmerName string
 	// farmer_id 常为 NULL（仅绑 supplier）；须 COALESCE，否则 Scan 失败 → 误报 NOT_FOUND
-	err := s.DB.QueryRow(`SELECT w.doc_no, COALESCE(w.farmer_id,0), COALESCE(f.name,''), w.channel, COALESCE(w.ticket_template,''), w.product_id, w.variety,
+	err := s.DB.QueryRow(`SELECT w.doc_no, COALESCE(w.farmer_id,0), COALESCE(w.supplier_id,0),
+		COALESCE(NULLIF(TRIM(sup.name),''), NULLIF(TRIM(f.name),''), NULLIF(TRIM(w.party_name),''), ''),
+		w.channel, COALESCE(w.ticket_template,''), w.product_id, w.variety,
 		w.gross_weight, w.deduct_rate, w.deduct_weight, w.net_weight, COALESCE(w.qc_result,''), w.status,
 		COALESCE(w.trace_code,''), COALESCE(w.origin,''), w.biz_date, COALESCE(w.source_type,'self'),
 		COALESCE(w.image_url,''), COALESCE(w.board_code,''), COALESCE(w.warehouse_id,0), COALESCE(w.remark,''), w.created_at,
@@ -2381,10 +2446,11 @@ func (s *Services) loadWeighTicket(id int64) gin.H {
 		COALESCE(w.receive_kind,''), COALESCE(w.unit_price,0), COALESCE(w.settle_amount,0), COALESCE(w.bag_qty,0),
 		COALESCE(w.cold_store_type,''), COALESCE(w.party_name,''), COALESCE(w.party_mobile,''), COALESCE(p.name,'')
 		FROM pur_weigh_ticket w
+		LEFT JOIN pur_supplier sup ON sup.id = COALESCE(NULLIF(w.supplier_id,0), w.farmer_id)
 		LEFT JOIN pur_farmer f ON f.id=w.farmer_id
 		LEFT JOIN prd_product p ON p.id=w.product_id
 		WHERE w.id=?`, id).
-		Scan(&docNo, &farmerID, &farmerName, &channel, &template, &productID, &variety, &gross, &deductRate, &deductWeight, &net,
+		Scan(&docNo, &farmerID, &supplierID, &farmerName, &channel, &template, &productID, &variety, &gross, &deductRate, &deductWeight, &net,
 			&qc, &status, &trace, &origin, &bizDate, &source, &image, &box, &warehouseID, &remark, &created,
 			&arrivalID, &grade, &batch, &plate, &recvAddr, &passRate, &reject, &freight, &loading, &weighFee,
 			&kind, &unitPrice, &settle, &bagQty, &cold, &partyName, &partyMobile, &productName)
@@ -2392,7 +2458,7 @@ func (s *Services) loadWeighTicket(id int64) gin.H {
 		return gin.H{}
 	}
 	out := gin.H{
-		"id": id, "doc_no": docNo, "farmer_id": farmerID, "farmer_name": farmerName, "channel": channel,
+		"id": id, "doc_no": docNo, "farmer_id": farmerID, "supplier_id": supplierID, "farmer_name": farmerName, "channel": channel,
 		"ticket_template": template, "product_id": productID, "product_name": productName, "variety": variety,
 		"gross_weight": gross, "deduct_rate": deductRate, "deduct_weight": deductWeight, "net_weight": net,
 		"qc_result": qc, "status": status, "trace_code": trace, "origin": origin, "biz_date": bizDate,
@@ -2406,10 +2472,16 @@ func (s *Services) loadWeighTicket(id int64) gin.H {
 		out[k] = v
 	}
 	s.ensureFinanceCashColumns()
-	var settleMode string
-	var supplierID int64
-	_ = s.DB.QueryRow(`SELECT COALESCE(settle_mode,'after_inbound'), COALESCE(supplier_id,0) FROM pur_weigh_ticket WHERE id=?`, id).
-		Scan(&settleMode, &supplierID)
+	var settleMode, ocrDraft string
+	_ = s.DB.QueryRow(`SELECT COALESCE(settle_mode,'after_inbound'), COALESCE(supplier_id,0), COALESCE(ocr_draft_json,'') FROM pur_weigh_ticket WHERE id=?`, id).
+		Scan(&settleMode, &supplierID, &ocrDraft)
+	if ocrDraft != "" {
+		out["ocr_draft_json"] = ocrDraft
+		var draft map[string]interface{}
+		if json.Unmarshal([]byte(ocrDraft), &draft) == nil {
+			out["ocr_draft"] = draft
+		}
+	}
 	if settleMode == "" {
 		settleMode = "after_inbound"
 	}
@@ -2599,6 +2671,12 @@ func (s *Services) handleFarmerSettlements(c *gin.Context, method, action string
 		var net float64
 		var bizDate string
 		if wtID > 0 {
+			var existID int64
+			_ = s.DB.QueryRow(`SELECT id FROM pur_farmer_settlement WHERE weigh_ticket_id=? AND COALESCE(status,'')<>'void' ORDER BY id DESC LIMIT 1`, wtID).Scan(&existID)
+			if existID > 0 {
+				api.OK(c, s.loadSettlement(existID))
+				return true
+			}
 			_ = s.DB.QueryRow(`SELECT farmer_id, net_weight, biz_date FROM pur_weigh_ticket WHERE id=?`, wtID).Scan(&farmerID, &net, &bizDate)
 		}
 		if farmerID == 0 {
@@ -2927,7 +3005,7 @@ func (s *Services) summaryFarmerSettlements(c *gin.Context) bool {
 		list = append(list, gin.H{"farmer_id": fid, "farmer_name": name, "net_weight": net, "amount": amt, "count": cnt})
 	}
 	api.OK(c, gin.H{
-		"list": list,
+		"list":          list,
 		"pending_count": pendingCount, "pending_amount": pendingAmount,
 		"paid_count": paidCount, "paid_amount": paidAmount,
 	})

@@ -12,99 +12,99 @@ import (
 	"erp/internal/api"
 )
 
-// EnsureFinanceSchema creates factory-delivery finance tables (SQLite).
+// EnsureFinanceSchema creates factory-delivery finance tables.
 func EnsureFinanceSchema(db *sql.DB) {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS fin_account_subject (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
   parent_id INTEGER, subject_type TEXT, status TEXT NOT NULL DEFAULT 'active')`,
 		`CREATE TABLE IF NOT EXISTS fin_fund_account (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'CNY', balance REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active')`,
 		`CREATE TABLE IF NOT EXISTS fin_fund_transfer (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE,
   from_account_id INTEGER NOT NULL, to_account_id INTEGER NOT NULL, amount REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft', remark TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_ledger_entry (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, account_id INTEGER, subject_id INTEGER,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, account_id INTEGER, subject_id INTEGER,
   direction TEXT NOT NULL, amount REAL NOT NULL, biz_date TEXT NOT NULL, counterparty TEXT,
   source_doc_type TEXT, source_doc_id INTEGER, remark TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_income_expense_detail (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id INTEGER NOT NULL, category TEXT, amount REAL NOT NULL, remark TEXT)`,
+  id BIGSERIAL PRIMARY KEY, entry_id INTEGER NOT NULL, category TEXT, amount REAL NOT NULL, remark TEXT)`,
 		`CREATE TABLE IF NOT EXISTS fin_voucher (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, period TEXT, biz_date TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, period TEXT, biz_date TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft', summary TEXT,
   source_doc_type TEXT, source_doc_id INTEGER, auto_generated INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_voucher_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, voucher_id INTEGER NOT NULL, subject_id INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY, voucher_id INTEGER NOT NULL, subject_id INTEGER NOT NULL,
   debit REAL NOT NULL DEFAULT 0, credit REAL NOT NULL DEFAULT 0, remark TEXT)`,
 		`CREATE TABLE IF NOT EXISTS fin_invoice (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_no TEXT NOT NULL UNIQUE, direction TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, invoice_no TEXT NOT NULL UNIQUE, direction TEXT NOT NULL,
   counterparty_id INTEGER, counterparty_name TEXT, amount REAL NOT NULL, tax REAL,
   status TEXT NOT NULL DEFAULT 'draft', biz_date TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_receipt_writeoff (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, customer_id INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, customer_id INTEGER NOT NULL,
   amount REAL NOT NULL, fund_account_id INTEGER, status TEXT NOT NULL DEFAULT 'draft',
   received_at TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_receipt_writeoff_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, writeoff_id INTEGER NOT NULL, sales_order_id INTEGER NOT NULL, amount REAL NOT NULL)`,
+  id BIGSERIAL PRIMARY KEY, writeoff_id INTEGER NOT NULL, sales_order_id INTEGER NOT NULL, amount REAL NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS fin_payment_recognition (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, customer_id INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, customer_id INTEGER NOT NULL,
   amount REAL NOT NULL, fund_account_id INTEGER, status TEXT NOT NULL DEFAULT 'draft',
   remark TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_prepay_prepaid (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, party_type TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, party_type TEXT NOT NULL,
   party_id INTEGER NOT NULL, direction TEXT NOT NULL, amount REAL NOT NULL, balance REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_fx_settlement (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, currency TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, currency TEXT NOT NULL,
   amount_fx REAL NOT NULL, rate REAL NOT NULL, amount_local REAL NOT NULL,
   fund_account_id INTEGER, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_cost_allocation (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, source_amount REAL NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, source_amount REAL NOT NULL,
   alloc_json TEXT, status TEXT NOT NULL DEFAULT 'draft', revoked_from_id INTEGER,
   created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_receipt_alert (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, order_id INTEGER,
+  id BIGSERIAL PRIMARY KEY, customer_id INTEGER NOT NULL, order_id INTEGER,
   due_date TEXT, overdue_days INTEGER, amount REAL, status TEXT NOT NULL DEFAULT 'open',
   handled_remark TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_cashier_reconcile (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, fund_account_id INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, fund_account_id INTEGER NOT NULL,
   biz_date TEXT NOT NULL, book_balance REAL NOT NULL, actual_balance REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft', remark TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_cost_accounting (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, period TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, period TEXT NOT NULL,
   task_id INTEGER, product_id INTEGER, material_cost REAL NOT NULL DEFAULT 0,
   labor_cost REAL NOT NULL DEFAULT 0, overhead REAL NOT NULL DEFAULT 0, total_cost REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_cost_trace_line (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, cost_id INTEGER NOT NULL, source_type TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, cost_id INTEGER NOT NULL, source_type TEXT NOT NULL,
   source_id INTEGER NOT NULL, amount REAL NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS fin_contract_profit (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, contract_id INTEGER NOT NULL, revenue REAL NOT NULL DEFAULT 0,
+  id BIGSERIAL PRIMARY KEY, contract_id INTEGER NOT NULL, revenue REAL NOT NULL DEFAULT 0,
   cost REAL NOT NULL DEFAULT 0, profit REAL NOT NULL DEFAULT 0, period TEXT,
   created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_sales_return_finance (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, order_id INTEGER,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, order_id INTEGER,
   amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_arap_adjust (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, doc_no TEXT NOT NULL UNIQUE, party_type TEXT NOT NULL,
+  id BIGSERIAL PRIMARY KEY, doc_no TEXT NOT NULL UNIQUE, party_type TEXT NOT NULL,
   party_id INTEGER NOT NULL, amount REAL NOT NULL, direction TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft', remark TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_month_close (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, year INTEGER NOT NULL, month INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY, year INTEGER NOT NULL, month INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', closed_at TEXT, closed_by INTEGER, UNIQUE(year, month))`,
 		`CREATE TABLE IF NOT EXISTS fin_miniprogram_bill (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, bill_no TEXT NOT NULL UNIQUE, channel TEXT,
+  id BIGSERIAL PRIMARY KEY, bill_no TEXT NOT NULL UNIQUE, channel TEXT,
   amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'unpaid', order_id INTEGER,
   paid_at TEXT, created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_approval_item (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, biz_type TEXT NOT NULL, biz_id INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY, biz_type TEXT NOT NULL, biz_id INTEGER NOT NULL,
   doc_no TEXT, title TEXT, amount REAL, status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL DEFAULT (NOW()))`,
 		`CREATE TABLE IF NOT EXISTS fin_statement_cache (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, period TEXT, title TEXT,
+  id BIGSERIAL PRIMARY KEY, code TEXT NOT NULL, period TEXT, title TEXT,
   content_json TEXT, generated_at TEXT NOT NULL DEFAULT (NOW()))`,
 	}
 	for _, stmt := range stmts {
@@ -1761,19 +1761,8 @@ func (s *Services) handleFinMonthCloses(c *gin.Context, method, action string) b
 		res, err := s.DB.Exec(`INSERT INTO fin_month_close(year, month, status, closed_at) VALUES(?,?, 'closed', ?)
 			ON CONFLICT(year, month) DO UPDATE SET status='closed', closed_at=excluded.closed_at`, year, month, now)
 		if err != nil {
-			// sqlite without ON CONFLICT update fallback
-			var id int64
-			_ = s.DB.QueryRow(`SELECT id FROM fin_month_close WHERE year=? AND month=?`, year, month).Scan(&id)
-			if id > 0 {
-				_, _ = s.DB.Exec(`UPDATE fin_month_close SET status='closed', closed_at=? WHERE id=?`, now, id)
-				api.OK(c, gin.H{"id": id, "year": year, "month": month, "status": "closed", "preview": preview})
-				return true
-			}
-			res, err = s.DB.Exec(`INSERT INTO fin_month_close(year, month, status, closed_at) VALUES(?,?, 'closed', ?)`, year, month, now)
-			if err != nil {
-				api.FailJSON(c, "DB_ERROR:"+err.Error())
-				return true
-			}
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
 		}
 		id, _ := res.LastInsertId()
 		api.OK(c, gin.H{"id": id, "year": year, "month": month, "status": "closed", "preview": preview})

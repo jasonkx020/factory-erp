@@ -22,7 +22,7 @@ func ensureHROpsTables(db *sql.DB) {
 	return
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS hr_shift (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   start_time TEXT NOT NULL,
@@ -32,7 +32,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_attendance_rule (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   shift_id INTEGER,
   late_minutes INTEGER NOT NULL DEFAULT 0,
@@ -42,7 +42,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_attendance_record (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   biz_date TEXT NOT NULL,
   check_in_at TEXT,
@@ -53,7 +53,7 @@ func ensureHROpsTables(db *sql.DB) {
   UNIQUE(employee_id, biz_date)
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_leave_request (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   employee_id INTEGER NOT NULL,
   leave_type TEXT NOT NULL,
@@ -64,7 +64,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_overtime_patch (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   doc_no TEXT NOT NULL UNIQUE,
   employee_id INTEGER NOT NULL,
   biz_type TEXT NOT NULL,
@@ -75,7 +75,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_attendance_month_stat (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   year INTEGER NOT NULL,
   month INTEGER NOT NULL,
@@ -86,14 +86,14 @@ func ensureHROpsTables(db *sql.DB) {
   UNIQUE(employee_id, year, month)
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_performance_scheme (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   scheme_json TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_performance_result (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   scheme_id INTEGER NOT NULL,
   employee_id INTEGER NOT NULL,
   period TEXT NOT NULL,
@@ -102,7 +102,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_attendance_perf_summary (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   period TEXT NOT NULL,
   attendance_score REAL,
@@ -111,7 +111,7 @@ func ensureHROpsTables(db *sql.DB) {
   UNIQUE(employee_id, period)
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_visit_record (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   customer_id INTEGER,
   visit_at TEXT NOT NULL,
@@ -120,7 +120,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_memo (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   owner_user_id INTEGER NOT NULL,
   title TEXT NOT NULL,
   content TEXT,
@@ -129,7 +129,7 @@ func ensureHROpsTables(db *sql.DB) {
   created_at TEXT NOT NULL DEFAULT (NOW())
 )`,
 		`CREATE TABLE IF NOT EXISTS hr_employee_journal (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   employee_id INTEGER NOT NULL,
   biz_date TEXT NOT NULL,
   content TEXT NOT NULL,
@@ -338,10 +338,10 @@ func shiftRowJSON(id int64, code, name, st, et, amS, amE, restS, restE, pmS, pmE
 		"am_start": amS, "am_end": amE,
 		"rest_start": restS, "rest_end": restE,
 		"pm_start": pmS, "pm_end": pmE,
-		"require_geofence": requireGeofence,
+		"require_geofence":       requireGeofence,
 		"require_geofence_label": map[bool]string{true: "已开启", false: "未开启"}[requireGeofence],
-		"late_minutes": lateMin, "early_minutes": earlyMin,
-		"is_default": isDefault,
+		"late_minutes":           lateMin, "early_minutes": earlyMin,
+		"is_default":       isDefault,
 		"workshop_dept_id": wid, "status": status,
 	}
 }
@@ -575,9 +575,9 @@ func (s *Services) handleAttendanceRules(c *gin.Context, method, action string) 
 }
 
 type shiftAttMeta struct {
-	AmStart     string
-	PmEnd       string
-	LateMinutes int
+	AmStart      string
+	PmEnd        string
+	LateMinutes  int
 	EarlyMinutes int
 }
 
@@ -767,13 +767,8 @@ func (s *Services) handleAttendanceRecords(c *gin.Context, method, action, path 
 			source=excluded.source`,
 			eid, date, nullStr(cin), nullStr(cout), nullIf0(sid), src)
 		if err != nil {
-			// fallback without upsert for older sqlite
-			res, err = s.DB.Exec(`INSERT OR REPLACE INTO hr_attendance_record(employee_id, biz_date, check_in_at, check_out_at, shift_id, source) VALUES(?,?,?,?,?,?)`,
-				eid, date, nullStr(cin), nullStr(cout), nullIf0(sid), src)
-			if err != nil {
-				api.FailJSON(c, "DB_ERROR:"+err.Error())
-				return true
-			}
+			api.FailJSON(c, "DB_ERROR:"+err.Error())
+			return true
 		}
 		id, _ := res.LastInsertId()
 		api.OK(c, gin.H{"id": id, "employee_id": eid, "biz_date": date, "source": src})
@@ -1140,7 +1135,7 @@ func (s *Services) overtimeStats(c *gin.Context) bool {
 		}
 	}
 	api.OK(c, gin.H{
-		"list": list,
+		"list":           list,
 		"approved_count": apCnt, "approved_minutes": apMin, "approved_hours": float64(apMin) / 60.0,
 		"pending_count": peCnt, "pending_minutes": peMin, "pending_hours": float64(peMin) / 60.0,
 		// 兼容旧字段：仅已批准合计（计入月统）
@@ -1730,14 +1725,14 @@ func (s *Services) handleJournals(c *gin.Context, method, action string) bool {
 
 func ensureOrgMaster(db *sql.DB) {
 	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS sys_organization (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active',
   is_deleted INTEGER NOT NULL DEFAULT 0
 )`)
 	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS sys_department (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   org_id INTEGER NOT NULL,
   parent_id INTEGER,
   code TEXT NOT NULL,
@@ -1749,7 +1744,7 @@ func ensureOrgMaster(db *sql.DB) {
 )`)
 	_, _ = db.Exec(`ALTER TABLE sys_department ADD COLUMN IF NOT EXISTS dept_type TEXT NOT NULL DEFAULT 'normal'`)
 	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS pd_work_team (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id BIGSERIAL PRIMARY KEY,
   dept_id INTEGER NOT NULL,
   code TEXT NOT NULL,
   name TEXT NOT NULL,

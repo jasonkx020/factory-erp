@@ -45,7 +45,8 @@ func EnsureDemoData(db *sql.DB) {
 	seedDemoSystem(db, today, now, period)
 	seedDemoReport(db, today, now)
 
-	_, _ = db.Exec(`INSERT OR REPLACE INTO schema_meta(key, value) VALUES('demo_showcase_version', ?)`, demoShowcaseVersion)
+	_, _ = db.Exec(`INSERT INTO schema_meta(key, value) VALUES('demo_showcase_version', ?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, demoShowcaseVersion)
 	ensureDemoCustomerPortal(db)
 	ensureDemoTimelineData(db)
 	log.Printf("demo showcase data ensured (%s)", demoShowcaseVersion)

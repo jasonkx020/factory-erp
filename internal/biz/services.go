@@ -145,8 +145,8 @@ func (s *Services) Handle(c *gin.Context, method, openapiPath, resourceKey, acti
 		return s.handleBadge(c)
 	case strings.Contains(openapiPath, "/hr/employees") && strings.Contains(openapiPath, "/open-account"):
 		return s.openEmployeeAccount(c)
-	case strings.HasPrefix(openapiPath, "/api/v1/hr/employee-imports") && method == "POST":
-		return s.batchImportEmployees(c)
+	case strings.HasPrefix(openapiPath, "/api/v1/hr/employee-imports"):
+		return s.handleEmployeeImports(c, method)
 	case strings.HasPrefix(openapiPath, "/api/v1/hr/departments"):
 		return s.handleDepartments(c, method, action)
 	case strings.HasPrefix(openapiPath, "/api/v1/hr/work-teams"):
@@ -478,7 +478,7 @@ func (s *Services) postStockTxn(c *gin.Context) {
 		api.FailJSON(c, "ALREADY_POSTED")
 		return
 	}
-	if status == "cancelled" {
+	if status == "cancelled" || status == "reversed" {
 		api.FailJSON(c, "DOC_LOCKED")
 		return
 	}
@@ -646,9 +646,22 @@ func (s *Services) handleStockTxns(c *gin.Context, method, action string) bool {
 	case "action:cancel":
 		id := paramID(c)
 		var status string
-		_ = s.DB.QueryRow(`SELECT status FROM inv_stock_txn WHERE id=?`, id).Scan(&status)
+		err := s.DB.QueryRow(`SELECT status FROM inv_stock_txn WHERE id=? AND COALESCE(is_deleted,0)=0`, id).Scan(&status)
+		if err != nil {
+			api.FailJSON(c, "NOT_FOUND")
+			return true
+		}
 		if status == "posted" {
-			api.FailJSON(c, "DOC_LOCKED")
+			revID, err := s.reversePostedStockTxn(id)
+			if err != nil {
+				api.FailJSON(c, err.Error())
+				return true
+			}
+			api.OK(c, gin.H{"id": id, "status": "reversed", "reverse_txn_id": revID})
+			return true
+		}
+		if status == "reversed" || status == "cancelled" {
+			api.OK(c, gin.H{"id": id, "status": status})
 			return true
 		}
 		_, _ = s.DB.Exec(`UPDATE inv_stock_txn SET status='cancelled' WHERE id=?`, id)

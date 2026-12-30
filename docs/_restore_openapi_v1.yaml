@@ -1698,7 +1698,7 @@ components:
                   example: up
                 driver:
                   type: string
-                  example: sqlite
+                  example: postgres
                 server_time:
                   type: string
     LoginRequest:
